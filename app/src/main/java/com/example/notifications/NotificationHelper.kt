@@ -1,0 +1,124 @@
+package com.example.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.local.AppLanguage
+import java.util.Locale
+
+object NotificationHelper {
+    const val CHANNEL_ID = "daily_reading_reminders"
+    const val NOTIFICATION_ID = 1001
+
+    fun hasRuntimeNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun areSystemNotificationsEnabled(context: Context): Boolean {
+        return runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+            .getOrDefault(true)
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return hasRuntimeNotificationPermission(context) && areSystemNotificationsEnabled(context)
+    }
+
+    fun localizedContext(context: Context, language: AppLanguage): Context {
+        val locale = Locale.forLanguageTag(language.tag)
+        val config = Configuration(context.resources.configuration).apply {
+            setLocale(locale)
+            setLayoutDirection(locale)
+        }
+        return context.createConfigurationContext(config)
+    }
+
+    fun ensureNotificationChannel(context: Context, language: AppLanguage) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val localized = localizedContext(context, language)
+        val channelName = localized.getString(R.string.notif_channel_name)
+        val channelDescription = localized.getString(R.string.notif_channel_description)
+
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            channelName,
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = channelDescription
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun showReminderNotification(
+        context: Context,
+        language: AppLanguage,
+        tier: ReminderMessageTier
+    ) {
+        if (!hasNotificationPermission(context)) return
+
+        ensureNotificationChannel(context, language)
+        val localized = localizedContext(context, language)
+
+        val (titleRes, bodyRes) = when (tier) {
+            ReminderMessageTier.FRIENDLY_START ->
+                R.string.notif_title_friendly to R.string.notif_body_friendly_start
+            ReminderMessageTier.GENTLE_NUDGE ->
+                R.string.notif_title_gentle to R.string.notif_body_gentle_nudge
+            ReminderMessageTier.SOFT_CHECK_IN ->
+                R.string.notif_title_soft to R.string.notif_body_soft_checkin
+            ReminderMessageTier.FINAL_PAUSE ->
+                R.string.notif_title_paused to R.string.notif_body_final_pause
+        }
+
+        val title = localized.getString(titleRes)
+        val body = localized.getString(bodyRes)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_reminder)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun cancelActiveNotification(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+    }
+}

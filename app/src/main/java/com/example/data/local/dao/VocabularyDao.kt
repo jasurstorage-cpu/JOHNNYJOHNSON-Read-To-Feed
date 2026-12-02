@@ -1,0 +1,114 @@
+package com.example.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.example.data.local.entity.VocabularyEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface VocabularyDao {
+
+    @Query("SELECT * FROM vocabulary ORDER BY updatedAt DESC")
+    fun getAllVocabulary(): Flow<List<VocabularyEntity>>
+
+    @Query(
+        """
+        SELECT * FROM vocabulary
+        WHERE sourceReadingId = :readingId
+        ORDER BY updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    fun getVocabularyForReadingPaged(readingId: String, limit: Int): Flow<List<VocabularyEntity>>
+
+    @Query("SELECT COUNT(*) FROM vocabulary WHERE sourceReadingId = :readingId")
+    fun getVocabularyCountForReading(readingId: String): Flow<Int>
+
+    /**
+     * Highly optimized reactive query supporting independent filtering across
+     * translationStatus, learningStatus, exportStatus, sourceReadingId, and textual search.
+     */
+    @Query("""
+        SELECT * FROM vocabulary
+        WHERE (:translationStatus IS NULL OR translationStatus = :translationStatus)
+          AND (:learningStatus IS NULL OR learningStatus = :learningStatus)
+          AND (:exportStatus IS NULL OR exportStatus = :exportStatus)
+          AND (:sourceReadingId IS NULL OR sourceReadingId = :sourceReadingId)
+          AND (
+                :query = '' 
+                OR word LIKE '%' || :query || '%'
+                OR translation LIKE '%' || :query || '%'
+                OR example LIKE '%' || :query || '%'
+              )
+        ORDER BY updatedAt DESC
+    """)
+    fun getVocabularyFiltered(
+        query: String = "",
+        translationStatus: String? = null,
+        learningStatus: String? = null,
+        exportStatus: String? = null,
+        sourceReadingId: String? = null
+    ): Flow<List<VocabularyEntity>>
+
+    @Query("""
+        SELECT * FROM vocabulary 
+        WHERE word LIKE '%' || :query || '%' 
+           OR translation LIKE '%' || :query || '%'
+        ORDER BY updatedAt DESC
+    """)
+    fun searchVocabulary(query: String): Flow<List<VocabularyEntity>>
+
+    @Query("SELECT * FROM vocabulary WHERE learningStatus = :status ORDER BY updatedAt DESC")
+    fun getByLearningStatus(status: String): Flow<List<VocabularyEntity>>
+
+    @Query("SELECT * FROM vocabulary WHERE translationStatus = :status ORDER BY updatedAt DESC")
+    fun getByTranslationStatus(status: String): Flow<List<VocabularyEntity>>
+
+    @Query("SELECT * FROM vocabulary WHERE exportStatus = 'NeedsExport' ORDER BY createdAt ASC")
+    fun getPendingExportVocabulary(): Flow<List<VocabularyEntity>>
+
+    @Query("SELECT * FROM vocabulary WHERE id = :id LIMIT 1")
+    fun getById(id: String): Flow<VocabularyEntity?>
+
+    @Query("UPDATE vocabulary SET learningStatus = :status, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateLearningStatus(id: String, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE vocabulary SET exportStatus = :status, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateExportStatus(id: String, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE vocabulary SET exportStatus = :status, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun updateExportStatusBatch(ids: List<String>, status: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("""
+        UPDATE vocabulary 
+        SET translation = :translation, 
+            transcription = CASE WHEN :transcription != '' THEN :transcription ELSE transcription END,
+            translationStatus = :status, 
+            updatedAt = :updatedAt 
+        WHERE id = :id
+    """)
+    suspend fun updateTranslation(
+        id: String,
+        translation: String,
+        transcription: String = "",
+        status: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVocabulary(item: VocabularyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<VocabularyEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIfAbsent(items: List<VocabularyEntity>)
+
+    @Query("DELETE FROM vocabulary WHERE id = :id")
+    suspend fun deleteVocabularyById(id: String)
+
+    @Query("SELECT COUNT(*) FROM vocabulary")
+    fun getVocabularyCount(): Flow<Int>
+}

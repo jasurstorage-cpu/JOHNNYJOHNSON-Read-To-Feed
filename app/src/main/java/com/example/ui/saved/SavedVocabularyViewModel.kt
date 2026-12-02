@@ -1,0 +1,131 @@
+package com.example.ui.saved
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.domain.model.ExportStatus
+import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.Vocabulary
+import com.example.domain.repository.ReadingRepository
+import com.example.domain.repository.VocabularyFilter
+import com.example.domain.repository.VocabularyRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Immutable
+data class SavedArticlesUiState(
+    val articles: List<SavedArticleSummary> = emptyList(),
+    val hasMore: Boolean = false,
+    val isLoading: Boolean = true
+)
+
+@Immutable
+data class ArticleVocabularyUiState(
+    val words: List<Vocabulary> = emptyList(),
+    val totalCount: Int = 0,
+    val hasMore: Boolean = false,
+    val isLoading: Boolean = true
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SavedVocabularyViewModel(
+    private val readingRepository: ReadingRepository,
+    private val vocabularyRepository: VocabularyRepository
+) : ViewModel() {
+
+    private companion object {
+        const val ARTICLES_PAGE_SIZE = 20
+        const val VOCAB_PAGE_SIZE = 25
+    }
+
+    private val articlesPageLimit = MutableStateFlow(ARTICLES_PAGE_SIZE)
+    private val vocabPageLimit = MutableStateFlow(VOCAB_PAGE_SIZE)
+
+    val savedArticlesState: StateFlow<SavedArticlesUiState> = combine(
+        articlesPageLimit.flatMapLatest { limit -> readingRepository.getSavedArticleSummaries(limit) },
+        readingRepository.getSavedArticleCountFlow()
+    ) { summaries, totalCount ->
+        SavedArticlesUiState(
+            articles = summaries,
+            hasMore = summaries.size < totalCount,
+            isLoading = false
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = SavedArticlesUiState()
+    )
+
+    fun loadNextArticlesPage() {
+        articlesPageLimit.update { current -> current + ARTICLES_PAGE_SIZE }
+    }
+
+    fun resetVocabularyPagination() {
+        vocabPageLimit.value = VOCAB_PAGE_SIZE
+    }
+
+    fun loadNextVocabularyPage() {
+        vocabPageLimit.update { current -> current + VOCAB_PAGE_SIZE }
+    }
+
+    fun observeVocabularyForArticle(readingId: String): Flow<ArticleVocabularyUiState> {
+        return combine(
+            vocabPageLimit.flatMapLatest { limit ->
+                vocabularyRepository.getVocabularyForReading(readingId, limit)
+            },
+            vocabularyRepository.getVocabularyCountForReading(readingId)
+        ) { words, totalCount ->
+            ArticleVocabularyUiState(
+                words = words,
+                totalCount = totalCount,
+                hasMore = words.size < totalCount,
+                isLoading = false
+            )
+        }
+    }
+
+    suspend fun getAllVocabularyForExport(readingId: String): List<Vocabulary> = withContext(Dispatchers.IO) {
+        vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)).first()
+    }
+
+    /**
+     * Formats vocabulary list into UTF-8 RFC 4180 CSV with comma delimiter by default:
+     * word,translation,transcription,example,exampleTranslation
+     */
+    fun buildAnkiCsvContent(
+        words: List<Vocabulary>,
+        delimiter: Char = CsvExporter.DEFAULT_DELIMITER
+    ): String = CsvExporter.formatVocabularyCsv(words = words, delimiter = delimiter)
+
+    fun markWordsExported(words: List<Vocabulary>) {
+        viewModelScope.launch {
+            words.forEach { vocab ->
+                if (vocab.exportStatus != ExportStatus.Exported) {
+                    vocabularyRepository.updateExportStatus(vocab.id, ExportStatus.Exported)
+                }
+            }
+        }
+    }
+
+    class Factory(
+        private val readingRepository: ReadingRepository,
+        private val vocabularyRepository: VocabularyRepository
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return SavedVocabularyViewModel(readingRepository, vocabularyRepository) as T
+        }
+    }
+}

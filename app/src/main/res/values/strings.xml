@@ -1,0 +1,186 @@
+<resources>
+    <string name="app_name">TOPIK Korean</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_close">Close</string>
+    <string name="common_correct_badge">CORRECT</string>
+    <string name="common_incorrect_badge">INCORRECT</string>
+    <string name="common_explanation_header">EXPLANATION</string>
+    <string name="common_evidence_header">EVIDENCE</string>
+    <string name="common_question_number">Question %1$d</string>
+    <string name="common_question_of_total">Question %1$d of %2$d</string>
+    <string name="common_score_correct">%1$d/%2$d Correct</string>
+    <string name="common_sample_badge">Sample</string>
+
+    <!-- Weekdays -->
+    <string name="weekday_sun">Su</string>
+    <string name="weekday_mon">Mo</string>
+    <string name="weekday_tue">Tu</string>
+    <string name="weekday_wed">We</string>
+    <string name="weekday_thu">Th</string>
+    <string name="weekday_fri">Fr</string>
+    <string name="weekday_sat">Sa</string>
+
+    <!-- Home -->
+    <string name="home_brand_title">Read To Feed</string>
+    <string name="home_rabbit_logo_desc">Reed to Feed settings</string>
+    <string name="home_todays_mission_label">TODAY\'S MISSION</string>
+    <string name="home_todays_mission_title">Read 30 Minutes</string>
+    <plurals name="home_streak_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="home_history_title">History</string>
+    <string name="home_view_all">All</string>
+    <string name="home_clear_date_filter">Reset date filter</string>
+    <string name="home_empty_history">No reading history yet.\nTap + to create a TOPIK article.</string>
+    <string name="home_empty_history_for_date">No entries for %1$s.</string>
+    <string name="home_show_all_history">Show all history</string>
+    <string name="home_read_article">Read article</string>
+    <string name="home_day_active">Active reading logged</string>
+    <string name="home_day_today_hint">Ready to start</string>
+    <string name="home_day_inactive">No activity logged</string>
+    <string name="home_menu_open">Open menu</string>
+    <string name="home_menu_close">Close menu</string>
+    <string name="home_menu_create">Create...</string>
+    <string name="home_menu_saved">Saved</string>
+    <string name="home_menu_history">History</string>
+    <string name="home_menu_settings">Settings</string>
+
+    <!-- Settings -->
+    <string name="settings_back">Back</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance_section">APPEARANCE</string>
+    <string name="settings_dark_theme">Dark Theme</string>
+    <string name="settings_dark_theme_on">On · Monochrome dark surface</string>
+    <string name="settings_dark_theme_off">Off · Editorial light surface</string>
+    <string name="settings_dark_theme_system">Following system appearance</string>
+    <string name="settings_use_system_theme">Follow system setting</string>
+    <string name="settings_reduced_motion">Reduced Motion</string>
+    <string name="settings_reduced_motion_on">On · Minimal transitions and static frames</string>
+    <string name="settings_reduced_motion_off">Off · Standard editorial motion</string>
+    <string name="settings_language_section">LANGUAGES</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_subtitle">Select interface language</string>
+    <string name="settings_notifications_section">NOTIFICATIONS</string>
+    <string name="settings_daily_reminders_title">Daily Notifications</string>
+    <string name="settings_daily_reminders_off">Off · No reading reminders scheduled</string>
+    <string name="settings_daily_reminders_permission_required">Notification permission required</string>
+    <string name="settings_daily_reminders_active">Active · Daily at %1$s</string>
+    <plurals name="settings_daily_reminders_backoff">
+        <item quantity="one">Reduced frequency · Every %1$d day at %2$s</item>
+        <item quantity="other">Reduced frequency · Every %1$d days at %2$s</item>
+    </plurals>
+    <string name="settings_daily_reminders_paused">Paused after inactivity · Start reading to resume</string>
+    <string name="settings_reminder_time_title">Preferred Time</string>
+    <string name="settings_reminder_time_subtitle">Choose when to receive your reading prompt</string>
+    <string name="settings_permission_denied_hint">Notifications are blocked in system settings. Allow them to receive daily reminders.</string>
+    <string name="settings_open_app_settings">Allow in Settings</string>
+    <string name="settings_time_picker_title">Select reminder time</string>
+    <string name="settings_time_picker_confirm">Save</string>
+    <string name="settings_time_picker_cancel">Cancel</string>
+    <string name="settings_ai_section">AI CONFIGURATION</string>
+    <string name="settings_ai_description">Gemini API Key configuration for direct client-side requests.</string>
+    <string name="settings_api_key_placeholder">Enter Gemini API Key</string>
+    <string name="settings_show_api_key">Show API key</string>
+    <string name="settings_hide_api_key">Hide API key</string>
+    <string name="settings_save_api_key">Save API Key</string>
+    <string name="settings_api_key_saved">API Key Saved</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">Daily Reading Reminders</string>
+    <string name="notif_channel_description">Smart reading reminders that adapt to your study rhythm.</string>
+    <string name="notif_title_friendly">Reed to Feed</string>
+    <string name="notif_body_friendly_start">Read for 10 minutes today 📖</string>
+    <string name="notif_title_gentle">Reed to Feed</string>
+    <string name="notif_body_gentle_nudge">A short Korean passage is waiting whenever you have a few minutes.</string>
+    <string name="notif_title_soft">Reed to Feed</string>
+    <string name="notif_body_soft_checkin">Still building your Korean habit? Even 5 minutes of reading counts.</string>
+    <string name="notif_title_paused">Reed to Feed</string>
+    <string name="notif_body_final_pause">We’ll stop reminding you for now. Come back whenever you’re ready.</string>
+
+    <!-- Create Reading -->
+    <string name="create_title">Story or history?</string>
+    <string name="create_subtitle">What would you like to read about in Korean today?</string>
+    <string name="create_topic_placeholder">e.g., The life of an interesting person or History of coffee</string>
+    <string name="create_level_label">TOPIK LEVEL</string>
+    <string name="create_open_settings">Open Settings</string>
+    <string name="create_generating">Generating...</string>
+    <string name="create_generate_cta">Generate Reading</string>
+    <string name="create_formats_hint">Includes 10 official TOPIK formats</string>
+    <string name="create_formats_expand">Expand formats</string>
+    <string name="create_formats_collapse">Collapse formats</string>
+    <string name="create_error_missing_api_key">Gemini API key is missing. Configure it in Settings to generate content.</string>
+    <string name="create_error_failed">Failed to generate reading</string>
+
+    <!-- Reader & Quiz -->
+    <string name="reader_not_found">Reading not found</string>
+    <string name="reader_action_highlight">Highlight</string>
+    <string name="reader_action_unhighlight">Unhighlight</string>
+    <string name="reader_action_save">Save</string>
+    <string name="reader_action_copy">Copy</string>
+    <string name="reader_questions_progress">Questions (%1$d/%2$d)</string>
+    <string name="reader_expand_questions">Expand questions</string>
+    <string name="reader_collapse_questions">Collapse questions</string>
+    <string name="reader_prev">Prev</string>
+    <string name="reader_next">Next</string>
+    <string name="reader_previous_desc">Previous</string>
+    <string name="reader_complete_session">Complete &amp; Analyze Session</string>
+
+    <!-- History & History Detail -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No reading history yet.</string>
+    <string name="history_detail_view_analysis">View Quiz Analysis • %1$d/%2$d Correct</string>
+    <string name="history_detail_sheet_title">Session Assessment &amp; Explanations</string>
+
+    <!-- Saved Articles & Vocabulary -->
+    <string name="saved_articles_title">Saved Articles</string>
+    <string name="saved_articles_empty">No saved words yet.\nTap any word while reading to save it.</string>
+    <plurals name="saved_words_count">
+        <item quantity="one">%d word saved</item>
+        <item quantity="other">%d words saved</item>
+    </plurals>
+    <string name="article_vocab_export_csv">Export CSV</string>
+
+    <!-- Review & Processing -->
+    <string name="review_title">Review</string>
+    <string name="review_back_to_home">Back to Home</string>
+    <string name="review_session_title">Session Review</string>
+    <string name="review_open_vocab_desc">Open Session Vocabulary</string>
+    <string name="review_close_vocab_desc">Close Vocabulary</string>
+    <string name="review_vocab_sheet_title">Vocabulary (%1$d)</string>
+    <string name="review_vocab_empty">No words saved during this session.</string>
+    <string name="explanation_back_to_review">Back to Review</string>
+    <string name="explanation_next_question">Next Question</string>
+    <string name="explanation_answer_label">Answer: %1$d</string>
+    <string name="processing_title">Synthesizing Insights</string>
+    <string name="processing_status_1">Parsing saved lexicons...</string>
+    <string name="processing_status_2">Analyzing response patterns...</string>
+    <string name="processing_status_3">Generating editorial review...</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_headline">Read Korean deeply,\nbuild words that stay.</string>
+    <string name="onboarding_welcome_subtitle">TOPIK reading passages, 10-format comprehension checks, and your personal vocabulary deck.</string>
+    <string name="onboarding_start_cta">Start</string>
+    <string name="onboarding_step_label">STEP %1$d OF %2$d</string>
+    <string name="onboarding_language_title">Choose your language</string>
+    <string name="onboarding_language_subtitle">Interface labels, settings, and study hints will follow your choice.</string>
+    <string name="onboarding_language_en_desc">Interface and explanations in English</string>
+    <string name="onboarding_language_ru_desc">Интерфейс и пояснения на русском</string>
+    <string name="onboarding_continue_cta">Continue</string>
+    <string name="onboarding_apikey_title">Add your API key</string>
+    <string name="onboarding_apikey_subtitle">The app uses it to create reading passages and explanations. Your key stays only on this device.</string>
+    <string name="onboarding_apikey_steps_title">SIMPLE 4-STEP GUIDE</string>
+    <string name="onboarding_apikey_step_1">Open Google AI Studio in your browser and sign in.</string>
+    <string name="onboarding_apikey_step_2">Tap “Create API key” and copy the key.</string>
+    <string name="onboarding_apikey_step_3">Paste it into the box below — extra edge spaces are trimmed automatically.</string>
+    <string name="onboarding_apikey_step_4">Tap Save &amp; Continue to create your first reading.</string>
+    <string name="onboarding_apikey_security_note">Keep your key private. You can add or change it anytime in Settings.</string>
+    <string name="onboarding_apikey_input_label">Your API key</string>
+    <string name="onboarding_apikey_placeholder">Paste your key here</string>
+    <string name="onboarding_apikey_clear">Clear field</string>
+    <string name="onboarding_apikey_save_cta">Save &amp; Continue</string>
+    <string name="onboarding_apikey_skip_cta">Set up later</string>
+    <string name="onboarding_apikey_empty_hint">Paste your key above or tap Set up later to continue.</string>
+</resources>

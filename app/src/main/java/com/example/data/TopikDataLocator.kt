@@ -1,0 +1,106 @@
+package com.example.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.SampleArticleSeeder
+import com.example.data.local.TopikDatabase
+import com.example.data.remote.client.GeminiApiClient
+import com.example.data.repository.ReadingRepositoryImpl
+import com.example.data.repository.VocabularyRepositoryImpl
+import com.example.domain.repository.ReadingRepository
+import com.example.domain.repository.VocabularyRepository
+import com.example.notifications.ReminderScheduler
+
+/**
+ * Clean Service Locator and dependency container for the Data and Domain layers.
+ * Provides singleton instances for TopikDatabase, GeminiApiClient, and Repositories.
+ */
+object TopikDataLocator {
+
+    @Volatile
+    private var database: TopikDatabase? = null
+
+    @Volatile
+    private var geminiApiClient: GeminiApiClient? = null
+
+    @Volatile
+    private var readingRepository: ReadingRepository? = null
+
+    @Volatile
+    private var vocabularyRepository: VocabularyRepository? = null
+
+    @Volatile
+    private var settingsDataStore: ApiKeyDataStore? = null
+
+    @Volatile
+    private var reminderScheduler: ReminderScheduler? = null
+
+    @Volatile
+    private var sampleArticleSeeder: SampleArticleSeeder? = null
+
+    fun provideDatabase(context: Context): TopikDatabase {
+        return database ?: synchronized(this) {
+            database ?: TopikDatabase.getInstance(context).also { database = it }
+        }
+    }
+
+    fun provideSettingsDataStore(context: Context): ApiKeyDataStore {
+        return settingsDataStore ?: synchronized(this) {
+            settingsDataStore ?: ApiKeyDataStore(context.applicationContext)
+                .also { settingsDataStore = it }
+        }
+    }
+
+    fun provideReminderScheduler(context: Context): ReminderScheduler {
+        return reminderScheduler ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            reminderScheduler ?: ReminderScheduler(
+                context = appCtx,
+                dataStore = provideSettingsDataStore(appCtx)
+            ).also { reminderScheduler = it }
+        }
+    }
+
+    fun provideSampleArticleSeeder(context: Context): SampleArticleSeeder {
+        return sampleArticleSeeder ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            sampleArticleSeeder ?: SampleArticleSeeder(
+                database = provideDatabase(appCtx),
+                dataStore = provideSettingsDataStore(appCtx)
+            ).also { sampleArticleSeeder = it }
+        }
+    }
+
+    fun provideGeminiApiClient(context: Context): GeminiApiClient {
+        return geminiApiClient ?: synchronized(this) {
+            geminiApiClient ?: GeminiApiClient(
+                apiKeyDataStore = provideSettingsDataStore(context)
+            ).also { geminiApiClient = it }
+        }
+    }
+
+    fun provideReadingRepository(context: Context): ReadingRepository {
+        return readingRepository ?: synchronized(this) {
+            val db = provideDatabase(context)
+            val client = provideGeminiApiClient(context)
+            readingRepository ?: ReadingRepositoryImpl(
+                readingDao = db.readingDao(),
+                questionDao = db.questionDao(),
+                userProgressDao = db.userProgressDao(),
+                vocabularyDao = db.vocabularyDao(),
+                geminiApiClient = client,
+                runInTransaction = { block -> db.withTransaction { block() } }
+            ).also { readingRepository = it }
+        }
+    }
+
+    fun provideVocabularyRepository(context: Context): VocabularyRepository {
+        return vocabularyRepository ?: synchronized(this) {
+            val db = provideDatabase(context)
+            vocabularyRepository ?: VocabularyRepositoryImpl(
+                vocabularyDao = db.vocabularyDao()
+            ).also { vocabularyRepository = it }
+        }
+    }
+}

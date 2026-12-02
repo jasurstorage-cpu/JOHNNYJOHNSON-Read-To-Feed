@@ -1,0 +1,8 @@
+{
+  "name": "Remix TOPIK Core Architect",
+  "description": "Robust Kotlin Data and Domain layer for TOPIK preparation with Offline-First architecture, Room database, and Gemini API integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

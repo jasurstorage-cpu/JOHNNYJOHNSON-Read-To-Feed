@@ -1,0 +1,60 @@
+package com.example.data.local.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.example.domain.model.Reading
+import com.example.domain.model.TopikLevel
+
+@Entity(
+    tableName = "readings",
+    indices = [
+        Index(value = ["level"]),
+        Index(value = ["createdAt"])
+    ]
+)
+data class ReadingEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "id")
+    val id: String,
+
+    @ColumnInfo(name = "title")
+    val title: String,
+
+    @ColumnInfo(name = "topic")
+    val topic: String,
+
+    @ColumnInfo(name = "level")
+    val level: String,
+
+    @ColumnInfo(name = "passage")
+    val passage: String,
+
+    @ColumnInfo(name = "createdAt")
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun toDomain(): Reading {
+        return Reading(
+            id = id,
+            title = title,
+            topic = topic,
+            level = TopikLevel.fromDisplayName(level),
+            passage = passage,
+            createdAt = createdAt
+        )
+    }
+
+    companion object {
+        fun fromDomain(domain: Reading): ReadingEntity {
+            return ReadingEntity(
+                id = domain.id,
+                title = domain.title,
+                topic = domain.topic,
+                level = domain.level.displayName,
+                passage = domain.passage,
+                createdAt = domain.createdAt
+            )
+        }
+    }
+}

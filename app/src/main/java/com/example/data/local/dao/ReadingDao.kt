@@ -1,0 +1,128 @@
+package com.example.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import com.example.data.local.entity.ReadingEntity
+import com.example.data.local.entity.ReadingWithQuestionsRelation
+import com.example.domain.model.ReadingSummary
+import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.TopikLevel
+import kotlinx.coroutines.flow.Flow
+
+data class ReadingSummaryTuple(
+    val id: String,
+    val title: String,
+    val topic: String,
+    val level: String,
+    val snippet: String,
+    val createdAt: Long
+) {
+    fun toDomain(): ReadingSummary = ReadingSummary(
+        id = id,
+        title = title,
+        topic = topic,
+        level = TopikLevel.fromDisplayName(level),
+        snippet = snippet,
+        createdAt = createdAt
+    )
+}
+
+data class SavedArticleSummaryTuple(
+    val id: String,
+    val title: String,
+    val topic: String,
+    val level: String,
+    val snippet: String,
+    val createdAt: Long,
+    val wordCount: Int
+) {
+    fun toDomain(): SavedArticleSummary = SavedArticleSummary(
+        reading = ReadingSummary(
+            id = id,
+            title = title,
+            topic = topic,
+            level = TopikLevel.fromDisplayName(level),
+            snippet = snippet,
+            createdAt = createdAt
+        ),
+        wordCount = wordCount
+    )
+}
+
+@Dao
+interface ReadingDao {
+
+    @Query("SELECT * FROM readings ORDER BY createdAt DESC")
+    fun getAllReadings(): Flow<List<ReadingEntity>>
+
+    @Query(
+        """
+        SELECT id, title, topic, level, SUBSTR(passage, 1, 140) AS snippet, createdAt
+        FROM readings
+        ORDER BY createdAt DESC
+        LIMIT :limit
+        """
+    )
+    fun getReadingSummaries(limit: Int): Flow<List<ReadingSummaryTuple>>
+
+    @Query("SELECT COUNT(*) FROM readings")
+    fun getReadingCountFlow(): Flow<Int>
+
+    @Query(
+        """
+        SELECT r.id, r.title, r.topic, r.level, SUBSTR(r.passage, 1, 140) AS snippet, r.createdAt, COUNT(v.id) AS wordCount
+        FROM readings r
+        INNER JOIN vocabulary v ON v.sourceReadingId = r.id
+        GROUP BY r.id
+        ORDER BY r.createdAt DESC
+        LIMIT :limit
+        """
+    )
+    fun getSavedArticleSummaries(limit: Int): Flow<List<SavedArticleSummaryTuple>>
+
+    @Query("SELECT COUNT(DISTINCT sourceReadingId) FROM vocabulary WHERE sourceReadingId IS NOT NULL")
+    fun getSavedArticleCountFlow(): Flow<Int>
+
+    @Query("SELECT * FROM readings WHERE level = :level ORDER BY createdAt DESC")
+    fun getReadingsByLevel(level: String): Flow<List<ReadingEntity>>
+
+    @Query("SELECT * FROM readings WHERE id = :id LIMIT 1")
+    fun getReadingById(id: String): Flow<ReadingEntity?>
+
+    @Transaction
+    @Query("SELECT * FROM readings WHERE id = :id LIMIT 1")
+    fun getReadingWithQuestions(id: String): Flow<ReadingWithQuestionsRelation?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReading(reading: ReadingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertReadingIfAbsent(reading: ReadingEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReadings(readings: List<ReadingEntity>)
+
+    @Query("DELETE FROM readings WHERE id = :id")
+    suspend fun deleteReadingById(id: String)
+
+    @Query("SELECT COUNT(*) FROM readings")
+    suspend fun getReadingCount(): Int
+
+    @Query(
+        """
+        SELECT r.id, r.title, r.topic, r.level, SUBSTR(r.passage, 1, 140) AS snippet, r.createdAt
+        FROM readings r
+        LEFT JOIN user_progress p ON p.readingId = r.id
+        WHERE (r.createdAt >= :startMillis AND r.createdAt < :endMillis)
+           OR (p.completedAt >= :startMillis AND p.completedAt < :endMillis)
+        ORDER BY r.createdAt DESC
+        """
+    )
+    fun getReadingSummariesByDayRange(startMillis: Long, endMillis: Long): Flow<List<ReadingSummaryTuple>>
+
+    @Query("SELECT createdAt FROM readings WHERE id != :excludedId ORDER BY createdAt DESC")
+    fun getRecentReadingTimestamps(excludedId: String): Flow<List<Long>>
+}

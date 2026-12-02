@@ -1,0 +1,169 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.notifications.ReminderPolicy
+import com.example.notifications.ReminderPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsDataStore by preferencesDataStore(name = "topik_settings")
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
+enum class AppLanguage(val tag: String, val nativeDisplayName: String) {
+    ENGLISH("en", "English"),
+    RUSSIAN("ru", "Русский");
+
+    companion object {
+        fun fromTag(tag: String?): AppLanguage {
+            return entries.firstOrNull { it.tag.equals(tag, ignoreCase = true) } ?: ENGLISH
+        }
+    }
+}
+
+class ApiKeyDataStore(private val context: Context) {
+
+    private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
+    private val themeModePref = stringPreferencesKey("theme_mode")
+    private val reducedMotionPref = booleanPreferencesKey("reduced_motion")
+    private val languagePref = stringPreferencesKey("app_language")
+    private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
+    private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
+
+    private val notificationsEnabledPref = booleanPreferencesKey("notifications_enabled")
+    private val reminderHourPref = intPreferencesKey("reminder_hour")
+    private val reminderMinutePref = intPreferencesKey("reminder_minute")
+    private val reminderIgnoredCountPref = intPreferencesKey("reminder_ignored_count")
+    private val reminderPausedPref = booleanPreferencesKey("reminder_paused")
+    private val lastReadingActivityAtPref = longPreferencesKey("last_reading_activity_at")
+    private val lastReminderSentAtPref = longPreferencesKey("last_reminder_sent_at")
+    private val nextReminderTriggerAtPref = longPreferencesKey("next_reminder_trigger_at")
+
+    val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[geminiApiKeyPref].orEmpty()
+    }
+
+    val themeModeFlow: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
+        val raw = prefs[themeModePref]
+        ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+    }
+
+    val reducedMotionOverrideFlow: Flow<Boolean?> = context.settingsDataStore.data.map { prefs ->
+        prefs[reducedMotionPref]
+    }
+
+    val languageFlow: Flow<AppLanguage> = context.settingsDataStore.data.map { prefs ->
+        AppLanguage.fromTag(prefs[languagePref])
+    }
+
+    val onboardingCompletedFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[onboardingCompletedPref] ?: false
+    }
+
+    val isSampleSeededFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[isSampleSeededPref] ?: false
+    }
+
+    val reminderPreferencesFlow: Flow<ReminderPreferences> = context.settingsDataStore.data.map { prefs ->
+        extractReminderPreferences(prefs)
+    }
+
+    suspend fun getLanguage(): AppLanguage = languageFlow.first()
+
+    suspend fun isSampleSeeded(): Boolean = isSampleSeededFlow.first()
+
+    suspend fun getReminderPreferences(): ReminderPreferences = reminderPreferencesFlow.first()
+
+    suspend fun saveApiKey(apiKey: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[geminiApiKeyPref] = apiKey.trim()
+        }
+    }
+
+    suspend fun completeOnboarding(apiKey: String? = null) {
+        context.settingsDataStore.edit { prefs ->
+            if (apiKey != null) {
+                val trimmed = apiKey.trim()
+                if (trimmed.isNotEmpty()) {
+                    prefs[geminiApiKeyPref] = trimmed
+                }
+            }
+            prefs[onboardingCompletedPref] = true
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[onboardingCompletedPref] = completed
+        }
+    }
+
+    suspend fun setSampleSeeded(seeded: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[isSampleSeededPref] = seeded
+        }
+    }
+
+    suspend fun saveThemeMode(mode: ThemeMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[themeModePref] = mode.name
+        }
+    }
+
+    suspend fun saveReducedMotion(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[reducedMotionPref] = enabled
+        }
+    }
+
+    suspend fun saveLanguage(language: AppLanguage) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[languagePref] = language.tag
+        }
+    }
+
+    suspend fun updateReminderPreferences(
+        transform: (ReminderPreferences) -> ReminderPreferences
+    ): ReminderPreferences {
+        var result = ReminderPreferences()
+        context.settingsDataStore.edit { prefs ->
+            val current = extractReminderPreferences(prefs)
+            val updated = transform(current)
+            prefs[notificationsEnabledPref] = updated.enabled
+            prefs[reminderHourPref] = updated.hour.coerceIn(0, 23)
+            prefs[reminderMinutePref] = updated.minute.coerceIn(0, 59)
+            prefs[reminderIgnoredCountPref] = updated.ignoredCount.coerceAtLeast(0)
+            prefs[reminderPausedPref] = updated.isPausedDueToInactivity
+            prefs[lastReadingActivityAtPref] = updated.lastReadingActivityAt
+            prefs[lastReminderSentAtPref] = updated.lastReminderSentAt
+            prefs[nextReminderTriggerAtPref] = updated.nextScheduledTriggerAt
+            result = updated
+        }
+        return result
+    }
+
+    private fun extractReminderPreferences(prefs: Preferences): ReminderPreferences {
+        return ReminderPreferences(
+            enabled = prefs[notificationsEnabledPref] ?: false,
+            hour = (prefs[reminderHourPref] ?: ReminderPolicy.DEFAULT_HOUR).coerceIn(0, 23),
+            minute = (prefs[reminderMinutePref] ?: ReminderPolicy.DEFAULT_MINUTE).coerceIn(0, 59),
+            ignoredCount = (prefs[reminderIgnoredCountPref] ?: 0).coerceAtLeast(0),
+            isPausedDueToInactivity = prefs[reminderPausedPref] ?: false,
+            lastReadingActivityAt = prefs[lastReadingActivityAtPref] ?: 0L,
+            lastReminderSentAt = prefs[lastReminderSentAtPref] ?: 0L,
+            nextScheduledTriggerAt = prefs[nextReminderTriggerAtPref] ?: 0L
+        )
+    }
+}

@@ -1,0 +1,192 @@
+<resources>
+    <string name="app_name">TOPIK Korean</string>
+
+    <!-- Общие -->
+    <string name="common_back">Назад</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_correct_badge">ВЕРНО</string>
+    <string name="common_incorrect_badge">ОШИБКА</string>
+    <string name="common_explanation_header">ПОЯСНЕНИЕ</string>
+    <string name="common_evidence_header">ОПОРА В ТЕКСТЕ</string>
+    <string name="common_question_number">Вопрос %1$d</string>
+    <string name="common_question_of_total">Вопрос %1$d из %2$d</string>
+    <string name="common_score_correct">%1$d/%2$d верно</string>
+    <string name="common_sample_badge">Демо</string>
+
+    <!-- Дни недели -->
+    <string name="weekday_sun">Вс</string>
+    <string name="weekday_mon">Пн</string>
+    <string name="weekday_tue">Вт</string>
+    <string name="weekday_wed">Ср</string>
+    <string name="weekday_thu">Чт</string>
+    <string name="weekday_fri">Пт</string>
+    <string name="weekday_sat">Сб</string>
+
+    <!-- Главная -->
+    <string name="home_brand_title">Read To Feed</string>
+    <string name="home_rabbit_logo_desc">Настройки Reed to Feed</string>
+    <string name="home_todays_mission_label">МИССИЯ НА СЕГОДНЯ</string>
+    <string name="home_todays_mission_title">Читать 30 минут</string>
+    <plurals name="home_streak_days">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дней</item>
+    </plurals>
+    <string name="home_history_title">История</string>
+    <string name="home_view_all">Все</string>
+    <string name="home_clear_date_filter">Сбросить фильтр по дате</string>
+    <string name="home_empty_history">История чтения пока пуста.\nНажмите +, чтобы создать текст TOPIK.</string>
+    <string name="home_empty_history_for_date">За %1$s записей нет.</string>
+    <string name="home_show_all_history">Показать всю историю</string>
+    <string name="home_read_article">Читать текст</string>
+    <string name="home_day_active">Чтение засчитано</string>
+    <string name="home_day_today_hint">Готово к чтению</string>
+    <string name="home_day_inactive">Нет активности</string>
+    <string name="home_menu_open">Открыть меню</string>
+    <string name="home_menu_close">Закрыть меню</string>
+    <string name="home_menu_create">Создать...</string>
+    <string name="home_menu_saved">Словарь</string>
+    <string name="home_menu_history">История</string>
+    <string name="home_menu_settings">Настройки</string>
+
+    <!-- Настройки -->
+    <string name="settings_back">Назад</string>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_appearance_section">ОФОРМЛЕНИЕ</string>
+    <string name="settings_dark_theme">Тёмная тема</string>
+    <string name="settings_dark_theme_on">Вкл · Монохромная тёмная тема</string>
+    <string name="settings_dark_theme_off">Выкл · Светлая редакционная тема</string>
+    <string name="settings_dark_theme_system">Как в системе</string>
+    <string name="settings_use_system_theme">Использовать системную тему</string>
+    <string name="settings_reduced_motion">Уменьшение анимаций</string>
+    <string name="settings_reduced_motion_on">Вкл · Минимум переходов и анимаций</string>
+    <string name="settings_reduced_motion_off">Выкл · Стандартные переходы</string>
+    <string name="settings_language_section">ЯЗЫКИ</string>
+    <string name="settings_language_title">Язык приложения</string>
+    <string name="settings_language_subtitle">Выберите язык интерфейса</string>
+    <string name="settings_notifications_section">УВЕДОМЛЕНИЯ</string>
+    <string name="settings_daily_reminders_title">Ежедневные уведомления</string>
+    <string name="settings_daily_reminders_off">Выкл · Напоминания отключены</string>
+    <string name="settings_daily_reminders_permission_required">Требуется разрешение на уведомления</string>
+    <string name="settings_daily_reminders_active">Вкл · Ежедневно в %1$s</string>
+    <plurals name="settings_daily_reminders_backoff">
+        <item quantity="one">Реже из-за пропусков · Раз в %1$d день в %2$s</item>
+        <item quantity="few">Реже из-за пропусков · Раз в %1$d дня в %2$s</item>
+        <item quantity="many">Реже из-за пропусков · Раз в %1$d дней в %2$s</item>
+        <item quantity="other">Реже из-за пропусков · Раз в %1$d дн. в %2$s</item>
+    </plurals>
+    <string name="settings_daily_reminders_paused">На паузе из-за неактивности · Начните читать, чтобы возобновить</string>
+    <string name="settings_reminder_time_title">Время напоминания</string>
+    <string name="settings_reminder_time_subtitle">Выберите удобное время для напоминания</string>
+    <string name="settings_permission_denied_hint">Уведомления запрещены в настройках системы. Разрешите их, чтобы получать напоминания.</string>
+    <string name="settings_open_app_settings">Разрешить в настройках</string>
+    <string name="settings_time_picker_title">Выберите время</string>
+    <string name="settings_time_picker_confirm">Сохранить</string>
+    <string name="settings_time_picker_cancel">Отмена</string>
+    <string name="settings_ai_section">НАСТРОЙКИ ИИ</string>
+    <string name="settings_ai_description">Настройка ключа Gemini API для прямых клиентских запросов.</string>
+    <string name="settings_api_key_placeholder">Введите ключ Gemini API</string>
+    <string name="settings_show_api_key">Показать ключ API</string>
+    <string name="settings_hide_api_key">Скрыть ключ API</string>
+    <string name="settings_save_api_key">Сохранить ключ API</string>
+    <string name="settings_api_key_saved">Ключ API сохранён</string>
+
+    <!-- Уведомления -->
+    <string name="notif_channel_name">Ежедневные напоминания</string>
+    <string name="notif_channel_description">Умные напоминания о чтении, которые подстраиваются под ваш ритм.</string>
+    <string name="notif_title_friendly">Reed to Feed</string>
+    <string name="notif_body_friendly_start">Почитайте 10 минут сегодня 📖</string>
+    <string name="notif_title_gentle">Reed to Feed</string>
+    <string name="notif_body_gentle_nudge">Короткий текст на корейском ждёт вас, когда появится пара минут.</string>
+    <string name="notif_title_soft">Reed to Feed</string>
+    <string name="notif_body_soft_checkin">Продолжаете учить корейский? Даже 5 минут чтения имеют значение.</string>
+    <string name="notif_title_paused">Reed to Feed</string>
+    <string name="notif_body_final_pause">Мы пока перестанем напоминать. Возвращайтесь, когда будете готовы.</string>
+
+    <!-- Создание текста -->
+    <string name="create_title">История или рассказ?</string>
+    <string name="create_subtitle">О чём вы хотите почитать на корейском сегодня?</string>
+    <string name="create_topic_placeholder">напр., История кофе или биография интересного человека</string>
+    <string name="create_level_label">УРОВЕНЬ TOPIK</string>
+    <string name="create_open_settings">Открыть настройки</string>
+    <string name="create_generating">Генерация...</string>
+    <string name="create_generate_cta">Создать текст</string>
+    <string name="create_formats_hint">Включает 10 официальных форматов TOPIK</string>
+    <string name="create_formats_expand">Показать форматы</string>
+    <string name="create_formats_collapse">Скрыть форматы</string>
+    <string name="create_error_missing_api_key">Отсутствует ключ Gemini API. Укажите его в Настройках для генерации текстов.</string>
+    <string name="create_error_failed">Не удалось сгенерировать текст</string>
+
+    <!-- Чтение и тест -->
+    <string name="reader_not_found">Текст не найден</string>
+    <string name="reader_action_highlight">Выделить</string>
+    <string name="reader_action_unhighlight">Снять</string>
+    <string name="reader_action_save">В словарь</string>
+    <string name="reader_action_copy">Копировать</string>
+    <string name="reader_questions_progress">Вопросы (%1$d/%2$d)</string>
+    <string name="reader_expand_questions">Развернуть вопросы</string>
+    <string name="reader_collapse_questions">Свернуть вопросы</string>
+    <string name="reader_prev">Назад</string>
+    <string name="reader_next">Далее</string>
+    <string name="reader_previous_desc">Предыдущий</string>
+    <string name="reader_complete_session">Завершить и разобрать</string>
+
+    <!-- История и детали -->
+    <string name="history_title">История</string>
+    <string name="history_empty">История чтения пока пуста.</string>
+    <string name="history_detail_view_analysis">Разбор теста • %1$d/%2$d верно</string>
+    <string name="history_detail_sheet_title">Результаты и пояснения</string>
+
+    <!-- Сохранённые тексты и словарь -->
+    <string name="saved_articles_title">Сохранённые тексты</string>
+    <string name="saved_articles_empty">Сохранённых слов пока нет.\nНажмите на любое слово при чтении, чтобы сохранить его.</string>
+    <plurals name="saved_words_count">
+        <item quantity="one">%d слово сохранено</item>
+        <item quantity="few">%d слова сохранено</item>
+        <item quantity="many">%d слов сохранено</item>
+        <item quantity="other">%d слов сохранено</item>
+    </plurals>
+    <string name="article_vocab_export_csv">Экспорт CSV</string>
+
+    <!-- Разбор и обработка -->
+    <string name="review_title">Разбор</string>
+    <string name="review_back_to_home">На главную</string>
+    <string name="review_session_title">Итоги сессии</string>
+    <string name="review_open_vocab_desc">Открыть словарь сессии</string>
+    <string name="review_close_vocab_desc">Закрыть словарь</string>
+    <string name="review_vocab_sheet_title">Словарь (%1$d)</string>
+    <string name="review_vocab_empty">За эту сессию слова не сохранялись.</string>
+    <string name="explanation_back_to_review">К списку вопросов</string>
+    <string name="explanation_next_question">Следующий вопрос</string>
+    <string name="explanation_answer_label">Ответ: %1$d</string>
+    <string name="processing_title">Анализируем сессию</string>
+    <string name="processing_status_1">Обрабатываем сохранённые слова...</string>
+    <string name="processing_status_2">Анализируем ответы...</string>
+    <string name="processing_status_3">Формируем разбор...</string>
+
+    <!-- Онбординг -->
+    <string name="onboarding_welcome_headline">Читайте корейский вдумчиво,\nсохраняя важные слова.</string>
+    <string name="onboarding_welcome_subtitle">Тексты уровня TOPIK, разбор вопросов и ваш личный словарь для закрепления.</string>
+    <string name="onboarding_start_cta">Старт</string>
+    <string name="onboarding_step_label">ШАГ %1$d ИЗ %2$d</string>
+    <string name="onboarding_language_title">Выберите язык</string>
+    <string name="onboarding_language_subtitle">Интерфейс, настройки и подсказки сразу переключатся на выбранный язык.</string>
+    <string name="onboarding_language_en_desc">Interface and explanations in English</string>
+    <string name="onboarding_language_ru_desc">Интерфейс и пояснения на русском</string>
+    <string name="onboarding_continue_cta">Продолжить</string>
+    <string name="onboarding_apikey_title">Подключите API-ключ</string>
+    <string name="onboarding_apikey_subtitle">Он нужен, чтобы приложение создавало тексты и разборы для вас. Ключ хранится только на этом устройстве.</string>
+    <string name="onboarding_apikey_steps_title">ПРОСТАЯ ИНСТРУКЦИЯ (4 ШАГА)</string>
+    <string name="onboarding_apikey_step_1">Откройте Google AI Studio в браузере и войдите в аккаунт.</string>
+    <string name="onboarding_apikey_step_2">Нажмите кнопку создания ключа («Create API key») и скопируйте его.</string>
+    <string name="onboarding_apikey_step_3">Вставьте ключ в поле ниже — лишние пробелы по краям уберутся сами.</string>
+    <string name="onboarding_apikey_step_4">Нажмите «Сохранить и продолжить», чтобы сразу создать первую статью.</string>
+    <string name="onboarding_apikey_security_note">Никому не показывайте ключ. Изменить или добавить его позже можно в Настройках.</string>
+    <string name="onboarding_apikey_input_label">Ваш API-ключ</string>
+    <string name="onboarding_apikey_placeholder">Вставьте ключ сюда</string>
+    <string name="onboarding_apikey_clear">Очистить поле</string>
+    <string name="onboarding_apikey_save_cta">Сохранить и продолжить</string>
+    <string name="onboarding_apikey_skip_cta">Настроить позже</string>
+    <string name="onboarding_apikey_empty_hint">Вставьте ключ в поле выше или нажмите «Настроить позже».</string>
+</resources>
