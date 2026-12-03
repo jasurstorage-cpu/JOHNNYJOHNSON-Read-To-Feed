@@ -1,9 +1,11 @@
 package com.example.domain.repository
 
+import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.Reading
 import com.example.domain.model.ReadingSummary
 import com.example.domain.model.ReadingWithQuestions
 import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.UserProgress
 import kotlinx.coroutines.flow.Flow
@@ -80,14 +82,33 @@ interface ReadingRepository {
     fun getActivityTimestamps(): Flow<List<Long>>
 
     /**
+     * Emits full Room study stats snapshot (cookies, time, streak, weekly goal, articles read).
+     */
+    fun getStudyStats(): Flow<StudyStatsSnapshot>
+
+    /**
      * Emits cumulative active study time in seconds across all reading and quiz/review sessions.
      */
     fun getTotalStudySeconds(): Flow<Long>
 
     /**
-     * Atomically increments persisted active study time by [deltaSeconds].
+     * Atomically increments persisted active study time, converts pending seconds into cookies,
+     * handles Monday local ISO-week rollover, and updates the 5-minute daily streak.
      */
-    suspend fun addStudySeconds(deltaSeconds: Long)
+    suspend fun addStudySeconds(deltaSeconds: Long, timestampMillis: Long = System.currentTimeMillis())
+
+    /**
+     * Evaluates quiz accuracy bonus on first completion of [readingId] (`!quizBonusClaimed`),
+     * increments `articlesReadCount` once per unique article, awards bonus cookies cleanly,
+     * and returns a [QuizBonusEvent] when bonus cookies > 0.
+     */
+    suspend fun completeArticleQuiz(
+        readingId: String,
+        sessionSeconds: Long,
+        correctCount: Int,
+        totalQuestions: Int,
+        timestampMillis: Long = System.currentTimeMillis()
+    ): QuizBonusEvent?
 
     /**
      * Deletes a reading and cascaded questions.

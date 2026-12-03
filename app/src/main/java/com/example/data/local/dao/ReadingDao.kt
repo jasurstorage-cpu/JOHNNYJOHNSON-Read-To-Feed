@@ -123,6 +123,12 @@ interface ReadingDao {
     )
     fun getReadingSummariesByDayRange(startMillis: Long, endMillis: Long): Flow<List<ReadingSummaryTuple>>
 
+    @Query("UPDATE readings SET quizBonusClaimed = 1 WHERE id = :id AND quizBonusClaimed = 0")
+    suspend fun markQuizBonusClaimedIfUnclaimed(id: String): Int
+
+    @Query("SELECT quizBonusClaimed FROM readings WHERE id = :id LIMIT 1")
+    suspend fun isQuizBonusClaimed(id: String): Boolean?
+
     @Query("SELECT createdAt FROM readings WHERE id != :excludedId ORDER BY createdAt DESC")
     fun getRecentReadingTimestamps(excludedId: String): Flow<List<Long>>
 }

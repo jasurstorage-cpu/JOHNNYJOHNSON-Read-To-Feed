@@ -27,7 +27,7 @@ import com.example.data.local.entity.VocabularyEntity
         UserProgressEntity::class,
         StudyStatsEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -58,6 +58,22 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `readings` ADD COLUMN `quizBonusClaimed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `totalCookies` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `pendingSeconds` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `weeklyCookies` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `articlesReadCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `currentStreakDays` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `bestStreakDays` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `todayActiveSeconds` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastStreakDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastQualifiedStreakDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastResetWeekId` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -66,7 +82,7 @@ abstract class TopikDatabase : RoomDatabase() {
                     "topik_database.db"
                 )
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 .also { INSTANCE = it }

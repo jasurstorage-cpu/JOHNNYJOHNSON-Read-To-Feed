@@ -85,8 +85,11 @@ class NavigationAndScreensRobolectricTest {
     fun openingSettingsViaHeaderAndFabAndTogglingAllControlsWorks() {
         composeRule.waitForIdle()
 
-        // 1. Open Settings via top-right rabbit button
-        composeRule.onNodeWithTag("home_settings_button").assertIsDisplayed().performClick()
+        // 1. Open Bunny's Cookie Jar via top-right rabbit ring, then Settings from Cookie Jar
+        composeRule.onNodeWithTag("home_rabbit_ring_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cookie_jar_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("cookie_jar_settings_btn").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_screen_title").assertIsDisplayed()
 
@@ -149,14 +152,16 @@ class NavigationAndScreensRobolectricTest {
                 .joinToString("") == "Settings"
         }
 
-        // 6. Navigate back to Home
+        // 6. Navigate back through Cookie Jar to Home
         composeRule.onNodeWithTag("settings_back_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("cookie_jar_back_btn").performClick()
         composeRule.waitForIdle()
 
         // 7. Also open Settings via Home FAB menu
         composeRule.waitUntil(5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(200L, TimeUnit.MILLISECONDS)
-            composeRule.onAllNodesWithTag("home_settings_button").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("home_fab").performClick()
         composeRule.waitForIdle()

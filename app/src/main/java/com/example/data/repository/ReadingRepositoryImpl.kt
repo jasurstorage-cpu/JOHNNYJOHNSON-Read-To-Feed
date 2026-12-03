@@ -11,13 +11,17 @@ import com.example.data.local.entity.UserProgressEntity
 import com.example.data.local.entity.VocabularyEntity
 import com.example.data.remote.client.GeminiApiClient
 import com.example.data.remote.fallback.TopikSeedData
+import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.Reading
 import com.example.domain.model.ReadingSummary
 import com.example.domain.model.ReadingWithQuestions
 import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.StudyProgressCalculator
+import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.UserProgress
 import com.example.domain.repository.ReadingRepository
+import com.example.ui.common.LocalDayUtil
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -131,13 +135,66 @@ class ReadingRepositoryImpl(
         }
     }
 
+    override fun getStudyStats(): Flow<StudyStatsSnapshot> {
+        return studyStatsDao?.observeStats()?.map { it?.toDomain() ?: StudyStatsSnapshot() }
+            ?: flowOf(StudyStatsSnapshot())
+    }
+
     override fun getTotalStudySeconds(): Flow<Long> {
         return studyStatsDao?.observeTotalStudySeconds() ?: flowOf(0L)
     }
 
-    override suspend fun addStudySeconds(deltaSeconds: Long) {
+    override suspend fun addStudySeconds(deltaSeconds: Long, timestampMillis: Long) {
         if (deltaSeconds <= 0L) return
-        studyStatsDao?.addStudySeconds(deltaSeconds = deltaSeconds)
+        val weekId = LocalDayUtil.localIsoWeekId(timestampMillis)
+        val todayDate = LocalDayUtil.localDateString(timestampMillis)
+        val yesterdayDate = LocalDayUtil.yesterdayDateString(timestampMillis)
+        studyStatsDao?.addStudySeconds(
+            deltaSeconds = deltaSeconds,
+            currentWeekId = weekId,
+            todayDate = todayDate,
+            yesterdayDate = yesterdayDate,
+            updatedAt = timestampMillis
+        )
+    }
+
+    override suspend fun completeArticleQuiz(
+        readingId: String,
+        sessionSeconds: Long,
+        correctCount: Int,
+        totalQuestions: Int,
+        timestampMillis: Long
+    ): QuizBonusEvent? {
+        if (readingId.isBlank()) return null
+        val statsDao = studyStatsDao ?: return null
+        var emittedEvent: QuizBonusEvent? = null
+        val currentWeekId = LocalDayUtil.localIsoWeekId(timestampMillis)
+
+        runInTransaction {
+            val newlyClaimed = readingDao.markQuizBonusClaimedIfUnclaimed(readingId) > 0
+            if (!newlyClaimed) return@runInTransaction
+
+            val bonus = StudyProgressCalculator.calculateQuizBonus(
+                sessionSeconds = sessionSeconds,
+                correctCount = correctCount,
+                totalQuestions = totalQuestions
+            )
+            statsDao.awardQuizBonusAndArticle(
+                bonusCookies = bonus.bonusCookies,
+                incrementArticlesRead = true,
+                currentWeekId = currentWeekId,
+                updatedAt = timestampMillis
+            )
+            if (bonus.bonusCookies > 0 && bonus.multiplier > 1.0f) {
+                emittedEvent = QuizBonusEvent(
+                    readingId = readingId,
+                    bonusCookies = bonus.bonusCookies,
+                    multiplier = bonus.multiplier,
+                    timestampMs = timestampMillis
+                )
+            }
+        }
+        return emittedEvent
     }
 
     override suspend fun deleteReading(readingId: String) {

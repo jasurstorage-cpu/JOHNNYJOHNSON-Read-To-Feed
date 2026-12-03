@@ -1,12 +1,16 @@
 package com.example.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,6 +58,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -73,6 +80,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -83,10 +92,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
-import com.example.domain.model.RabbitGrowthStage
+import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.ReadingSummary
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
+import com.example.domain.model.WeeklyGoalStatus
 import com.example.ui.common.DateFormatUtil
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
@@ -123,7 +133,8 @@ fun HomeScreen(
     onCreateClick: () -> Unit = {},
     onSavedClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onCookieJarClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
@@ -131,30 +142,76 @@ fun HomeScreen(
 
     val successState = uiState as? HomeUiState.Success
     val latestSuccessState by rememberUpdatedState(successState)
-    var hasInitializedProgressTarget by remember { mutableStateOf(false) }
-    var targetStudyProgress by remember { mutableFloatStateOf(0f) }
+
+    var hasInitializedBaseline by remember { mutableStateOf(false) }
+    var displayedRingStageIndex by remember { mutableIntStateOf(0) }
+    var ringTargetProgress by remember { mutableFloatStateOf(0f) }
+    var ringSnapInstant by remember { mutableStateOf(false) }
+    var weeklyTargetProgress by remember { mutableFloatStateOf(0f) }
+    var visibleQuizBonus by remember { mutableStateOf<QuizBonusEvent?>(null) }
 
     if (successState != null) {
         val currentSummary = successState.studyProgress
-        if (!hasInitializedProgressTarget) {
-            targetStudyProgress = viewModel.getReturnAnimationStartProgress(
-                currentStageIndex = currentSummary.stage.index,
-                currentProgress = currentSummary.stageProgress
-            )
-            hasInitializedProgressTarget = true
+        if (!hasInitializedBaseline) {
+            val baseline = viewModel.getReturnAnimationBaseline(currentSummary)
+            displayedRingStageIndex = baseline.stageIndex
+            ringTargetProgress = baseline.stageProgress
+            weeklyTargetProgress = baseline.weeklyProgress
+            hasInitializedBaseline = true
         }
 
-        LaunchedEffect(currentSummary.stage.index, currentSummary.stageProgress, reducedMotion) {
-            if (targetStudyProgress != currentSummary.stageProgress) {
-                if (!reducedMotion) {
+        LaunchedEffect(
+            currentSummary.stage.index,
+            currentSummary.stageProgress,
+            currentSummary.weeklyProgress,
+            reducedMotion
+        ) {
+            val crossedStageUp = currentSummary.stage.index > displayedRingStageIndex
+            if (crossedStageUp) {
+                if (reducedMotion) {
+                    displayedRingStageIndex = currentSummary.stage.index
+                    ringSnapInstant = true
+                    ringTargetProgress = currentSummary.stageProgress
+                    weeklyTargetProgress = currentSummary.weeklyProgress
+                } else {
+                    delay(120L)
+                    ringSnapInstant = false
+                    ringTargetProgress = 1f
+                    weeklyTargetProgress = currentSummary.weeklyProgress
+                    delay(920L)
+                    displayedRingStageIndex = currentSummary.stage.index
+                    ringSnapInstant = true
+                    ringTargetProgress = 0f
+                    delay(32L)
+                    ringSnapInstant = false
+                    ringTargetProgress = currentSummary.stageProgress
+                }
+            } else {
+                displayedRingStageIndex = currentSummary.stage.index
+                val needsAnimation = ringTargetProgress != currentSummary.stageProgress ||
+                    weeklyTargetProgress != currentSummary.weeklyProgress
+                if (needsAnimation && !reducedMotion) {
                     delay(120L)
                 }
-                targetStudyProgress = currentSummary.stageProgress
+                ringSnapInstant = reducedMotion
+                ringTargetProgress = currentSummary.stageProgress
+                weeklyTargetProgress = currentSummary.weeklyProgress
             }
+
             viewModel.recordDisplayedStudyProgress(
                 stageIndex = currentSummary.stage.index,
-                progress = currentSummary.stageProgress
+                stageProgress = currentSummary.stageProgress,
+                weeklyProgress = currentSummary.weeklyProgress
             )
+        }
+
+        val bonusTimestamp = successState.pendingQuizBonus?.timestampMs
+        LaunchedEffect(bonusTimestamp) {
+            val event = successState.pendingQuizBonus ?: return@LaunchedEffect
+            visibleQuizBonus = event
+            viewModel.consumeQuizBonus(event.timestampMs)
+            delay(2_500L)
+            visibleQuizBonus = null
         }
     }
 
@@ -163,11 +220,32 @@ fun HomeScreen(
             latestSuccessState?.let { latest ->
                 viewModel.recordDisplayedStudyProgress(
                     stageIndex = latest.studyProgress.stage.index,
-                    progress = latest.studyProgress.stageProgress
+                    stageProgress = latest.studyProgress.stageProgress,
+                    weeklyProgress = latest.studyProgress.weeklyProgress
                 )
             }
         }
     }
+
+    val animatedRingProgressState: State<Float> = animateFloatAsState(
+        targetValue = ringTargetProgress.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion || ringSnapInstant) {
+            snap()
+        } else {
+            tween(durationMillis = 900, easing = FastOutSlowInEasing)
+        },
+        label = "rabbit_ring_progress"
+    )
+
+    val animatedWeeklyProgressState: State<Float> = animateFloatAsState(
+        targetValue = weeklyTargetProgress.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 900, easing = FastOutSlowInEasing)
+        },
+        label = "weekly_cookie_progress"
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -193,10 +271,11 @@ fun HomeScreen(
                 if (isCompactHeight) {
                     CompactHomeLayout(
                         state = state,
-                        targetStudyProgress = targetStudyProgress,
-                        reducedMotion = reducedMotion,
+                        animatedRingProgressState = animatedRingProgressState,
+                        animatedWeeklyProgressState = animatedWeeklyProgressState,
+                        visibleQuizBonus = visibleQuizBonus,
                         readings = state.historyReadings,
-                        onSettingsClick = onSettingsClick,
+                        onCookieJarClick = onCookieJarClick,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -206,10 +285,11 @@ fun HomeScreen(
                 } else {
                     SplitEditorialHomeLayout(
                         state = state,
-                        targetStudyProgress = targetStudyProgress,
-                        reducedMotion = reducedMotion,
+                        animatedRingProgressState = animatedRingProgressState,
+                        animatedWeeklyProgressState = animatedWeeklyProgressState,
+                        visibleQuizBonus = visibleQuizBonus,
                         readings = state.historyReadings,
-                        onSettingsClick = onSettingsClick,
+                        onCookieJarClick = onCookieJarClick,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -263,10 +343,11 @@ fun HomeScreen(
 @Composable
 private fun SplitEditorialHomeLayout(
     state: HomeUiState.Success,
-    targetStudyProgress: Float,
-    reducedMotion: Boolean,
+    animatedRingProgressState: State<Float>,
+    animatedWeeklyProgressState: State<Float>,
+    visibleQuizBonus: QuizBonusEvent?,
     readings: List<ReadingSummary>,
-    onSettingsClick: () -> Unit,
+    onCookieJarClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -300,10 +381,11 @@ private fun SplitEditorialHomeLayout(
     Column(modifier = Modifier.fillMaxSize()) {
         ParchmentHeaderSection(
             state = state,
-            targetStudyProgress = targetStudyProgress,
-            reducedMotion = reducedMotion,
+            animatedRingProgressState = animatedRingProgressState,
+            animatedWeeklyProgressState = animatedWeeklyProgressState,
+            visibleQuizBonus = visibleQuizBonus,
             isCompact = false,
-            onSettingsClick = onSettingsClick,
+            onCookieJarClick = onCookieJarClick,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -361,10 +443,11 @@ private fun SplitEditorialHomeLayout(
 @Composable
 private fun CompactHomeLayout(
     state: HomeUiState.Success,
-    targetStudyProgress: Float,
-    reducedMotion: Boolean,
+    animatedRingProgressState: State<Float>,
+    animatedWeeklyProgressState: State<Float>,
+    visibleQuizBonus: QuizBonusEvent?,
     readings: List<ReadingSummary>,
-    onSettingsClick: () -> Unit,
+    onCookieJarClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -400,10 +483,11 @@ private fun CompactHomeLayout(
         item(key = "compact_parchment_header", contentType = "parchment_header") {
             ParchmentHeaderSection(
                 state = state,
-                targetStudyProgress = targetStudyProgress,
-                reducedMotion = reducedMotion,
+                animatedRingProgressState = animatedRingProgressState,
+                animatedWeeklyProgressState = animatedWeeklyProgressState,
+                visibleQuizBonus = visibleQuizBonus,
                 isCompact = true,
-                onSettingsClick = onSettingsClick,
+                onCookieJarClick = onCookieJarClick,
                 onDaySelected = onDaySelected
             )
         }
@@ -465,10 +549,11 @@ private fun CompactHomeLayout(
 @Composable
 private fun ParchmentHeaderSection(
     state: HomeUiState.Success,
-    targetStudyProgress: Float,
-    reducedMotion: Boolean,
+    animatedRingProgressState: State<Float>,
+    animatedWeeklyProgressState: State<Float>,
+    visibleQuizBonus: QuizBonusEvent?,
     isCompact: Boolean,
-    onSettingsClick: () -> Unit,
+    onCookieJarClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -477,21 +562,15 @@ private fun ParchmentHeaderSection(
             .fillMaxWidth()
             .padding(
                 top = if (isCompact) 4.dp else 8.dp,
-                bottom = if (isCompact) 12.dp else 18.dp
+                bottom = if (isCompact) 10.dp else 16.dp
             )
     ) {
-        ReedToFeedTopBar(onSettingsClick = onSettingsClick)
-
-        Spacer(modifier = Modifier.height(if (isCompact) 6.dp else 10.dp))
-
-        StudyProgressBar(
-            summary = state.studyProgress,
-            targetProgress = targetStudyProgress,
-            reducedMotion = reducedMotion,
-            modifier = Modifier.padding(horizontal = 24.dp)
+        ReedToFeedTopBar(
+            animatedRingProgressState = animatedRingProgressState,
+            onCookieJarClick = onCookieJarClick
         )
 
-        Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 14.dp))
+        Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 16.dp))
 
         StreakCalendarStrip(
             days = state.calendarDays,
@@ -500,118 +579,26 @@ private fun ParchmentHeaderSection(
             onDaySelected = onDaySelected
         )
 
-        Spacer(modifier = Modifier.height(if (isCompact) 12.dp else 20.dp))
+        Spacer(modifier = Modifier.height(if (isCompact) 12.dp else 18.dp))
 
-        TodaysMissionBlock(
-            streakDays = state.streakDays,
-            inspectedDayIsActive = state.inspectedDayIsActive,
-            inspectedDayIsToday = state.inspectedDayIsToday
+        WeeklyGoalBlock(
+            summary = state.studyProgress,
+            animatedWeeklyProgressState = animatedWeeklyProgressState,
+            visibleQuizBonus = visibleQuizBonus,
+            onClick = onCookieJarClick
         )
     }
 }
 
 @Composable
-private fun StudyProgressBar(
-    summary: StudyProgressSummary,
-    targetProgress: Float,
-    reducedMotion: Boolean,
-    modifier: Modifier = Modifier
+private fun ReedToFeedTopBar(
+    animatedRingProgressState: State<Float>,
+    onCookieJarClick: () -> Unit
 ) {
-    val language = LocalAppLanguage.current
-    val animatedProgressState: State<Float> = animateFloatAsState(
-        targetValue = targetProgress.coerceIn(0f, 1f),
-        animationSpec = if (reducedMotion) {
-            snap()
-        } else {
-            tween(durationMillis = 900, easing = FastOutSlowInEasing)
-        },
-        label = "study_progress_fill"
-    )
+    val ringAccent = WarmEditorialColors.InkBlack
+    val ringTrack = remember(ringAccent) { ringAccent.copy(alpha = 0.20f) }
+    val ringDescription = stringResource(R.string.home_rabbit_logo_desc)
 
-    val stageLabel = stringResource(rabbitStageLabelRes(summary.stage))
-    val timeLabel = remember(summary, language) {
-        StudyProgressCalculator.formatDurationLabel(summary, language)
-    }
-    val progressShape = remember { RoundedCornerShape(3.dp) }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("home_study_progress_bar")
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(progressShape)
-                .background(ReedTheme.colors.progressTrack)
-        ) {
-            Box(
-                modifier = Modifier
-                    .layout { measurable, constraints ->
-                        val fraction = animatedProgressState.value.coerceIn(0f, 1f)
-                        val targetWidthPx = (constraints.maxWidth * fraction).roundToInt()
-                            .coerceIn(0, constraints.maxWidth)
-                        val placeable = measurable.measure(
-                            constraints.copy(
-                                minWidth = targetWidthPx,
-                                maxWidth = targetWidthPx
-                            )
-                        )
-                        layout(targetWidthPx, placeable.height) {
-                            placeable.placeRelative(0, 0)
-                        }
-                    }
-                    .height(5.dp)
-                    .background(ReedTheme.colors.progressFill, progressShape)
-                    .testTag("home_study_progress_fill")
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ReedText(
-                text = stageLabel,
-                style = ReedTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium
-                ),
-                color = WarmEditorialColors.MutedSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp)
-                    .testTag("home_study_stage_label")
-            )
-
-            ReedText(
-                text = timeLabel,
-                style = ReedTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = WarmEditorialColors.TextOnParchment,
-                maxLines = 1,
-                modifier = Modifier.testTag("home_study_progress_label")
-            )
-        }
-    }
-}
-
-private fun rabbitStageLabelRes(stage: RabbitGrowthStage): Int = when (stage) {
-    RabbitGrowthStage.STAGE_1_KIT -> R.string.home_study_stage_1
-    RabbitGrowthStage.STAGE_2_HOPPER -> R.string.home_study_stage_2
-    RabbitGrowthStage.STAGE_3_READER -> R.string.home_study_stage_3
-    RabbitGrowthStage.STAGE_4_SCHOLAR -> R.string.home_study_stage_4
-    RabbitGrowthStage.STAGE_5_MASTER -> R.string.home_study_stage_5
-}
-
-@Composable
-private fun ReedToFeedTopBar(onSettingsClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -634,29 +621,60 @@ private fun ReedToFeedTopBar(onSettingsClick: () -> Unit) {
                 .testTag("home_title")
         )
 
-        ReedSurface(
-            onClick = onSettingsClick,
-            shape = CircleShape,
-            color = WarmEditorialColors.ParchmentDeep,
-            border = BorderStroke(1.dp, WarmEditorialColors.TextOnParchment.copy(alpha = 0.08f)),
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(44.dp)
-                .reedMinTouchTarget()
-                .testTag("home_settings_button")
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onCookieJarClick)
+                .semantics { contentDescription = ringDescription }
+                .testTag("home_rabbit_ring_button")
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
+            ReedSurface(
+                shape = CircleShape,
+                color = WarmEditorialColors.ParchmentDeep,
+                modifier = Modifier.size(40.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_reed_rabbit),
-                    contentDescription = stringResource(R.string.home_rabbit_logo_desc),
-                    colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(width = 28.dp, height = 20.dp)
-                        .testTag("home_rabbit_logo")
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_reed_rabbit),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(width = 24.dp, height = 18.dp)
+                            .testTag("home_rabbit_logo")
+                    )
+                }
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .size(46.dp)
+                    .testTag("home_rabbit_progress_ring")
+            ) {
+                val strokePx = 2.75.dp.toPx()
+                val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
+                drawArc(
+                    color = ringTrack,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = arcStyle
                 )
+                val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
+                if (progress > 0f) {
+                    drawArc(
+                        color = ringAccent,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        style = arcStyle
+                    )
+                }
             }
         }
     }
@@ -809,44 +827,135 @@ private fun StreakCalendarStrip(
 }
 
 @Composable
-private fun TodaysMissionBlock(
-    streakDays: Int,
-    inspectedDayIsActive: Boolean,
-    inspectedDayIsToday: Boolean
+private fun WeeklyGoalBlock(
+    summary: StudyProgressSummary,
+    animatedWeeklyProgressState: State<Float>,
+    visibleQuizBonus: QuizBonusEvent?,
+    onClick: () -> Unit
 ) {
+    val language = LocalAppLanguage.current
+    val counterLabel = remember(summary.weeklyCookies, language) {
+        StudyProgressCalculator.formatWeeklyCookieLabel(summary.weeklyCookies, language)
+    }
+    val barShape = remember { RoundedCornerShape(3.dp) }
+    val statusText = when (summary.weeklyStatus) {
+        WeeklyGoalStatus.READY_TO_START -> stringResource(R.string.home_weekly_status_ready)
+        WeeklyGoalStatus.IN_PROGRESS -> stringResource(R.string.home_weekly_status_in_progress)
+        WeeklyGoalStatus.GOAL_REACHED -> stringResource(R.string.home_weekly_status_goal_reached)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .testTag("todays_mission_card")
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 2.dp)
+            .testTag("weekly_goal_card")
     ) {
         ReedText(
-            text = stringResource(R.string.home_todays_mission_label),
+            text = stringResource(R.string.home_weekly_goal_label),
             style = ReedTheme.typography.labelSmall.copy(
                 letterSpacing = 1.2.sp,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp
             ),
-            color = WarmEditorialColors.MutedSecondary
+            color = WarmEditorialColors.MutedSecondary,
+            modifier = Modifier.testTag("weekly_goal_label")
         )
 
         Spacer(modifier = Modifier.height(3.dp))
 
-        val missionTitleStyle = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) {
-            ReedTheme.typography.headlineSmall
-        } else {
-            ReedTheme.typography.headlineSmall.copy(
-                fontSize = 21.sp,
-                lineHeight = 26.sp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                ReedText(
+                    text = counterLabel,
+                    style = ReedTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                        lineHeight = 26.sp
+                    ),
+                    color = WarmEditorialColors.TextOnParchment,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home_study_progress_label")
+                )
+
+                AnimatedVisibility(
+                    visible = visibleQuizBonus != null,
+                    enter = fadeIn(tween(durationMillis = 250)),
+                    exit = fadeOut(tween(durationMillis = 450))
+                ) {
+                    val bonus = visibleQuizBonus
+                    if (bonus != null) {
+                        ReedSurface(
+                            shape = CircleShape,
+                            color = WarmEditorialColors.InkBlack,
+                            modifier = Modifier.testTag("weekly_bonus_badge")
+                        ) {
+                            ReedText(
+                                text = StudyProgressCalculator.formatQuizBonusBadge(
+                                    bonusCookies = bonus.bonusCookies,
+                                    multiplier = bonus.multiplier
+                                ),
+                                style = ReedTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = WarmEditorialColors.OnInkBlack,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            ReedText(
+                text = "${summary.weeklyPercentage}%",
+                style = ReedTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = WarmEditorialColors.MutedSecondary,
+                modifier = Modifier.testTag("weekly_goal_percent")
             )
         }
-        ReedText(
-            text = stringResource(R.string.home_todays_mission_title),
-            style = missionTitleStyle,
-            color = WarmEditorialColors.TextOnParchment,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+
+        Spacer(modifier = Modifier.height(7.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .clip(barShape)
+                .background(ReedTheme.colors.progressTrack)
+                .testTag("home_study_progress_bar")
+        ) {
+            Box(
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val fraction = animatedWeeklyProgressState.value.coerceIn(0f, 1f)
+                        val targetWidthPx = (constraints.maxWidth * fraction).roundToInt()
+                            .coerceIn(0, constraints.maxWidth)
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minWidth = targetWidthPx,
+                                maxWidth = targetWidthPx
+                            )
+                        )
+                        layout(targetWidthPx, placeable.height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+                    .height(5.dp)
+                    .background(ReedTheme.colors.progressFill, barShape)
+                    .testTag("home_study_progress_fill")
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -871,7 +980,11 @@ private fun TodaysMissionBlock(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     ReedText(
-                        text = pluralStringResource(R.plurals.home_streak_days, streakDays, streakDays),
+                        text = pluralStringResource(
+                            R.plurals.home_streak_days,
+                            summary.currentStreakDays,
+                            summary.currentStreakDays
+                        ),
                         style = ReedTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.1.sp
@@ -881,16 +994,11 @@ private fun TodaysMissionBlock(
                 }
             }
 
-            val statusText = when {
-                inspectedDayIsActive -> stringResource(R.string.home_day_active)
-                inspectedDayIsToday -> stringResource(R.string.home_day_today_hint)
-                else -> stringResource(R.string.home_day_inactive)
-            }
             ReedText(
                 text = statusText,
                 style = ReedTheme.typography.bodySmall,
                 color = ReedTheme.colors.textPrimary,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)

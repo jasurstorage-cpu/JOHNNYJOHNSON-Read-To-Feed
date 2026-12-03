@@ -24,9 +24,11 @@
 
     <!-- Home -->
     <string name="home_brand_title">Read To Feed</string>
-    <string name="home_rabbit_logo_desc">Reed to Feed settings</string>
-    <string name="home_todays_mission_label">TODAY\'S MISSION</string>
-    <string name="home_todays_mission_title">Read 30 Minutes</string>
+    <string name="home_rabbit_logo_desc">Bunny\'s Cookie Jar</string>
+    <string name="home_weekly_goal_label">WEEKLY GOAL</string>
+    <string name="home_weekly_status_ready">Ready to start</string>
+    <string name="home_weekly_status_in_progress">In progress</string>
+    <string name="home_weekly_status_goal_reached">Goal reached!</string>
     <plurals name="home_streak_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -38,21 +40,36 @@
     <string name="home_empty_history_for_date">No entries for %1$s.</string>
     <string name="home_show_all_history">Show all history</string>
     <string name="home_read_article">Read article</string>
-    <string name="home_day_active">Active reading logged</string>
-    <string name="home_day_today_hint">Ready to start</string>
-    <string name="home_day_inactive">No activity logged</string>
     <string name="home_menu_open">Open menu</string>
     <string name="home_menu_close">Close menu</string>
     <string name="home_menu_create">Create...</string>
     <string name="home_menu_saved">Saved</string>
     <string name="home_menu_history">History</string>
     <string name="home_menu_settings">Settings</string>
-    <string name="home_study_progress_desc">Cumulative study progress</string>
-    <string name="home_study_stage_1">Stage 1 · Kit</string>
-    <string name="home_study_stage_2">Stage 2 · Hopper</string>
-    <string name="home_study_stage_3">Stage 3 · Reader</string>
-    <string name="home_study_stage_4">Stage 4 · Scholar</string>
-    <string name="home_study_stage_5">Stage 5 · Master</string>
+    <string name="home_study_stage_1">Stage 1 · Paper Kit</string>
+    <string name="home_study_stage_2">Stage 2 · Ink Hopper</string>
+    <string name="home_study_stage_3">Stage 3 · Page Runner</string>
+    <string name="home_study_stage_4">Stage 4 · Margin Sage</string>
+    <string name="home_study_stage_5">Stage 5 · Moonlight Archivist</string>
+    <string name="stage_name_1">Paper Kit</string>
+    <string name="stage_name_2">Ink Hopper</string>
+    <string name="stage_name_3">Page Runner</string>
+    <string name="stage_name_4">Margin Sage</string>
+    <string name="stage_name_5">Moonlight Archivist</string>
+
+    <!-- Bunny's Cookie Jar -->
+    <string name="cookie_jar_title">Bunny\'s Cookie Jar</string>
+    <string name="cookie_jar_stat_total_cookies">Total Cookies</string>
+    <string name="cookie_jar_stat_study_time">Study Time</string>
+    <string name="cookie_jar_stat_articles_read">Articles Read</string>
+    <string name="cookie_jar_stat_best_streak">Best Streak</string>
+    <string name="cookie_jar_stage_ladder_title">STAGE LADDER</string>
+    <string name="cookie_jar_stage_active">Current</string>
+    <string name="cookie_jar_stage_completed">Completed</string>
+    <string name="cookie_jar_how_it_works_title">How it works</string>
+    <string name="cookie_jar_rule_1">1 min active reading = 1 cookie (90s idle pause)</string>
+    <string name="cookie_jar_rule_2">9–10/10 quiz = ×1.5 · 5–8/10 = ×1.2 (once per article)</string>
+    <string name="cookie_jar_rule_3">5 min/day keeps your streak · Weekly goal resets Monday</string>
 
     <!-- Settings -->
     <string name="settings_back">Back</string>

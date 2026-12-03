@@ -119,7 +119,9 @@ fun ReaderQuizScreen(
     onBackClick: () -> Unit,
     onCompleteSession: () -> Unit = {},
     onWordTap: (word: String, contextSentence: String) -> Unit = { _, _ -> },
-    onFlushStudySeconds: (Long) -> Unit = {}
+    onFlushStudySeconds: (Long) -> Unit = {},
+    onQuizSubmitted: (readingId: String, correctCount: Int, totalQuestions: Int) -> Unit = { _, _, _ -> },
+    onExitSession: (readingId: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
@@ -134,6 +136,8 @@ fun ReaderQuizScreen(
         if (selectionState.activeSelection != null) {
             selectionState.clearSelection()
         } else {
+            studyTracker.flush()
+            currentReadingId?.let(onExitSession)
             onBackClick()
         }
     }
@@ -244,6 +248,7 @@ fun ReaderQuizScreen(
                             onClick = {
                                 studyTracker.onUserInteraction()
                                 studyTracker.flush()
+                                onExitSession(state.reading.id)
                                 onBackClick()
                             },
                             modifier = Modifier
@@ -402,6 +407,10 @@ fun ReaderQuizScreen(
                     onCompleteSession = {
                         studyTracker.onUserInteraction()
                         studyTracker.flush()
+                        val correctCount = state.questions.count { q ->
+                            state.selectedAnswers[q.id] == q.correctAnswer
+                        }
+                        onQuizSubmitted(state.reading.id, correctCount, state.questions.size)
                         onCompleteSession()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)

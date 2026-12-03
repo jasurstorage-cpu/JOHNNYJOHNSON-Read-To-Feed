@@ -32,7 +32,10 @@ data class ReadingEntity(
     val passage: String,
 
     @ColumnInfo(name = "createdAt")
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+
+    @ColumnInfo(name = "quizBonusClaimed", defaultValue = "0")
+    val quizBonusClaimed: Boolean = false
 ) {
     fun toDomain(): Reading {
         return Reading(
@@ -41,7 +44,8 @@ data class ReadingEntity(
             topic = topic,
             level = TopikLevel.fromDisplayName(level),
             passage = passage,
-            createdAt = createdAt
+            createdAt = createdAt,
+            quizBonusClaimed = quizBonusClaimed
         )
     }
 
@@ -53,7 +57,8 @@ data class ReadingEntity(
                 topic = domain.topic,
                 level = domain.level.displayName,
                 passage = domain.passage,
-                createdAt = domain.createdAt
+                createdAt = domain.createdAt,
+                quizBonusClaimed = domain.quizBonusClaimed
             )
         }
     }

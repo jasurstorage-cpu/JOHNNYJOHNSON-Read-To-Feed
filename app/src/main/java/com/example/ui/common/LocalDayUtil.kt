@@ -1,12 +1,16 @@
 package com.example.ui.common
 
+import android.os.Build
+import java.time.Instant
+import java.time.temporal.WeekFields
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Lightweight, minSdk-24-compatible local-timezone day utilities.
+ * Lightweight, minSdk-24-compatible local-timezone day & ISO-week utilities.
  * Uses a single canonical epoch-day representation across Room DB active-date tracking,
- * streak calculation, calendar rendering, and History date filtering.
+ * 5-minute daily streak rules, Monday ISO-week cookie resets, calendar rendering, and History filtering.
  */
 object LocalDayUtil {
     const val MILLIS_PER_DAY = 86_400_000L
@@ -23,6 +27,71 @@ object LocalDayUtil {
     ): Long {
         val localMillis = timestampMillis + timeZone.getOffset(timestampMillis)
         return floorDiv(localMillis, MILLIS_PER_DAY)
+    }
+
+    fun localDateString(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = dateStringFromEpochDay(epochDayFromTimestamp(timestampMillis, timeZone))
+
+    fun yesterdayDateString(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = dateStringFromEpochDay(epochDayFromTimestamp(timestampMillis, timeZone) - 1L)
+
+    fun dateStringFromEpochDay(epochDay: Long): String {
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = epochDay * MILLIS_PER_DAY
+        }
+        val year = utcCal.get(Calendar.YEAR)
+        val month = utcCal.get(Calendar.MONTH) + 1
+        val day = utcCal.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
+    }
+
+    fun epochDayFromDateString(dateStr: String): Long? {
+        val parts = dateStr.split('-')
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, day, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return floorDiv(utcCal.timeInMillis, MILLIS_PER_DAY)
+    }
+
+    /**
+     * Computes the ISO-8601 week identifier (e.g. "2026-W49") strictly in [timeZone] (local device TZ).
+     */
+    fun localIsoWeekId(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val localDate = Instant.ofEpochMilli(timestampMillis)
+                .atZone(timeZone.toZoneId())
+                .toLocalDate()
+            val weekFields = WeekFields.ISO
+            val isoYear = localDate.get(weekFields.weekBasedYear())
+            val isoWeek = localDate.get(weekFields.weekOfWeekBasedYear())
+            return String.format(Locale.US, "%04d-W%02d", isoYear, isoWeek)
+        }
+
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = timestampMillis
+            firstDayOfWeek = Calendar.MONDAY
+            minimalDaysInFirstWeek = 4
+        }
+        val week = cal.get(Calendar.WEEK_OF_YEAR)
+        // Shift to Thursday of the same ISO week to determine the ISO week-based year safely
+        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
+        val isoDow = if (dayOfWeek == Calendar.SUNDAY) 7 else dayOfWeek - Calendar.MONDAY + 1
+        cal.add(Calendar.DAY_OF_MONTH, 4 - isoDow)
+        val isoYear = cal.get(Calendar.YEAR)
+        return String.format(Locale.US, "%04d-W%02d", isoYear, week)
     }
 
     fun activeEpochDays(

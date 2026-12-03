@@ -72,6 +72,10 @@ class ReedNavigator(
         navigateFromHome(Routes.SETTINGS)
     }
 
+    fun openCookieJarFromHome() {
+        navigateFromHome(Routes.COOKIE_JAR)
+    }
+
     fun openReaderFromCreate(createdReadingId: String) {
         navigateSingleTop(Routes.reader(createdReadingId)) {
             popUpTo(Routes.HOME)

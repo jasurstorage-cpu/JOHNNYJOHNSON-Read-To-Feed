@@ -106,7 +106,7 @@ class SampleArticleSeederRobolectricTest {
                 composeRule.onAllNodesWithTag("hero_reading_card").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // 3. Opening Sample article & engaging logs active reading, 1-day streak, and today's active dot
+        // 3. Opening Sample article & engaging logs activity dot while streak requires 5 minutes (300s) of active reading
         composeRule.onNodeWithTag("hero_reading_card").performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodesWithTag("reader_passage_card").fetchSemanticsNodes().isNotEmpty()
@@ -122,8 +122,8 @@ class SampleArticleSeederRobolectricTest {
             composeRule.onAllNodesWithTag("calendar_day_active_$todayEpochDay", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("1 day").assertIsDisplayed()
-        composeRule.onNodeWithText("Active reading logged").assertIsDisplayed()
+        composeRule.onNodeWithText("0 days", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Ready to start", useUnmergedTree = true).assertIsDisplayed()
 
         // 4. Subsequent seedIfNeeded() never duplicates & deleting sample never resurrects it
         runBlocking {

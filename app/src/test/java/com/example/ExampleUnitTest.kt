@@ -553,49 +553,195 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `StudyProgressCalculator computes stage boundaries fractions and bilingual labels`() {
+    fun `StudyProgressCalculator computes 5 cookie stage boundaries fractions and bilingual labels`() {
         val en = com.example.data.local.AppLanguage.ENGLISH
         val ru = com.example.data.local.AppLanguage.RUSSIAN
 
-        // 0s -> Stage 1 (0-2h)
-        val zero = com.example.domain.model.StudyProgressCalculator.calculate(0L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_KIT, zero.stage)
+        // 0 cookies -> Stage 1 Paper Kit (0–120)
+        val zero = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 0, totalStudySeconds = 0L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_PAPER_KIT, zero.stage)
         assertEquals(0f, zero.stageProgress, 0.0001f)
-        assertEquals("0m / 2h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(zero, en))
-        assertEquals("0 мин / 2 ч", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(zero, ru))
+        assertEquals(
+            "0 / 120 cookies",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(0, zero.stage, en)
+        )
+        assertEquals(
+            "0 / 120 печенек",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(0, zero.stage, ru)
+        )
+        assertEquals(
+            "0 / 300 cookies",
+            com.example.domain.model.StudyProgressCalculator.formatWeeklyCookieLabel(0, en)
+        )
+        assertEquals(
+            "0 / 300 печенек",
+            com.example.domain.model.StudyProgressCalculator.formatWeeklyCookieLabel(0, ru)
+        )
 
-        // 1h -> Stage 1, 0.5f
-        val oneHour = com.example.domain.model.StudyProgressCalculator.calculate(3_600L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_KIT, oneHour.stage)
-        assertEquals(0.5f, oneHour.stageProgress, 0.0001f)
-        assertEquals("1h / 2h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(oneHour, en))
+        // 60 cookies -> Stage 1, 0.5f
+        val stage1Half = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 60, totalStudySeconds = 3_600L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_PAPER_KIT, stage1Half.stage)
+        assertEquals(0.5f, stage1Half.stageProgress, 0.0001f)
+        assertEquals("1h", com.example.domain.model.StudyProgressCalculator.formatDuration(3_600L, en))
+        assertEquals("1 ч", com.example.domain.model.StudyProgressCalculator.formatDuration(3_600L, ru))
 
-        // 4h 20m -> Stage 2 (2-5h)
-        val fourHoursTwenty = com.example.domain.model.StudyProgressCalculator.calculate(4L * 3_600L + 20L * 60L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_2_HOPPER, fourHoursTwenty.stage)
-        assertEquals((4L * 3_600L + 20L * 60L - 7_200L) / 10_800f, fourHoursTwenty.stageProgress, 0.0001f)
-        assertEquals("4h 20m / 5h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fourHoursTwenty, en))
-        assertEquals("4 ч 20 мин / 5 ч", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fourHoursTwenty, ru))
+        // 210 cookies -> Stage 2 Ink Hopper (120–300), 0.5f
+        val stage2 = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 210, totalStudySeconds = 4L * 3_600L + 20L * 60L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_2_INK_HOPPER, stage2.stage)
+        assertEquals(0.5f, stage2.stageProgress, 0.0001f)
+        assertEquals("210 / 300 cookies", com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(210, stage2.stage, en))
+        assertEquals("4h 20m", com.example.domain.model.StudyProgressCalculator.formatDuration(stage2.totalStudySeconds, en))
+        assertEquals("4 ч 20 мин", com.example.domain.model.StudyProgressCalculator.formatDuration(stage2.totalStudySeconds, ru))
 
-        // 6h 20m -> Stage 3 (5-10h)
-        val sixHoursTwenty = com.example.domain.model.StudyProgressCalculator.calculate(6L * 3_600L + 20L * 60L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_3_READER, sixHoursTwenty.stage)
-        assertEquals((6L * 3_600L + 20L * 60L - 18_000L) / 18_000f, sixHoursTwenty.stageProgress, 0.0001f)
-        assertEquals("6h 20m / 10h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(sixHoursTwenty, en))
+        // 450 cookies -> Stage 3 Page Runner (300–600), 0.5f
+        val stage3 = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 450, totalStudySeconds = 6L * 3_600L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_3_PAGE_RUNNER, stage3.stage)
+        assertEquals(0.5f, stage3.stageProgress, 0.0001f)
 
-        // 15h -> Stage 4 (10-20h), 0.5f
-        val fifteenHours = com.example.domain.model.StudyProgressCalculator.calculate(15L * 3_600L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_4_SCHOLAR, fifteenHours.stage)
-        assertEquals(0.5f, fifteenHours.stageProgress, 0.0001f)
-        assertEquals("15h / 20h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fifteenHours, en))
+        // 800 cookies -> Stage 4 Margin Sage (600–1000), 0.5f
+        val stage4 = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 800, totalStudySeconds = 10L * 3_600L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_4_MARGIN_SAGE, stage4.stage)
+        assertEquals(0.5f, stage4.stageProgress, 0.0001f)
 
-        // 22h 10m -> Stage 5 (20h+), 1f
-        val master = com.example.domain.model.StudyProgressCalculator.calculate(22L * 3_600L + 10L * 60L)
-        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_5_MASTER, master.stage)
-        assertEquals(1f, master.stageProgress, 0.0001f)
-        assertEquals("22h 10m / 20h+", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(master, en))
-        assertEquals("22 ч 10 мин / 20 ч+", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(master, ru))
+        // 1250 cookies -> Stage 5 Moonlight Archivist (1000+), 1f
+        val stage5 = com.example.domain.model.StudyProgressCalculator.calculate(
+            com.example.domain.model.StudyStatsSnapshot(totalCookies = 1250, totalStudySeconds = 22L * 3_600L + 10L * 60L)
+        )
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST, stage5.stage)
+        assertEquals(1f, stage5.stageProgress, 0.0001f)
+        assertEquals("1250 / 1000+ cookies", com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(1250, stage5.stage, en))
+        assertEquals("1250 / 1000+ печенек", com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(1250, stage5.stage, ru))
     }
+
+    @Test
+    fun `StudyProgressCalculator quiz bonus applies 9-10 x1_5 and 5-8 x1_2 with 30s floor`() {
+        // 9–10/10 -> x1.5
+        val high10 = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 600L,
+            correctCount = 10,
+            totalQuestions = 10
+        )
+        assertEquals(1.5f, high10.multiplier, 0.0001f)
+        assertEquals(5, high10.bonusCookies)
+        assertEquals("+5 (×1.5)", com.example.domain.model.StudyProgressCalculator.formatQuizBonusBadge(high10.bonusCookies, high10.multiplier))
+
+        val high9 = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 240L,
+            correctCount = 9,
+            totalQuestions = 10
+        )
+        assertEquals(1.5f, high9.multiplier, 0.0001f)
+        assertEquals(2, high9.bonusCookies)
+
+        // 5–8/10 -> x1.2
+        val mid8 = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 600L,
+            correctCount = 8,
+            totalQuestions = 10
+        )
+        assertEquals(1.2f, mid8.multiplier, 0.0001f)
+        assertEquals(2, mid8.bonusCookies)
+
+        // Floor: >= 30s with passing accuracy guarantees at least +1 bonus cookie (never +0)
+        val floorPassing = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 35L,
+            correctCount = 5,
+            totalQuestions = 10
+        )
+        assertEquals(1.2f, floorPassing.multiplier, 0.0001f)
+        assertEquals(1, floorPassing.bonusCookies)
+
+        // Below 30s -> 0 bonus cookies even with passing accuracy
+        val tooShort = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 25L,
+            correctCount = 10,
+            totalQuestions = 10
+        )
+        assertEquals(1.5f, tooShort.multiplier, 0.0001f)
+        assertEquals(0, tooShort.bonusCookies)
+
+        // Below 5/10 -> x1.0 (no bonus)
+        val low4 = com.example.domain.model.StudyProgressCalculator.calculateQuizBonus(
+            sessionSeconds = 600L,
+            correctCount = 4,
+            totalQuestions = 10
+        )
+        assertEquals(1.0f, low4.multiplier, 0.0001f)
+        assertEquals(0, low4.bonusCookies)
+    }
+
+    @Test
+    fun `LocalDayUtil localIsoWeekId respects local Monday rollover and StudyProgressCalculator clamps over 300`() {
+        val seoulTz = java.util.TimeZone.getTimeZone("Asia/Seoul")
+        // Sunday 2026-12-06 23:59:00 KST vs Monday 2026-12-07 00:01:00 KST
+        val cal = java.util.Calendar.getInstance(seoulTz).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 6, 23, 59, 0)
+        }
+        val sundayNightMs = cal.timeInMillis
+        val mondayMorningMs = sundayNightMs + 2 * 60_000L
+
+        val sundayWeek = com.example.ui.common.LocalDayUtil.localIsoWeekId(sundayNightMs, seoulTz)
+        val mondayWeek = com.example.ui.common.LocalDayUtil.localIsoWeekId(mondayMorningMs, seoulTz)
+        assertEquals("2026-W49", sundayWeek)
+        assertEquals("2026-W50", mondayWeek)
+
+        // Still Sunday night: weeklyCookies = 340 > 300 clamps progress to 1f, allows 113% & GOAL_REACHED
+        val sundaySummary = com.example.domain.model.StudyProgressCalculator.calculate(
+            snapshot = com.example.domain.model.StudyStatsSnapshot(
+                totalCookies = 500,
+                totalStudySeconds = 25_000L,
+                weeklyCookies = 340,
+                currentStreakDays = 4,
+                bestStreakDays = 4,
+                todayActiveSeconds = 400L,
+                lastStreakDate = com.example.ui.common.LocalDayUtil.localDateString(sundayNightMs, seoulTz),
+                lastQualifiedStreakDate = com.example.ui.common.LocalDayUtil.localDateString(sundayNightMs, seoulTz),
+                lastResetWeekId = sundayWeek
+            ),
+            nowMillis = sundayNightMs,
+            timeZone = seoulTz
+        )
+        assertEquals(340, sundaySummary.weeklyCookies)
+        assertEquals(1.0f, sundaySummary.weeklyProgress, 0.0001f)
+        assertEquals(113, sundaySummary.weeklyPercentage)
+        assertEquals(com.example.domain.model.WeeklyGoalStatus.GOAL_REACHED, sundaySummary.weeklyStatus)
+        assertEquals(4, sundaySummary.currentStreakDays)
+
+        // Monday morning rollover resets displayed weeklyCookies to 0 while keeping streak from yesterday (Sunday)
+        val mondaySummary = com.example.domain.model.StudyProgressCalculator.calculate(
+            snapshot = com.example.domain.model.StudyStatsSnapshot(
+                totalCookies = 500,
+                totalStudySeconds = 25_000L,
+                weeklyCookies = 340,
+                currentStreakDays = 4,
+                bestStreakDays = 6,
+                todayActiveSeconds = 400L,
+                lastStreakDate = com.example.ui.common.LocalDayUtil.localDateString(sundayNightMs, seoulTz),
+                lastQualifiedStreakDate = com.example.ui.common.LocalDayUtil.localDateString(sundayNightMs, seoulTz),
+                lastResetWeekId = sundayWeek
+            ),
+            nowMillis = mondayMorningMs,
+            timeZone = seoulTz
+        )
+        assertEquals(0, mondaySummary.weeklyCookies)
+        assertEquals(0f, mondaySummary.weeklyProgress, 0.0001f)
+        assertEquals(com.example.domain.model.WeeklyGoalStatus.READY_TO_START, mondaySummary.weeklyStatus)
+        assertEquals(0L, mondaySummary.todayActiveSeconds)
+        assertEquals(4, mondaySummary.currentStreakDays)
+        assertEquals(6, mondaySummary.bestStreakDays)
+    }
+
 
     @Test
     fun `StudySessionTracker pauses after 90s idle resumes on interaction and flushes once`() {

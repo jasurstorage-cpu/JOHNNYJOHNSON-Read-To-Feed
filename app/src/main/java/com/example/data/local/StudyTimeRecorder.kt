@@ -1,26 +1,83 @@
 package com.example.data.local
 
+import com.example.domain.model.QuizBonusEvent
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * Application-scoped recorder so flushing study seconds on screen exit or pause
- * never gets cancelled when a Composable scope or ViewModel is disposed.
+ * Application-scoped recorder so flushing study seconds and quiz completion bonuses
+ * executes in strict FIFO order and never gets cancelled when a Composable or ViewModel is disposed.
  */
 class StudyTimeRecorder(
     private val readingRepository: ReadingRepository,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val mutex = Mutex()
+    private val articleSessionSeconds = HashMap<String, Long>()
 
-    fun recordStudySecondsAsync(seconds: Long) {
+    private val _latestQuizBonusEvent = MutableStateFlow<QuizBonusEvent?>(null)
+    val latestQuizBonusEvent: StateFlow<QuizBonusEvent?> = _latestQuizBonusEvent.asStateFlow()
+
+    fun recordStudySecondsAsync(
+        seconds: Long,
+        readingId: String? = null
+    ) {
         if (seconds <= 0L) return
         scope.launch {
-            readingRepository.addStudySeconds(seconds)
+            mutex.withLock {
+                if (!readingId.isNullOrBlank()) {
+                    articleSessionSeconds[readingId] =
+                        (articleSessionSeconds[readingId] ?: 0L) + seconds
+                }
+                readingRepository.addStudySeconds(seconds)
+            }
+        }
+    }
+
+    fun recordQuizCompletionAsync(
+        readingId: String,
+        correctCount: Int,
+        totalQuestions: Int
+    ) {
+        if (readingId.isBlank()) return
+        scope.launch {
+            mutex.withLock {
+                val sessionSec = articleSessionSeconds.remove(readingId) ?: 0L
+                val bonusEvent = readingRepository.completeArticleQuiz(
+                    readingId = readingId,
+                    sessionSeconds = sessionSec,
+                    correctCount = correctCount,
+                    totalQuestions = totalQuestions
+                )
+                if (bonusEvent != null) {
+                    _latestQuizBonusEvent.value = bonusEvent
+                }
+            }
+        }
+    }
+
+    fun clearArticleSessionAsync(readingId: String) {
+        if (readingId.isBlank()) return
+        scope.launch {
+            mutex.withLock {
+                articleSessionSeconds.remove(readingId)
+            }
+        }
+    }
+
+    fun consumeQuizBonusEvent(timestampMs: Long) {
+        if (_latestQuizBonusEvent.value?.timestampMs == timestampMs) {
+            _latestQuizBonusEvent.value = null
         }
     }
 }

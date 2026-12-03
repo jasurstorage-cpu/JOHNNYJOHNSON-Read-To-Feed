@@ -6,9 +6,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
+import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.ReadingSummary
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
+import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.model.TopikLevel
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
@@ -39,6 +41,13 @@ data class StreakCalendarDay(
 )
 
 @Immutable
+data class StudyAnimationBaseline(
+    val stageIndex: Int,
+    val stageProgress: Float,
+    val weeklyProgress: Float
+)
+
+@Immutable
 sealed interface HomeUiState {
     data object Loading : HomeUiState
     data class Success(
@@ -50,7 +59,8 @@ sealed interface HomeUiState {
         val todayCalendarIndex: Int = 0,
         val inspectedDayIsActive: Boolean = false,
         val inspectedDayIsToday: Boolean = true,
-        val studyProgress: StudyProgressSummary = StudyProgressCalculator.calculate(0L),
+        val studyProgress: StudyProgressSummary = StudyProgressCalculator.calculate(StudyStatsSnapshot()),
+        val pendingQuizBonus: QuizBonusEvent? = null,
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -60,7 +70,9 @@ sealed interface HomeUiState {
 class HomeViewModel(
     private val readingRepository: ReadingRepository,
     private val sampleArticleSeeder: SampleArticleSeeder? = null,
-    private val settingsDataStore: ApiKeyDataStore? = null
+    private val settingsDataStore: ApiKeyDataStore? = null,
+    quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
+    private val onConsumeQuizBonus: (Long) -> Unit = {}
 ) : ViewModel() {
 
     private companion object {
@@ -73,8 +85,7 @@ class HomeViewModel(
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val selectedDate = MutableStateFlow<Long?>(null)
 
-    private var lastDisplayedStageIndex: Int? = null
-    private var lastDisplayedProgress: Float? = null
+    private var lastDisplayedBaseline: StudyAnimationBaseline? = null
 
     private val activeSessionTimestampsFlow: Flow<List<Long>> = settingsDataStore
         ?.reminderPreferencesFlow
@@ -86,9 +97,14 @@ class HomeViewModel(
 
     private val activeDatesFlow: Flow<Set<Long>> = combine(
         readingRepository.getActivityTimestamps(),
-        activeSessionTimestampsFlow
-    ) { repoTimestamps, sessionTimestamps ->
-        LocalDayUtil.activeEpochDays(repoTimestamps + sessionTimestamps)
+        activeSessionTimestampsFlow,
+        readingRepository.getStudyStats()
+    ) { repoTimestamps, sessionTimestamps, stats ->
+        val days = LocalDayUtil.activeEpochDays(repoTimestamps + sessionTimestamps).toMutableSet()
+        if (stats.lastQualifiedStreakDate.isNotBlank()) {
+            LocalDayUtil.epochDayFromDateString(stats.lastQualifiedStreakDate)?.let(days::add)
+        }
+        days
     }
         .flowOn(Dispatchers.Default)
         .distinctUntilChanged()
@@ -106,9 +122,9 @@ class HomeViewModel(
             }
         }
 
-    private val studyProgressFlow: Flow<StudyProgressSummary> = readingRepository.getTotalStudySeconds()
+    private val studyProgressFlow: Flow<StudyProgressSummary> = readingRepository.getStudyStats()
         .distinctUntilChanged()
-        .map { totalSeconds -> StudyProgressCalculator.calculate(totalSeconds) }
+        .map { snapshot -> StudyProgressCalculator.calculate(snapshot) }
 
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
@@ -121,11 +137,12 @@ class HomeViewModel(
         combine(
             selectedDate,
             isGenerating,
-            studyProgressFlow
-        ) { currentSelectedDate, generating, studySummary ->
-            Triple(currentSelectedDate, generating, studySummary)
+            studyProgressFlow,
+            quizBonusEventsFlow
+        ) { currentSelectedDate, generating, studySummary, bonusEvent ->
+            Quadruple(currentSelectedDate, generating, studySummary, bonusEvent)
         }
-    ) { (readings, totalCount, activeDates), (currentSelectedDate, generating, studySummary) ->
+    ) { (readings, totalCount, activeDates), (currentSelectedDate, generating, studySummary, bonusEvent) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate
@@ -136,11 +153,12 @@ class HomeViewModel(
             calendarDays = calendarSnapshot.days,
             activeDates = activeDates,
             selectedDate = currentSelectedDate,
-            streakDays = calendarSnapshot.streakDays,
+            streakDays = studySummary.currentStreakDays,
             todayCalendarIndex = calendarSnapshot.todayIndex,
             inspectedDayIsActive = calendarSnapshot.inspectedDayIsActive,
             inspectedDayIsToday = calendarSnapshot.inspectedDayIsToday,
             studyProgress = studySummary,
+            pendingQuizBonus = bonusEvent,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -173,22 +191,28 @@ class HomeViewModel(
         pageLimit.update { current -> current + PAGE_SIZE }
     }
 
-    fun getReturnAnimationStartProgress(
-        currentStageIndex: Int,
-        currentProgress: Float
-    ): Float {
-        val prevStage = lastDisplayedStageIndex ?: return currentProgress
-        val prevProgress = lastDisplayedProgress ?: return currentProgress
-        return when {
-            currentStageIndex > prevStage -> 0f
-            currentStageIndex == prevStage && currentProgress >= prevProgress -> prevProgress
-            else -> currentProgress
-        }
+    fun consumeQuizBonus(timestampMs: Long) {
+        onConsumeQuizBonus(timestampMs)
     }
 
-    fun recordDisplayedStudyProgress(stageIndex: Int, progress: Float) {
-        lastDisplayedStageIndex = stageIndex
-        lastDisplayedProgress = progress.coerceIn(0f, 1f)
+    fun getReturnAnimationBaseline(summary: StudyProgressSummary): StudyAnimationBaseline {
+        return lastDisplayedBaseline ?: StudyAnimationBaseline(
+            stageIndex = summary.stage.index,
+            stageProgress = summary.stageProgress,
+            weeklyProgress = summary.weeklyProgress
+        )
+    }
+
+    fun recordDisplayedStudyProgress(
+        stageIndex: Int,
+        stageProgress: Float,
+        weeklyProgress: Float
+    ) {
+        lastDisplayedBaseline = StudyAnimationBaseline(
+            stageIndex = stageIndex,
+            stageProgress = stageProgress.coerceIn(0f, 1f),
+            weeklyProgress = weeklyProgress.coerceIn(0f, 1f)
+        )
     }
 
     fun generateNewReading(topic: String, level: TopikLevel) {
@@ -200,9 +224,15 @@ class HomeViewModel(
         }
     }
 
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D
+    )
+
     private data class CalendarSnapshot(
         val days: List<StreakCalendarDay>,
-        val streakDays: Int,
         val todayIndex: Int,
         val inspectedDayIsActive: Boolean,
         val inspectedDayIsToday: Boolean
@@ -213,10 +243,6 @@ class HomeViewModel(
         selectedDate: Long?
     ): CalendarSnapshot {
         val todayEpochDay = LocalDayUtil.epochDayFromTimestamp(System.currentTimeMillis())
-        val streak = LocalDayUtil.computeStreakDays(
-            activeEpochDays = activeDates,
-            todayEpochDay = todayEpochDay
-        )
 
         val totalDays = CALENDAR_PAST_DAYS + CALENDAR_FUTURE_DAYS + 1
         val days = ArrayList<StreakCalendarDay>(totalDays)
@@ -238,7 +264,6 @@ class HomeViewModel(
         val inspectedDay = selectedDate ?: todayEpochDay
         return CalendarSnapshot(
             days = days,
-            streakDays = streak,
             todayIndex = CALENDAR_PAST_DAYS,
             inspectedDayIsActive = inspectedDay in activeDates,
             inspectedDayIsToday = inspectedDay == todayEpochDay
@@ -248,11 +273,19 @@ class HomeViewModel(
     class Factory(
         private val readingRepository: ReadingRepository,
         private val sampleArticleSeeder: SampleArticleSeeder? = null,
-        private val settingsDataStore: ApiKeyDataStore? = null
+        private val settingsDataStore: ApiKeyDataStore? = null,
+        private val quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
+        private val onConsumeQuizBonus: (Long) -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(readingRepository, sampleArticleSeeder, settingsDataStore) as T
+            return HomeViewModel(
+                readingRepository = readingRepository,
+                sampleArticleSeeder = sampleArticleSeeder,
+                settingsDataStore = settingsDataStore,
+                quizBonusEventsFlow = quizBonusEventsFlow,
+                onConsumeQuizBonus = onConsumeQuizBonus
+            ) as T
         }
     }
 }

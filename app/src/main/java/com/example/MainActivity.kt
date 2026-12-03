@@ -52,6 +52,8 @@ import androidx.navigation.navArgument
 import com.example.data.TopikDataLocator
 import com.example.data.local.ThemeMode
 import com.example.domain.model.ReadingWithQuestions
+import com.example.ui.cookies.BunnysCookieJarScreen
+import com.example.ui.cookies.CookieJarViewModel
 import com.example.ui.create.CreateReadingScreen
 import com.example.ui.create.CreateReadingViewModel
 import com.example.ui.history.HistoryDetailScreen
@@ -119,6 +121,7 @@ object Routes {
     const val HISTORY = "history_screen"
     const val HISTORY_DETAIL = "history_detail/{articleId}"
     const val SETTINGS = "settings_screen"
+    const val COOKIE_JAR = "cookie_jar_screen"
 
     fun reader(readingId: String) = "reader_screen/${Uri.encode(readingId.ifBlank { "unknown" })}"
     fun sessionReview(readingId: String) = "session_review/${Uri.encode(readingId.ifBlank { "unknown" })}"
@@ -279,7 +282,9 @@ class MainActivity : ComponentActivity() {
                                     factory = HomeViewModel.Factory(
                                         readingRepository = readingRepository,
                                         sampleArticleSeeder = sampleArticleSeeder,
-                                        settingsDataStore = settingsDataStore
+                                        settingsDataStore = settingsDataStore,
+                                        quizBonusEventsFlow = studyTimeRecorder.latestQuizBonusEvent,
+                                        onConsumeQuizBonus = studyTimeRecorder::consumeQuizBonusEvent
                                     )
                                 )
                                 val onReadingClick = remember(navigator) {
@@ -293,9 +298,21 @@ class MainActivity : ComponentActivity() {
                                     onCreateClick = navigator::openCreateFromHome,
                                     onSavedClick = navigator::openSavedFromHome,
                                     onHistoryClick = navigator::openHistoryFromHome,
-                                    onSettingsClick = navigator::openSettingsFromHome
+                                    onSettingsClick = navigator::openSettingsFromHome,
+                                    onCookieJarClick = navigator::openCookieJarFromHome
                                 )
                             }
+
+                        composable(Routes.COOKIE_JAR) {
+                            val cookieJarViewModel: CookieJarViewModel = viewModel(
+                                factory = CookieJarViewModel.Factory(readingRepository)
+                            )
+                            BunnysCookieJarScreen(
+                                viewModel = cookieJarViewModel,
+                                onBackClick = navigator::popBackStack,
+                                onSettingsClick = navigator::openSettings
+                            )
+                        }
 
                         composable(Routes.CREATE_READING) {
                             CreateReadingScreen(
@@ -327,7 +344,11 @@ class MainActivity : ComponentActivity() {
                                 viewModel = readerViewModel,
                                 onBackClick = navigator::popBackStack,
                                 onCompleteSession = onCompleteSession,
-                                onFlushStudySeconds = studyTimeRecorder::recordStudySecondsAsync
+                                onFlushStudySeconds = { seconds ->
+                                    studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
+                                },
+                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
+                                onExitSession = studyTimeRecorder::clearArticleSessionAsync
                             )
                         }
 
@@ -347,7 +368,9 @@ class MainActivity : ComponentActivity() {
                             FinalExplanationScreen(
                                 viewModel = sessionReviewViewModel,
                                 onDoneClick = navigator::popToHome,
-                                onFlushStudySeconds = studyTimeRecorder::recordStudySecondsAsync
+                                onFlushStudySeconds = { seconds ->
+                                    studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
+                                }
                             )
                         }
 

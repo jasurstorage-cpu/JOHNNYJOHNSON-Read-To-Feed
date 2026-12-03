@@ -24,9 +24,11 @@
 
     <!-- Главная -->
     <string name="home_brand_title">Read To Feed</string>
-    <string name="home_rabbit_logo_desc">Настройки Reed to Feed</string>
-    <string name="home_todays_mission_label">МИССИЯ НА СЕГОДНЯ</string>
-    <string name="home_todays_mission_title">Читать 30 минут</string>
+    <string name="home_rabbit_logo_desc">Баночка с печеньем</string>
+    <string name="home_weekly_goal_label">ЦЕЛЬ НА НЕДЕЛЮ</string>
+    <string name="home_weekly_status_ready">Готово к старту</string>
+    <string name="home_weekly_status_in_progress">В процессе</string>
+    <string name="home_weekly_status_goal_reached">Цель достигнута!</string>
     <plurals name="home_streak_days">
         <item quantity="one">%d день</item>
         <item quantity="few">%d дня</item>
@@ -40,21 +42,36 @@
     <string name="home_empty_history_for_date">За %1$s записей нет.</string>
     <string name="home_show_all_history">Показать всю историю</string>
     <string name="home_read_article">Читать текст</string>
-    <string name="home_day_active">Чтение засчитано</string>
-    <string name="home_day_today_hint">Готово к чтению</string>
-    <string name="home_day_inactive">Нет активности</string>
     <string name="home_menu_open">Открыть меню</string>
     <string name="home_menu_close">Закрыть меню</string>
     <string name="home_menu_create">Создать...</string>
     <string name="home_menu_saved">Словарь</string>
     <string name="home_menu_history">История</string>
     <string name="home_menu_settings">Настройки</string>
-    <string name="home_study_progress_desc">Общий прогресс обучения</string>
-    <string name="home_study_stage_1">Этап 1 · Крольчонок</string>
-    <string name="home_study_stage_2">Этап 2 · Следопыт</string>
-    <string name="home_study_stage_3">Этап 3 · Читатель</string>
-    <string name="home_study_stage_4">Этап 4 · Знаток</string>
-    <string name="home_study_stage_5">Этап 5 · Мастер</string>
+    <string name="home_study_stage_1">Этап 1 · Бумажный малыш</string>
+    <string name="home_study_stage_2">Этап 2 · Чернильный прыгун</string>
+    <string name="home_study_stage_3">Этап 3 · Бегун по страницам</string>
+    <string name="home_study_stage_4">Этап 4 · Хранитель полей</string>
+    <string name="home_study_stage_5">Этап 5 · Лунный архивариус</string>
+    <string name="stage_name_1">Бумажный малыш</string>
+    <string name="stage_name_2">Чернильный прыгун</string>
+    <string name="stage_name_3">Бегун по страницам</string>
+    <string name="stage_name_4">Хранитель полей</string>
+    <string name="stage_name_5">Лунный архивариус</string>
+
+    <!-- Баночка с печеньем -->
+    <string name="cookie_jar_title">Баночка с печеньем</string>
+    <string name="cookie_jar_stat_total_cookies">Всего печенек</string>
+    <string name="cookie_jar_stat_study_time">Время учёбы</string>
+    <string name="cookie_jar_stat_articles_read">Прочитано статей</string>
+    <string name="cookie_jar_stat_best_streak">Лучшая серия</string>
+    <string name="cookie_jar_stage_ladder_title">ЭТАПЫ РОСТА</string>
+    <string name="cookie_jar_stage_active">Текущий</string>
+    <string name="cookie_jar_stage_completed">Пройден</string>
+    <string name="cookie_jar_how_it_works_title">Как это работает</string>
+    <string name="cookie_jar_rule_1">1 мин активного чтения = 1 печенька (пауза через 90 сек)</string>
+    <string name="cookie_jar_rule_2">9–10/10 в тесте = ×1.5 · 5–8/10 = ×1.2 (раз на статью)</string>
+    <string name="cookie_jar_rule_3">5 мин/день для серии · Цель недели обновляется в пн</string>
 
     <!-- Настройки -->
     <string name="settings_back">Назад</string>
