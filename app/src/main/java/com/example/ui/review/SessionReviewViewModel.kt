@@ -10,7 +10,6 @@ import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
 import com.example.domain.service.VocabularyProcessorService
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +18,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SessionReviewUiState(
-    val isProcessing: Boolean = true,
+    val isInitialLoading: Boolean = true,
+    val isEnrichingVocabulary: Boolean = false,
+    val isProcessing: Boolean = false,
     val readingTitle: String = "",
     val questions: List<Question> = emptyList(),
     val selectedAnswers: Map<String, Int> = emptyMap(),
@@ -30,11 +31,9 @@ data class SessionReviewUiState(
 }
 
 /**
- * Coordinates Stage 2 AI batch processing on session completion:
- * 1. Collects all user quiz answers for the reading.
- * 2. Collects all untranslated words saved during reading.
- * 3. Calls [VocabularyProcessorService.processWordsBatch] to translate & enrich them.
- * 4. Persists updated vocabulary to Room and transitions from ProcessingScreen -> FinalExplanationScreen.
+ * Coordinates Stage 2 AI batch processing on session completion without blocking navigation:
+ * 1. Emits Room reading/questions/saved vocabulary immediately so FinalExplanationScreen renders right away.
+ * 2. Runs optional background batch enrichment via [VocabularyProcessorService] inside the screen.
  */
 class SessionReviewViewModel(
     private val readingId: String,
@@ -43,17 +42,15 @@ class SessionReviewViewModel(
     private val vocabularyProcessorService: VocabularyProcessorService? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SessionReviewUiState(isProcessing = true))
+    private val _uiState = MutableStateFlow(SessionReviewUiState(isInitialLoading = true))
     val uiState: StateFlow<SessionReviewUiState> = _uiState.asStateFlow()
 
     init {
-        runBatchAnalysis()
+        loadAndEnrichSession()
     }
 
-    private fun runBatchAnalysis() {
+    private fun loadAndEnrichSession() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isProcessing = true) }
-
             val aggregate = readingRepository.getReadingWithQuestions(readingId).first()
             val savedVocab = vocabularyRepository.getVocabulary(
                 VocabularyFilter(sourceReadingId = readingId)
@@ -62,10 +59,24 @@ class SessionReviewViewModel(
             val untranslated = savedVocab.filter {
                 it.translationStatus == TranslationStatus.NotTranslated
             }
+            val shouldEnrich = untranslated.isNotEmpty() && vocabularyProcessorService != null
 
-            if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isEnrichingVocabulary = shouldEnrich,
+                    isProcessing = false,
+                    readingTitle = aggregate?.reading?.title.orEmpty(),
+                    questions = aggregate?.questions.orEmpty(),
+                    selectedAnswers = aggregate?.userProgress?.answers.orEmpty(),
+                    sessionVocabulary = savedVocab
+                )
+            }
+
+            if (shouldEnrich) {
+                val processor = vocabularyProcessorService ?: return@launch
                 val pairs = untranslated.map { it.word to it.example }
-                vocabularyProcessorService.processWordsBatch(pairs, readingId).collect { result ->
+                processor.processWordsBatch(pairs, readingId).collect { result ->
                     result.getOrNull()?.let { enriched ->
                         val original = untranslated.firstOrNull { it.word == enriched.word }
                         if (original != null) {
@@ -78,23 +89,15 @@ class SessionReviewViewModel(
                         }
                     }
                 }
-            } else {
-                // Brief editorial synthesis pause for smooth UX
-                delay(1200L)
-            }
-
-            val updatedVocab = vocabularyRepository.getVocabulary(
-                VocabularyFilter(sourceReadingId = readingId)
-            ).first()
-
-            _uiState.update {
-                it.copy(
-                    isProcessing = false,
-                    readingTitle = aggregate?.reading?.title.orEmpty(),
-                    questions = aggregate?.questions.orEmpty(),
-                    selectedAnswers = aggregate?.userProgress?.answers.orEmpty(),
-                    sessionVocabulary = updatedVocab
-                )
+                val updatedVocab = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first()
+                _uiState.update {
+                    it.copy(
+                        isEnrichingVocabulary = false,
+                        sessionVocabulary = updatedVocab
+                    )
+                }
             }
         }
     }

@@ -12,6 +12,7 @@ import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -503,6 +504,145 @@ class ExampleUnitTest {
         assertEquals(5, ruVocab.size)
         assertTrue(enVocab.first().translation != ruVocab.first().translation)
         assertEquals(enAggregate.reading.id, ruAggregate.reading.id)
+    }
+
+    @Test
+    fun `ReaderSelectionState allows single Korean syllable and arbitrary character ranges without word snapping`() {
+        val state = com.example.ui.reader.ReaderSelectionState()
+        val paragraph = "작업을 천천히 시작합니다."
+
+        // Select only '작' (index 0) inside '작업을'
+        state.selectRange(paragraphIndex = 0, start = 0, end = 0, paragraph = paragraph)
+        val first = state.activeSelection
+        assertNotNull(first)
+        assertEquals("작", first?.text)
+        assertEquals(0..0, first?.range)
+
+        // Highlight '작' only, then select '을' (index 2) in the same word '작업을'
+        state.toggleHighlight(first!!)
+        assertEquals(listOf(0..0), state.pinnedHighlights[0])
+        assertNull(state.activeSelection)
+
+        state.selectRange(paragraphIndex = 0, start = 2, end = 2, paragraph = paragraph)
+        val particle = state.activeSelection!!
+        assertEquals("을", particle.text)
+        assertTrue(!state.isSelectionHighlighted(particle))
+        state.toggleHighlight(particle)
+        assertEquals(listOf(0..0, 2..2), state.pinnedHighlights[0])
+
+        // Overlapping selection '작업' (0..1) merges with 0..0 while preserving adjacent 2..2 boundary
+        state.selectRange(paragraphIndex = 0, start = 0, end = 1, paragraph = paragraph)
+        assertTrue(!state.isSelectionHighlighted(state.activeSelection!!))
+        state.toggleHighlight(state.activeSelection!!)
+        assertEquals(listOf(0..1, 2..2), state.pinnedHighlights[0])
+
+        // Full coverage check across adjacent ranges '작업을' (0..2) returns true
+        state.selectRange(paragraphIndex = 0, start = 0, end = 2, paragraph = paragraph)
+        assertTrue(state.isSelectionHighlighted(state.activeSelection!!))
+
+        // Partial unhighlight of '업' (1..1) leaves '작' (0..0) and '을' (2..2) highlighted
+        state.selectRange(paragraphIndex = 0, start = 1, end = 1, paragraph = paragraph)
+        assertTrue(state.isSelectionHighlighted(state.activeSelection!!))
+        state.toggleHighlight(state.activeSelection!!)
+        assertEquals(listOf(0..0, 2..2), state.pinnedHighlights[0])
+
+        // Arbitrary multi-word + punctuation selection trims outer spaces cleanly while keeping inner spaces
+        state.selectRange(paragraphIndex = 0, start = 3, end = 13, paragraph = paragraph)
+        assertEquals("천천히 시작합니다.", state.activeSelection?.text)
+        assertEquals(4..13, state.activeSelection?.range)
+    }
+
+    @Test
+    fun `StudyProgressCalculator computes stage boundaries fractions and bilingual labels`() {
+        val en = com.example.data.local.AppLanguage.ENGLISH
+        val ru = com.example.data.local.AppLanguage.RUSSIAN
+
+        // 0s -> Stage 1 (0-2h)
+        val zero = com.example.domain.model.StudyProgressCalculator.calculate(0L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_KIT, zero.stage)
+        assertEquals(0f, zero.stageProgress, 0.0001f)
+        assertEquals("0m / 2h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(zero, en))
+        assertEquals("0 мин / 2 ч", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(zero, ru))
+
+        // 1h -> Stage 1, 0.5f
+        val oneHour = com.example.domain.model.StudyProgressCalculator.calculate(3_600L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_1_KIT, oneHour.stage)
+        assertEquals(0.5f, oneHour.stageProgress, 0.0001f)
+        assertEquals("1h / 2h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(oneHour, en))
+
+        // 4h 20m -> Stage 2 (2-5h)
+        val fourHoursTwenty = com.example.domain.model.StudyProgressCalculator.calculate(4L * 3_600L + 20L * 60L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_2_HOPPER, fourHoursTwenty.stage)
+        assertEquals((4L * 3_600L + 20L * 60L - 7_200L) / 10_800f, fourHoursTwenty.stageProgress, 0.0001f)
+        assertEquals("4h 20m / 5h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fourHoursTwenty, en))
+        assertEquals("4 ч 20 мин / 5 ч", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fourHoursTwenty, ru))
+
+        // 6h 20m -> Stage 3 (5-10h)
+        val sixHoursTwenty = com.example.domain.model.StudyProgressCalculator.calculate(6L * 3_600L + 20L * 60L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_3_READER, sixHoursTwenty.stage)
+        assertEquals((6L * 3_600L + 20L * 60L - 18_000L) / 18_000f, sixHoursTwenty.stageProgress, 0.0001f)
+        assertEquals("6h 20m / 10h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(sixHoursTwenty, en))
+
+        // 15h -> Stage 4 (10-20h), 0.5f
+        val fifteenHours = com.example.domain.model.StudyProgressCalculator.calculate(15L * 3_600L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_4_SCHOLAR, fifteenHours.stage)
+        assertEquals(0.5f, fifteenHours.stageProgress, 0.0001f)
+        assertEquals("15h / 20h", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(fifteenHours, en))
+
+        // 22h 10m -> Stage 5 (20h+), 1f
+        val master = com.example.domain.model.StudyProgressCalculator.calculate(22L * 3_600L + 10L * 60L)
+        assertEquals(com.example.domain.model.RabbitGrowthStage.STAGE_5_MASTER, master.stage)
+        assertEquals(1f, master.stageProgress, 0.0001f)
+        assertEquals("22h 10m / 20h+", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(master, en))
+        assertEquals("22 ч 10 мин / 20 ч+", com.example.domain.model.StudyProgressCalculator.formatDurationLabel(master, ru))
+    }
+
+    @Test
+    fun `StudySessionTracker pauses after 90s idle resumes on interaction and flushes once`() {
+        var nowMs = 1_000L
+        val flushedChunks = mutableListOf<Long>()
+        val tracker = com.example.ui.common.StudySessionTracker(
+            idleTimeoutMs = 90_000L,
+            clockMs = { nowMs },
+            onFlushSeconds = { flushedChunks.add(it) }
+        )
+
+        // Active ticks within 90s window
+        nowMs += 1_000L
+        assertTrue(tracker.onTick())
+        nowMs += 89_000L // exactly 90_000ms since start (1_000 -> 91_000) -> still counted
+        assertTrue(tracker.onTick())
+        assertEquals(2L, tracker.pendingSecondsCount())
+
+        // Cross 90s idle threshold -> paused
+        nowMs += 1_000L // 91_000ms elapsed since last interaction
+        assertTrue(!tracker.onTick())
+        assertEquals(2L, tracker.pendingSecondsCount())
+
+        // Scroll interaction resets idle clock and resumes counting
+        tracker.nestedScrollConnection.onPreScroll(
+            available = androidx.compose.ui.geometry.Offset(0f, -12f),
+            source = androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput
+        )
+        nowMs += 1_000L
+        assertTrue(tracker.onTick())
+        assertEquals(3L, tracker.pendingSecondsCount())
+
+        // ON_PAUSE flushes once, ON_STOP + onDispose don't double-flush
+        tracker.onLifecyclePauseOrStop()
+        tracker.onLifecyclePauseOrStop()
+        tracker.flush()
+        assertEquals(listOf(3L), flushedChunks)
+        assertEquals(0L, tracker.pendingSecondsCount())
+
+        // Ticking while paused does not accumulate until ON_RESUME
+        nowMs += 1_000L
+        assertTrue(!tracker.onTick())
+        tracker.onLifecycleResume()
+        nowMs += 1_000L
+        assertTrue(tracker.onTick())
+        tracker.flush()
+        assertEquals(listOf(3L, 1L), flushedChunks)
     }
 
     private fun parseRfc4180Csv(content: String, delimiter: Char): List<List<String>> {

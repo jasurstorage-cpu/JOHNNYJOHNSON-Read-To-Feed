@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.dao.QuestionDao
 import com.example.data.local.dao.ReadingDao
+import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.dao.UserProgressDao
 import com.example.data.local.dao.VocabularyDao
 import com.example.data.local.entity.QuestionEntity
@@ -19,6 +20,7 @@ import com.example.domain.model.UserProgress
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
@@ -31,6 +33,7 @@ class ReadingRepositoryImpl(
     private val userProgressDao: UserProgressDao,
     private val vocabularyDao: VocabularyDao,
     private val geminiApiClient: GeminiApiClient,
+    private val studyStatsDao: StudyStatsDao? = null,
     private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
 ) : ReadingRepository {
 
@@ -126,6 +129,15 @@ class ReadingRepositoryImpl(
         ) { readingTimes, progressTimes ->
             readingTimes + progressTimes
         }
+    }
+
+    override fun getTotalStudySeconds(): Flow<Long> {
+        return studyStatsDao?.observeTotalStudySeconds() ?: flowOf(0L)
+    }
+
+    override suspend fun addStudySeconds(deltaSeconds: Long) {
+        if (deltaSeconds <= 0L) return
+        studyStatsDao?.addStudySeconds(deltaSeconds = deltaSeconds)
     }
 
     override suspend fun deleteReading(readingId: String) {

@@ -49,6 +49,7 @@ class NavigationAndScreensRobolectricTest {
                     dataStore.saveApiKey("")
                     dataStore.saveThemeMode(ThemeMode.SYSTEM)
                     dataStore.saveReducedMotion(false)
+                    dataStore.saveWinterSnowEnabled(true)
                     dataStore.saveLanguage(AppLanguage.ENGLISH)
                     dataStore.updateReminderPreferences { it.copy(enabled = false, ignoredCount = 0, isPausedDueToInactivity = false) }
                     dataStore.setOnboardingCompleted(true)
@@ -72,6 +73,7 @@ class NavigationAndScreensRobolectricTest {
             dataStore.saveApiKey("")
             dataStore.saveThemeMode(ThemeMode.SYSTEM)
             dataStore.saveReducedMotion(false)
+            dataStore.saveWinterSnowEnabled(true)
             dataStore.saveLanguage(AppLanguage.ENGLISH)
             dataStore.updateReminderPreferences { it.copy(enabled = false, ignoredCount = 0, isPausedDueToInactivity = false) }
             dataStore.setOnboardingCompleted(true)
@@ -88,11 +90,33 @@ class NavigationAndScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_screen_title").assertIsDisplayed()
 
-        // 2. Toggle Dark Theme & Reduced Motion
+        // 2. Toggle Dark Theme, Winter Snowfall & Reduced Motion (while active snow layer sits above NavHost)
         composeRule.onNodeWithTag("dark_theme_row").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("winter_snow_row").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onNodeWithTag("winter_snow_status", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("")
+                .startsWith("Off")
+        }
+        composeRule.onNodeWithTag("winter_snow_row").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onNodeWithTag("winter_snow_status", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("")
+                .startsWith("On")
+        }
         composeRule.onNodeWithTag("reduced_motion_row").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onNodeWithTag("winter_snow_status", useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("")
+                .contains("Reduced Motion")
+        }
 
         // 3. Switch language to Russian and verify localized heading updates
         composeRule.onNodeWithTag("language_option_ru").performScrollTo().performClick()
@@ -236,9 +260,8 @@ class NavigationAndScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("quiz_complete_session_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_600L, TimeUnit.MILLISECONDS)
-        composeRule.waitUntil(5_000L) {
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(200L, TimeUnit.MILLISECONDS)
+        composeRule.waitUntil(2_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("vocab_sheet_fab").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("vocab_sheet_fab").performClick()

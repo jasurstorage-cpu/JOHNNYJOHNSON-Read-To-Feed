@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
 import com.example.domain.model.ReadingSummary
+import com.example.domain.model.StudyProgressCalculator
+import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.TopikLevel
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
@@ -48,6 +50,7 @@ sealed interface HomeUiState {
         val todayCalendarIndex: Int = 0,
         val inspectedDayIsActive: Boolean = false,
         val inspectedDayIsToday: Boolean = true,
+        val studyProgress: StudyProgressSummary = StudyProgressCalculator.calculate(0L),
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -69,6 +72,9 @@ class HomeViewModel(
     private val isGenerating = MutableStateFlow(false)
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val selectedDate = MutableStateFlow<Long?>(null)
+
+    private var lastDisplayedStageIndex: Int? = null
+    private var lastDisplayedProgress: Float? = null
 
     private val activeSessionTimestampsFlow: Flow<List<Long>> = settingsDataStore
         ?.reminderPreferencesFlow
@@ -100,13 +106,26 @@ class HomeViewModel(
             }
         }
 
+    private val studyProgressFlow: Flow<StudyProgressSummary> = readingRepository.getTotalStudySeconds()
+        .distinctUntilChanged()
+        .map { totalSeconds -> StudyProgressCalculator.calculate(totalSeconds) }
+
     val uiState: StateFlow<HomeUiState> = combine(
-        readingsFlow,
-        readingRepository.getReadingCountFlow(),
-        activeDatesFlow,
-        selectedDate,
-        isGenerating
-    ) { readings, totalCount, activeDates, currentSelectedDate, generating ->
+        combine(
+            readingsFlow,
+            readingRepository.getReadingCountFlow(),
+            activeDatesFlow
+        ) { readings, totalCount, activeDates ->
+            Triple(readings, totalCount, activeDates)
+        },
+        combine(
+            selectedDate,
+            isGenerating,
+            studyProgressFlow
+        ) { currentSelectedDate, generating, studySummary ->
+            Triple(currentSelectedDate, generating, studySummary)
+        }
+    ) { (readings, totalCount, activeDates), (currentSelectedDate, generating, studySummary) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate
@@ -121,6 +140,7 @@ class HomeViewModel(
             todayCalendarIndex = calendarSnapshot.todayIndex,
             inspectedDayIsActive = calendarSnapshot.inspectedDayIsActive,
             inspectedDayIsToday = calendarSnapshot.inspectedDayIsToday,
+            studyProgress = studySummary,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -151,6 +171,24 @@ class HomeViewModel(
     fun loadNextPage() {
         if (selectedDate.value != null) return
         pageLimit.update { current -> current + PAGE_SIZE }
+    }
+
+    fun getReturnAnimationStartProgress(
+        currentStageIndex: Int,
+        currentProgress: Float
+    ): Float {
+        val prevStage = lastDisplayedStageIndex ?: return currentProgress
+        val prevProgress = lastDisplayedProgress ?: return currentProgress
+        return when {
+            currentStageIndex > prevStage -> 0f
+            currentStageIndex == prevStage && currentProgress >= prevProgress -> prevProgress
+            else -> currentProgress
+        }
+    }
+
+    fun recordDisplayedStudyProgress(stageIndex: Int, progress: Float) {
+        lastDisplayedStageIndex = stageIndex
+        lastDisplayedProgress = progress.coerceIn(0f, 1f)
     }
 
     fun generateNewReading(topic: String, level: TopikLevel) {

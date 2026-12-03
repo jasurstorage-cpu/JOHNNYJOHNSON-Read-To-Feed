@@ -11,7 +11,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +25,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,15 +58,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -67,12 +82,18 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.domain.model.Question
+import com.example.ui.common.rememberStudySessionTracker
+import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
@@ -92,30 +113,26 @@ private object ReaderEditorialColors {
     val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
 }
 
-private data class WordSelection(
-    val paragraphIndex: Int,
-    val start: Int,
-    val end: Int,
-    val word: String,
-    val contextSentence: String
-)
-
 @Composable
 fun ReaderQuizScreen(
     viewModel: ReaderViewModel,
     onBackClick: () -> Unit,
     onCompleteSession: () -> Unit = {},
-    onWordTap: (word: String, contextSentence: String) -> Unit = { _, _ -> }
+    onWordTap: (word: String, contextSentence: String) -> Unit = { _, _ -> },
+    onFlushStudySeconds: (Long) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val clipboardManager = LocalClipboardManager.current
-
-    var activeSelection by remember { mutableStateOf<WordSelection?>(null) }
-    var pinnedHighlights by remember { mutableStateOf<Map<Int, List<IntRange>>>(emptyMap()) }
+    val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
+    val selectionState = remember(currentReadingId) { ReaderSelectionState() }
+    val studyTracker = rememberStudySessionTracker(
+        sessionKey = Unit,
+        onFlushSeconds = onFlushStudySeconds
+    )
 
     BackHandler {
-        if (activeSelection != null) {
-            activeSelection = null
+        studyTracker.onUserInteraction()
+        if (selectionState.activeSelection != null) {
+            selectionState.clearSelection()
         } else {
             onBackClick()
         }
@@ -125,15 +142,19 @@ fun ReaderQuizScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ReaderEditorialColors.Background)
-            .pointerInput(Unit) {
+            .trackStudyInteractions(studyTracker)
+            .pointerInput(selectionState, studyTracker) {
                 detectTapGestures {
-                    activeSelection = null
+                    studyTracker.onUserInteraction()
+                    selectionState.clearSelection()
                 }
             }
     ) {
         val density = LocalDensity.current
-        val collapsedSheetHeight = 76.dp
-        val expandedSheetHeight = maxHeight * 0.56f
+        val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val handleHeight = 56.dp
+        val collapsedSheetHeight = handleHeight + navBarBottomPadding
+        val expandedSheetHeight = (maxHeight * 0.60f).coerceAtLeast(collapsedSheetHeight + 240.dp)
         val maxTranslationPx = with(density) {
             (expandedSheetHeight - collapsedSheetHeight).coerceAtLeast(0.dp).toPx()
         }
@@ -220,7 +241,11 @@ fun ReaderQuizScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         ReedIconButton(
-                            onClick = onBackClick,
+                            onClick = {
+                                studyTracker.onUserInteraction()
+                                studyTracker.flush()
+                                onBackClick()
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("reader_back_button")
@@ -323,138 +348,34 @@ fun ReaderQuizScreen(
                             key = { index, _ -> "paragraph_$index" },
                             contentType = { _, _ -> "paragraph" }
                         ) { index, paragraph ->
-                            val isLast = index == paragraphs.lastIndex
-                            val activeRange = activeSelection?.takeIf { it.paragraphIndex == index }?.let {
-                                it.start..it.end
-                            }
-                            val pinnedForParagraph = pinnedHighlights[index].orEmpty()
-
-                            ReedSurface(
-                                shape = if (isLast) {
-                                    RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-                                } else {
-                                    RoundedCornerShape(16.dp)
-                                },
-                                color = ReaderEditorialColors.CardWhite,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.GraphiteBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                TappableAnnotatedParagraph(
-                                    paragraph = paragraph,
-                                    activeRange = activeRange,
-                                    pinnedRanges = pinnedForParagraph,
-                                    onWordSelected = { start, end, word ->
-                                        activeSelection = WordSelection(
-                                            paragraphIndex = index,
-                                            start = start,
-                                            end = end,
-                                            word = word,
-                                            contextSentence = paragraph
-                                        )
-                                        onWordTap(word, paragraph)
-                                    },
-                                    onEmptyTap = { activeSelection = null },
-                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (reducedMotion) {
-                    if (activeSelection != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = collapsedSheetHeight + 16.dp)
-                                .graphicsLayer {
-                                    translationY = -(sheetProgress * maxTranslationPx)
-                                }
-                        ) {
-                            activeSelection?.let { selection ->
-                                val currentPinned = pinnedHighlights[selection.paragraphIndex].orEmpty()
-                                val targetRange = selection.start..selection.end
-                                val isAlreadyHighlighted = currentPinned.contains(targetRange)
-
-                                ContextualActionBubble(
-                                    selectedWord = selection.word,
-                                    isHighlighted = isAlreadyHighlighted,
-                                    onHighlightClick = {
-                                        val updatedList = if (isAlreadyHighlighted) {
-                                            currentPinned.filterNot { it.first == targetRange.first && it.last == targetRange.last }
-                                        } else {
-                                            currentPinned.plusElement(targetRange)
-                                        }
-                                        pinnedHighlights = pinnedHighlights + (selection.paragraphIndex to updatedList)
-                                        activeSelection = null
-                                    },
-                                    onSaveClick = {
-                                        viewModel.saveWordToVocabulary(
-                                            word = selection.word,
-                                            contextSentence = selection.contextSentence
-                                        )
-                                        activeSelection = null
-                                    },
-                                    onCopyClick = {
-                                        clipboardManager.setText(AnnotatedString(selection.word))
-                                        activeSelection = null
-                                    }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    AnimatedVisibility(
-                        visible = activeSelection != null,
-                        enter = fadeIn() + scaleIn(
-                            transformOrigin = TransformOrigin(0.5f, 1f),
-                            initialScale = 0.92f
-                        ),
-                        exit = fadeOut() + scaleOut(
-                            transformOrigin = TransformOrigin(0.5f, 1f),
-                            targetScale = 0.92f
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = collapsedSheetHeight + 16.dp)
-                            .graphicsLayer {
-                                translationY = -(sheetProgress * maxTranslationPx)
-                            }
-                    ) {
-                        activeSelection?.let { selection ->
-                            val currentPinned = pinnedHighlights[selection.paragraphIndex].orEmpty()
-                            val targetRange = selection.start..selection.end
-                            val isAlreadyHighlighted = currentPinned.contains(targetRange)
-
-                            ContextualActionBubble(
-                                selectedWord = selection.word,
-                                isHighlighted = isAlreadyHighlighted,
-                                onHighlightClick = {
-                                    val updatedList = if (isAlreadyHighlighted) {
-                                        currentPinned.filterNot { it.first == targetRange.first && it.last == targetRange.last }
-                                    } else {
-                                        currentPinned.plusElement(targetRange)
-                                    }
-                                    pinnedHighlights = pinnedHighlights + (selection.paragraphIndex to updatedList)
-                                    activeSelection = null
-                                },
-                                onSaveClick = {
-                                    viewModel.saveWordToVocabulary(
-                                        word = selection.word,
-                                        contextSentence = selection.contextSentence
-                                    )
-                                    activeSelection = null
-                                },
-                                onCopyClick = {
-                                    clipboardManager.setText(AnnotatedString(selection.word))
-                                    activeSelection = null
+                            SelectableParagraphCard(
+                                paragraph = paragraph,
+                                paragraphIndex = index,
+                                isLast = index == paragraphs.lastIndex,
+                                selectionState = selectionState,
+                                onFragmentSelected = { fragment, contextSentence ->
+                                    studyTracker.onUserInteraction()
+                                    onWordTap(fragment, contextSentence)
                                 }
                             )
                         }
                     }
                 }
+
+                SelectionBubbleOverlay(
+                    selectionState = selectionState,
+                    reducedMotion = reducedMotion,
+                    handleHeight = handleHeight,
+                    sheetTranslationYProvider = { -(sheetProgress * maxTranslationPx) },
+                    onSaveFragment = { fragment, contextSentence ->
+                        studyTracker.onUserInteraction()
+                        viewModel.saveWordToVocabulary(
+                            word = fragment,
+                            contextSentence = contextSentence
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
 
                 // GPU-only translationY via graphicsLayer
                 QuizBottomSheet(
@@ -462,14 +383,159 @@ fun ReaderQuizScreen(
                     expandedHeight = expandedSheetHeight,
                     translationYProvider = { (1f - sheetProgress) * maxTranslationPx },
                     onToggleSheet = {
-                        activeSelection = null
+                        studyTracker.onUserInteraction()
+                        selectionState.clearSelection()
                         viewModel.toggleSheet()
                     },
-                    onSelectOption = { qId, optIdx -> viewModel.selectAnswer(qId, optIdx) },
-                    onPrevious = viewModel::previousQuestion,
-                    onNext = viewModel::nextQuestion,
-                    onCompleteSession = onCompleteSession,
+                    onSelectOption = { qId, optIdx ->
+                        studyTracker.onUserInteraction()
+                        viewModel.selectAnswer(qId, optIdx)
+                    },
+                    onPrevious = {
+                        studyTracker.onUserInteraction()
+                        viewModel.previousQuestion()
+                    },
+                    onNext = {
+                        studyTracker.onUserInteraction()
+                        viewModel.nextQuestion()
+                    },
+                    onCompleteSession = {
+                        studyTracker.onUserInteraction()
+                        studyTracker.flush()
+                        onCompleteSession()
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectableParagraphCard(
+    paragraph: String,
+    paragraphIndex: Int,
+    isLast: Boolean,
+    selectionState: ReaderSelectionState,
+    onFragmentSelected: (fragment: String, contextSentence: String) -> Unit
+) {
+    val activeRange by remember(paragraphIndex, selectionState) {
+        derivedStateOf {
+            selectionState.activeSelection
+                ?.takeIf { it.paragraphIndex == paragraphIndex }
+                ?.range
+        }
+    }
+    val pinnedRanges by remember(paragraphIndex, selectionState) {
+        derivedStateOf {
+            selectionState.pinnedHighlights[paragraphIndex].orEmpty()
+        }
+    }
+
+    ReedSurface(
+        shape = if (isLast) {
+            RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+        } else {
+            RoundedCornerShape(16.dp)
+        },
+        color = ReaderEditorialColors.CardWhite,
+        border = BorderStroke(1.dp, ReaderEditorialColors.GraphiteBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        TappableAnnotatedParagraph(
+            paragraph = paragraph,
+            paragraphIndex = paragraphIndex,
+            activeRange = activeRange,
+            pinnedRanges = pinnedRanges,
+            onRangeSelected = { start, end ->
+                selectionState.selectRange(
+                    paragraphIndex = paragraphIndex,
+                    start = start,
+                    end = end,
+                    paragraph = paragraph
+                )
+                selectionState.activeSelection?.let { current ->
+                    if (current.paragraphIndex == paragraphIndex) {
+                        onFragmentSelected(current.text, paragraph)
+                    }
+                }
+            },
+            onEmptyTap = { selectionState.clearSelection() },
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp)
+        )
+    }
+}
+
+@Composable
+private fun SelectionBubbleOverlay(
+    selectionState: ReaderSelectionState,
+    reducedMotion: Boolean,
+    handleHeight: Dp,
+    sheetTranslationYProvider: () -> Float,
+    onSaveFragment: (fragment: String, contextSentence: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clipboardManager = LocalClipboardManager.current
+    val activeSelection = selectionState.activeSelection
+
+    if (reducedMotion) {
+        if (activeSelection != null) {
+            val isHighlighted = selectionState.isSelectionHighlighted(activeSelection)
+            Box(
+                modifier = modifier
+                    .navigationBarsPadding()
+                    .padding(bottom = handleHeight + 16.dp)
+                    .graphicsLayer {
+                        translationY = sheetTranslationYProvider()
+                    }
+            ) {
+                ContextualActionBubble(
+                    selectedWord = activeSelection.text,
+                    isHighlighted = isHighlighted,
+                    onHighlightClick = { selectionState.toggleHighlight(activeSelection) },
+                    onSaveClick = {
+                        onSaveFragment(activeSelection.text, activeSelection.contextSentence)
+                        selectionState.clearSelection()
+                    },
+                    onCopyClick = {
+                        clipboardManager.setText(AnnotatedString(activeSelection.text))
+                        selectionState.clearSelection()
+                    }
+                )
+            }
+        }
+    } else {
+        AnimatedVisibility(
+            visible = activeSelection != null,
+            enter = fadeIn() + scaleIn(
+                transformOrigin = TransformOrigin(0.5f, 1f),
+                initialScale = 0.92f
+            ),
+            exit = fadeOut() + scaleOut(
+                transformOrigin = TransformOrigin(0.5f, 1f),
+                targetScale = 0.92f
+            ),
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(bottom = handleHeight + 16.dp)
+                .graphicsLayer {
+                    translationY = sheetTranslationYProvider()
+                }
+        ) {
+            activeSelection?.let { selection ->
+                val isHighlighted = selectionState.isSelectionHighlighted(selection)
+                ContextualActionBubble(
+                    selectedWord = selection.text,
+                    isHighlighted = isHighlighted,
+                    onHighlightClick = { selectionState.toggleHighlight(selection) },
+                    onSaveClick = {
+                        onSaveFragment(selection.text, selection.contextSentence)
+                        selectionState.clearSelection()
+                    },
+                    onCopyClick = {
+                        clipboardManager.setText(AnnotatedString(selection.text))
+                        selectionState.clearSelection()
+                    }
                 )
             }
         }
@@ -479,84 +545,260 @@ fun ReaderQuizScreen(
 @Composable
 private fun TappableAnnotatedParagraph(
     paragraph: String,
+    paragraphIndex: Int,
     activeRange: IntRange?,
     pinnedRanges: List<IntRange>,
-    onWordSelected: (start: Int, end: Int, word: String) -> Unit,
+    onRangeSelected: (start: Int, end: Int) -> Unit,
     onEmptyTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val currentLayout by rememberUpdatedState(textLayoutResult)
+    val currentActiveRange by rememberUpdatedState(activeRange)
+    val currentOnRangeSelected by rememberUpdatedState(onRangeSelected)
+    val currentOnEmptyTap by rememberUpdatedState(onEmptyTap)
 
     val pinnedBg = ReaderEditorialColors.CharcoalBlack
     val pinnedFg = ReaderEditorialColors.PureWhite
-    val activeBg = ReaderEditorialColors.GraphiteBorder
-    val activeFg = ReaderEditorialColors.CharcoalBlack
+    val activeBg = ReedTheme.colors.surfaceSoft
+    val activeFg = ReedTheme.colors.textPrimary
 
     val annotatedText = remember(paragraph, activeRange, pinnedRanges, pinnedBg, pinnedFg, activeBg, activeFg) {
         buildAnnotatedString {
             append(paragraph)
-            val pinnedStyle = SpanStyle(
-                background = pinnedBg,
-                color = pinnedFg
-            )
-            val activeStyle = SpanStyle(
-                background = activeBg,
-                color = activeFg,
-                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-            )
-            pinnedRanges.forEach { range ->
-                if (range.first >= 0 && range.last < paragraph.length) {
-                    addStyle(pinnedStyle, range.first, range.last + 1)
+            if (pinnedRanges.isNotEmpty()) {
+                val pinnedStyle = SpanStyle(
+                    background = pinnedBg,
+                    color = pinnedFg
+                )
+                for (range in pinnedRanges) {
+                    if (range.first >= 0 && range.last < paragraph.length && range.first <= range.last) {
+                        addStyle(pinnedStyle, range.first, range.last + 1)
+                    }
                 }
             }
-            if (activeRange != null && activeRange.first >= 0 && activeRange.last < paragraph.length) {
+            if (activeRange != null &&
+                activeRange.first >= 0 &&
+                activeRange.last < paragraph.length &&
+                activeRange.first <= activeRange.last
+            ) {
+                val activeStyle = SpanStyle(
+                    background = activeBg,
+                    color = activeFg,
+                    textDecoration = TextDecoration.Underline
+                )
                 addStyle(activeStyle, activeRange.first, activeRange.last + 1)
             }
         }
     }
 
-    ReedText(
-        text = annotatedText,
-        style = ReedTheme.typography.bodyLarge.copy(
-            fontSize = 17.sp,
-            lineHeight = 28.sp
-        ),
-        color = ReaderEditorialColors.CharcoalBlack,
-        onTextLayout = { textLayoutResult = it },
-        modifier = modifier
-            .fillMaxWidth()
-            .pointerInput(paragraph, activeRange) {
-                detectTapGestures { offset ->
-                    val layout = textLayoutResult ?: return@detectTapGestures
-                    val charOffset = layout.getOffsetForPosition(offset)
-                    val bounds = findWordBounds(paragraph, charOffset)
-                    if (bounds != null) {
-                        // If a selection already exists in this paragraph, tapping another word extends the phrase range
-                        val finalStart = if (activeRange != null) minOf(activeRange.first, bounds.first) else bounds.first
-                        val finalEnd = if (activeRange != null) maxOf(activeRange.last, bounds.last) else bounds.last
-                        val phrase = paragraph.substring(finalStart, finalEnd + 1)
-                        onWordSelected(finalStart, finalEnd, phrase)
-                    } else {
-                        onEmptyTap()
+    Box(modifier = modifier.fillMaxWidth()) {
+        ReedText(
+            text = annotatedText,
+            style = ReedTheme.typography.bodyLarge.copy(
+                fontSize = 17.sp,
+                lineHeight = 28.sp
+            ),
+            color = ReaderEditorialColors.CharcoalBlack,
+            onTextLayout = { textLayoutResult = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("reader_paragraph_$paragraphIndex")
+                .pointerInput(paragraph) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val layout = currentLayout ?: return@awaitEachGesture
+                        val touchSlop = viewConfiguration.touchSlop
+                        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+
+                        var upChange: PointerInputChange? = null
+                        var movedBeyondSlop = false
+                        var finishedBeforeTimeout = false
+
+                        withTimeoutOrNull(longPressTimeout) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null) {
+                                    finishedBeforeTimeout = true
+                                    break
+                                }
+                                if (!change.pressed) {
+                                    upChange = change
+                                    finishedBeforeTimeout = true
+                                    break
+                                }
+                                if ((change.position - down.position).getDistance() > touchSlop) {
+                                    movedBeyondSlop = true
+                                    finishedBeforeTimeout = true
+                                    break
+                                }
+                            }
+                        }
+
+                        if (movedBeyondSlop) {
+                            return@awaitEachGesture
+                        }
+
+                        if (finishedBeforeTimeout) {
+                            val released = upChange
+                            if (released != null && !released.isConsumed) {
+                                val charIdx = resolveCharIndexAtPosition(layout, paragraph, released.position)
+                                if (charIdx == null) {
+                                    released.consume()
+                                    currentOnEmptyTap()
+                                } else {
+                                    val tappedRange = expandToCodePoint(paragraph, charIdx)
+                                    if (tappedRange == null) {
+                                        released.consume()
+                                        currentOnEmptyTap()
+                                    } else {
+                                        released.consume()
+                                        val active = currentActiveRange
+                                        when {
+                                            active == null -> {
+                                                currentOnRangeSelected(tappedRange.first, tappedRange.last)
+                                            }
+                                            tappedRange.first >= active.first && tappedRange.last <= active.last -> {
+                                                if (active == tappedRange) {
+                                                    currentOnEmptyTap()
+                                                } else {
+                                                    currentOnRangeSelected(tappedRange.first, tappedRange.last)
+                                                }
+                                            }
+                                            else -> {
+                                                val mergedStart = minOf(active.first, tappedRange.first)
+                                                val mergedEnd = maxOf(active.last, tappedRange.last)
+                                                currentOnRangeSelected(mergedStart, mergedEnd)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            return@awaitEachGesture
+                        }
+
+                        // Long-press activated: allow arbitrary character-by-character drag selection
+                        val anchor = resolveCharIndexAtPosition(layout, paragraph, down.position)
+                            ?: return@awaitEachGesture
+                        var lastReported = expandToCodePoint(paragraph, anchor) ?: return@awaitEachGesture
+                        currentOnRangeSelected(lastReported.first, lastReported.last)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            val focus = resolveDragFocusIndex(layout, paragraph, change.position) ?: continue
+                            val nextRange = normalizeCharRange(paragraph, anchor, focus) ?: continue
+                            if (nextRange != lastReported) {
+                                lastReported = nextRange
+                                currentOnRangeSelected(nextRange.first, nextRange.last)
+                            }
+                        }
                     }
                 }
-            }
-    )
+        )
+
+        val layout = textLayoutResult
+        if (layout != null &&
+            activeRange != null &&
+            activeRange.first in paragraph.indices &&
+            activeRange.last in paragraph.indices
+        ) {
+            SelectionBoundaryHandle(
+                paragraph = paragraph,
+                layout = layout,
+                charIndex = activeRange.first,
+                fixedAnchorIndex = activeRange.last,
+                isStartHandle = true,
+                onRangeUpdated = currentOnRangeSelected
+            )
+            SelectionBoundaryHandle(
+                paragraph = paragraph,
+                layout = layout,
+                charIndex = activeRange.last,
+                fixedAnchorIndex = activeRange.first,
+                isStartHandle = false,
+                onRangeUpdated = currentOnRangeSelected
+            )
+        }
+    }
 }
 
-private fun findWordBounds(text: String, offset: Int): IntRange? {
-    if (text.isEmpty() || offset !in text.indices) return null
-    if (!text[offset].isLetterOrDigit()) return null
+@Composable
+private fun SelectionBoundaryHandle(
+    paragraph: String,
+    layout: TextLayoutResult,
+    charIndex: Int,
+    fixedAnchorIndex: Int,
+    isStartHandle: Boolean,
+    onRangeUpdated: (start: Int, end: Int) -> Unit
+) {
+    val density = LocalDensity.current
+    val touchSizePx = with(density) { 28.dp.roundToPx() }
+    val box = remember(layout, charIndex) { layout.getBoundingBox(charIndex) }
+    val handleOrigin = remember(box, isStartHandle, touchSizePx) {
+        val edgeX = if (isStartHandle) box.left else box.right
+        val centerY = box.bottom + touchSizePx * 0.25f
+        val offsetX = if (isStartHandle) (edgeX - touchSizePx * 0.72f) else (edgeX - touchSizePx * 0.28f)
+        IntOffset(offsetX.roundToInt(), (centerY - touchSizePx * 0.5f).roundToInt())
+    }
 
-    var start = offset
-    while (start > 0 && text[start - 1].isLetterOrDigit()) {
-        start--
+    val currentLayout by rememberUpdatedState(layout)
+    val currentAnchorIndex by rememberUpdatedState(fixedAnchorIndex)
+    val currentBox by rememberUpdatedState(box)
+    val currentOnRangeUpdated by rememberUpdatedState(onRangeUpdated)
+
+    val handleShape = if (isStartHandle) {
+        RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp)
+    } else {
+        RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp)
     }
-    var end = offset
-    while (end < text.lastIndex && text[end + 1].isLetterOrDigit()) {
-        end++
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .offset { handleOrigin }
+            .size(28.dp)
+            .testTag(if (isStartHandle) "selection_handle_start" else "selection_handle_end")
+            .pointerInput(paragraph, isStartHandle) {
+                var dragPosition = Offset.Zero
+                var fixedAnchor = 0
+                var lastRange: IntRange? = null
+                detectDragGestures(
+                    onDragStart = {
+                        fixedAnchor = currentAnchorIndex
+                        dragPosition = Offset(currentBox.center.x, currentBox.center.y)
+                        lastRange = null
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragPosition += dragAmount
+                        val activeLayout = currentLayout
+                        val focus = resolveDragFocusIndex(activeLayout, paragraph, dragPosition)
+                            ?: return@detectDragGestures
+                        val nextRange = normalizeCharRange(paragraph, fixedAnchor, focus)
+                            ?: return@detectDragGestures
+                        if (nextRange != lastRange) {
+                            lastRange = nextRange
+                            currentOnRangeUpdated(nextRange.first, nextRange.last)
+                        }
+                    }
+                )
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(handleShape)
+                .background(ReedTheme.colors.accentDark, handleShape)
+                .border(1.5.dp, ReedTheme.colors.onAccentDark, handleShape)
+        )
     }
-    return start..end
 }
 
 @Composable
@@ -664,8 +906,14 @@ private fun QuizBottomSheet(
     onCompleteSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val totalQuestions = state.questions.size
+    val questionNumber = if (totalQuestions > 0) state.currentQuestionIndex + 1 else 0
+    val question = state.currentQuestion
+    val canGoPrevious = state.currentQuestionIndex > 0
+    val canGoNext = state.currentQuestionIndex < state.questions.lastIndex
+
     ReedSurface(
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = ReaderEditorialColors.CharcoalBlack,
         modifier = modifier
             .fillMaxWidth()
@@ -678,58 +926,33 @@ private fun QuizBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .clickable(onClick = onToggleSheet)
-                    .padding(horizontal = 24.dp)
-                    .testTag("quiz_sheet_handle"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ReedText(
-                    text = stringResource(
-                        R.string.reader_questions_progress,
-                        state.answeredCount,
-                        state.questions.size
-                    ),
-                    style = ReedTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = ReaderEditorialColors.PureWhite
-                )
+            QuizSheetHeader(
+                questionNumber = questionNumber,
+                totalQuestions = totalQuestions,
+                isExpanded = state.isSheetExpanded,
+                onToggleSheet = onToggleSheet
+            )
 
-                ReedIcon(
-                    imageVector = if (state.isSheetExpanded) {
-                        Icons.Default.KeyboardArrowDown
-                    } else {
-                        Icons.Default.KeyboardArrowUp
-                    },
-                    contentDescription = if (state.isSheetExpanded) {
-                        stringResource(R.string.reader_collapse_questions)
-                    } else {
-                        stringResource(R.string.reader_expand_questions)
-                    },
-                    tint = ReaderEditorialColors.PureWhite
-                )
-            }
-
-            val question = state.currentQuestion
             if (question != null) {
-                ExpandedQuestionContent(
-                    question = question,
-                    questionNumber = state.currentQuestionIndex + 1,
-                    totalQuestions = state.questions.size,
-                    selectedOption = state.selectedAnswers[question.id],
-                    onSelectOption = { idx -> onSelectOption(question.id, idx) },
+                QuestionNavigationRow(
+                    categoryLabel = question.type.categoryNameKo,
+                    canGoPrevious = canGoPrevious,
+                    canGoNext = canGoNext,
                     onPrevious = onPrevious,
-                    onNext = onNext,
+                    onNext = onNext
+                )
+
+                ExpandedQuestionBody(
+                    question = question,
+                    selectedOption = state.selectedAnswers[question.id],
+                    canGoNext = canGoNext,
+                    onSelectOption = { idx -> onSelectOption(question.id, idx) },
                     onCompleteSession = onCompleteSession,
-                    canGoPrevious = state.currentQuestionIndex > 0,
-                    canGoNext = state.currentQuestionIndex < state.questions.lastIndex
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
                 )
             }
         }
@@ -737,175 +960,281 @@ private fun QuizBottomSheet(
 }
 
 @Composable
-private fun ExpandedQuestionContent(
-    question: Question,
+private fun QuizSheetHeader(
     questionNumber: Int,
     totalQuestions: Int,
-    selectedOption: Int?,
-    onSelectOption: (Int) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onCompleteSession: () -> Unit,
-    canGoPrevious: Boolean,
-    canGoNext: Boolean
+    isExpanded: Boolean,
+    onToggleSheet: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ReedText(
-                text = stringResource(R.string.common_question_of_total, questionNumber, totalQuestions),
-                style = ReedTheme.typography.labelLarge,
-                color = ReaderEditorialColors.PureWhite.copy(alpha = 0.65f)
-            )
+    val headerLabel = if (totalQuestions > 0) {
+        stringResource(R.string.common_question_of_total, questionNumber, totalQuestions)
+    } else {
+        stringResource(R.string.reader_questions_progress, 0, 0)
+    }
 
-            ReedSurface(
-                shape = CircleShape,
-                color = ReaderEditorialColors.PureWhite.copy(alpha = 0.14f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clickable(onClick = onToggleSheet)
+            .padding(horizontal = 20.dp)
+            .testTag("quiz_sheet_handle"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ReedText(
+            text = headerLabel,
+            style = ReedTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold
+            ),
+            color = ReaderEditorialColors.PureWhite,
+            modifier = Modifier.testTag("quiz_question_counter")
+        )
+
+        ReedIcon(
+            imageVector = if (isExpanded) {
+                Icons.Default.KeyboardArrowDown
+            } else {
+                Icons.Default.KeyboardArrowUp
+            },
+            contentDescription = if (isExpanded) {
+                stringResource(R.string.reader_collapse_questions)
+            } else {
+                stringResource(R.string.reader_expand_questions)
+            },
+            tint = ReaderEditorialColors.PureWhite
+        )
+    }
+}
+
+@Composable
+private fun QuestionNavigationRow(
+    categoryLabel: String,
+    canGoPrevious: Boolean,
+    canGoNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val activeBg = ReaderEditorialColors.PureWhite
+    val activeFg = ReaderEditorialColors.CharcoalBlack
+    val prevSurfaceBg = ReaderEditorialColors.CharcoalSurface
+    val disabledBg = remember(prevSurfaceBg) { prevSurfaceBg.copy(alpha = 0.55f) }
+    val disabledContent = remember(activeBg) { activeBg.copy(alpha = 0.35f) }
+    val badgeBg = remember(activeBg) { activeBg.copy(alpha = 0.14f) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ReedSurface(
+            onClick = onPrevious,
+            enabled = canGoPrevious,
+            shape = CircleShape,
+            color = if (canGoPrevious) prevSurfaceBg else disabledBg,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("quiz_prev_btn")
+        ) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
+                ReedIcon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.reader_previous_desc),
+                    tint = if (canGoPrevious) activeBg else disabledContent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 ReedText(
-                    text = question.type.categoryNameKo,
-                    style = ReedTheme.typography.labelSmall,
-                    color = ReaderEditorialColors.PureWhite,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    text = stringResource(R.string.reader_prev),
+                    style = ReedTheme.typography.labelLarge,
+                    color = if (canGoPrevious) activeBg else disabledContent
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        ReedSurface(
+            shape = CircleShape,
+            color = badgeBg,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(horizontal = 8.dp)
+        ) {
+            ReedText(
+                text = categoryLabel,
+                style = ReedTheme.typography.labelSmall,
+                color = activeBg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
 
+        ReedSurface(
+            onClick = onNext,
+            enabled = canGoNext,
+            shape = CircleShape,
+            color = if (canGoNext) activeBg else disabledBg,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("quiz_next_btn")
+        ) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                ReedText(
+                    text = stringResource(R.string.reader_next),
+                    style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (canGoNext) activeFg else disabledContent
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                ReedIcon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = stringResource(R.string.reader_next),
+                    tint = if (canGoNext) activeFg else disabledContent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedQuestionBody(
+    question: Question,
+    selectedOption: Int?,
+    canGoNext: Boolean,
+    onSelectOption: (Int) -> Unit,
+    onCompleteSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(question.id) {
+        scrollState.scrollTo(0)
+    }
+
+    val selectedBg = ReaderEditorialColors.PureWhite
+    val selectedFg = ReaderEditorialColors.CharcoalBlack
+    val unselectedBg = ReaderEditorialColors.CharcoalSurface
+    val unselectedIndexFg = remember(selectedBg) { selectedBg.copy(alpha = 0.65f) }
+    val selectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg) }
+    val unselectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg.copy(alpha = 0.2f)) }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)
+    ) {
         ReedText(
             text = question.text,
             style = ReedTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = 24.sp
+                lineHeight = 22.sp
             ),
-            color = ReaderEditorialColors.PureWhite
+            color = selectedBg
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             question.options.forEachIndexed { index, optionText ->
-                val isSelected = selectedOption == index
-                ReedSurface(
-                    onClick = { onSelectOption(index) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isSelected) ReaderEditorialColors.PureWhite else ReaderEditorialColors.CharcoalSurface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) ReaderEditorialColors.PureWhite else ReaderEditorialColors.PureWhite.copy(alpha = 0.2f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("quiz_option_$index")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReedText(
-                            text = "${index + 1}.",
-                            style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSelected) ReaderEditorialColors.CharcoalBlack else ReaderEditorialColors.PureWhite.copy(alpha = 0.65f)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        ReedText(
-                            text = optionText,
-                            style = ReedTheme.typography.bodyMedium,
-                            color = if (isSelected) ReaderEditorialColors.CharcoalBlack else ReaderEditorialColors.PureWhite
-                        )
-                    }
+                key(index) {
+                    QuizOptionItem(
+                        index = index,
+                        optionText = optionText,
+                        isSelected = selectedOption == index,
+                        selectedBg = selectedBg,
+                        selectedFg = selectedFg,
+                        unselectedBg = unselectedBg,
+                        unselectedIndexFg = unselectedIndexFg,
+                        selectedBorder = selectedBorder,
+                        unselectedBorder = unselectedBorder,
+                        onSelectOption = onSelectOption
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (!canGoNext) {
+            Spacer(modifier = Modifier.height(12.dp))
+            ReedSurface(
+                onClick = onCompleteSession,
+                shape = CircleShape,
+                color = selectedBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("quiz_complete_session_btn")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.reader_complete_session),
+                        style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = selectedFg
+                    )
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun QuizOptionItem(
+    index: Int,
+    optionText: String,
+    isSelected: Boolean,
+    selectedBg: Color,
+    selectedFg: Color,
+    unselectedBg: Color,
+    unselectedIndexFg: Color,
+    selectedBorder: BorderStroke,
+    unselectedBorder: BorderStroke,
+    onSelectOption: (Int) -> Unit
+) {
+    ReedSurface(
+        onClick = { onSelectOption(index) },
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) selectedBg else unselectedBg,
+        border = if (isSelected) selectedBorder else unselectedBorder,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("quiz_option_$index")
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ReedSurface(
-                onClick = onPrevious,
-                enabled = canGoPrevious,
-                shape = CircleShape,
-                color = ReaderEditorialColors.CharcoalSurface,
-                modifier = Modifier.testTag("quiz_prev_btn")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ReedIcon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.reader_previous_desc),
-                        tint = if (canGoPrevious) ReaderEditorialColors.PureWhite else ReaderEditorialColors.PureWhite.copy(alpha = 0.3f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    ReedText(
-                        text = stringResource(R.string.reader_prev),
-                        style = ReedTheme.typography.labelLarge,
-                        color = if (canGoPrevious) ReaderEditorialColors.PureWhite else ReaderEditorialColors.PureWhite.copy(alpha = 0.3f)
-                    )
-                }
-            }
-
-            if (canGoNext) {
-                ReedSurface(
-                    onClick = onNext,
-                    shape = CircleShape,
-                    color = ReaderEditorialColors.PureWhite,
-                    modifier = Modifier.testTag("quiz_next_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReedText(
-                            text = stringResource(R.string.reader_next),
-                            style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = ReaderEditorialColors.CharcoalBlack
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        ReedIcon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = stringResource(R.string.reader_next),
-                            tint = ReaderEditorialColors.CharcoalBlack,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            } else {
-                ReedSurface(
-                    onClick = onCompleteSession,
-                    shape = CircleShape,
-                    color = ReaderEditorialColors.PureWhite,
-                    modifier = Modifier.testTag("quiz_complete_session_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ReedText(
-                            text = stringResource(R.string.reader_complete_session),
-                            style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = ReaderEditorialColors.CharcoalBlack
-                        )
-                    }
-                }
-            }
+            ReedText(
+                text = "${index + 1}.",
+                style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isSelected) selectedFg else unselectedIndexFg
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            ReedText(
+                text = optionText,
+                style = ReedTheme.typography.bodyMedium,
+                color = if (isSelected) selectedFg else selectedBg
+            )
         }
     }
 }

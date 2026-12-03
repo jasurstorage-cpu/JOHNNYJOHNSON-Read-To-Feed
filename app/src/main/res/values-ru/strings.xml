@@ -49,6 +49,12 @@
     <string name="home_menu_saved">Словарь</string>
     <string name="home_menu_history">История</string>
     <string name="home_menu_settings">Настройки</string>
+    <string name="home_study_progress_desc">Общий прогресс обучения</string>
+    <string name="home_study_stage_1">Этап 1 · Крольчонок</string>
+    <string name="home_study_stage_2">Этап 2 · Следопыт</string>
+    <string name="home_study_stage_3">Этап 3 · Читатель</string>
+    <string name="home_study_stage_4">Этап 4 · Знаток</string>
+    <string name="home_study_stage_5">Этап 5 · Мастер</string>
 
     <!-- Настройки -->
     <string name="settings_back">Назад</string>
@@ -62,6 +68,10 @@
     <string name="settings_reduced_motion">Уменьшение анимаций</string>
     <string name="settings_reduced_motion_on">Вкл · Минимум переходов и анимаций</string>
     <string name="settings_reduced_motion_off">Выкл · Стандартные переходы</string>
+    <string name="settings_winter_snow">Зимний снег</string>
+    <string name="settings_winter_snow_on">Вкл · Деликатные снежинки на фоне</string>
+    <string name="settings_winter_snow_off">Выкл · Фоновые частицы отключены</string>
+    <string name="settings_winter_snow_paused_motion">На паузе при уменьшении анимаций</string>
     <string name="settings_language_section">ЯЗЫКИ</string>
     <string name="settings_language_title">Язык приложения</string>
     <string name="settings_language_subtitle">Выберите язык интерфейса</string>

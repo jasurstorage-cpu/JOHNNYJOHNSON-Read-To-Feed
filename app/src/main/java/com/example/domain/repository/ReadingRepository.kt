@@ -80,6 +80,16 @@ interface ReadingRepository {
     fun getActivityTimestamps(): Flow<List<Long>>
 
     /**
+     * Emits cumulative active study time in seconds across all reading and quiz/review sessions.
+     */
+    fun getTotalStudySeconds(): Flow<Long>
+
+    /**
+     * Atomically increments persisted active study time by [deltaSeconds].
+     */
+    suspend fun addStudySeconds(deltaSeconds: Long)
+
+    /**
      * Deletes a reading and cascaded questions.
      */
     suspend fun deleteReading(readingId: String)

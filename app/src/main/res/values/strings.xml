@@ -47,6 +47,12 @@
     <string name="home_menu_saved">Saved</string>
     <string name="home_menu_history">History</string>
     <string name="home_menu_settings">Settings</string>
+    <string name="home_study_progress_desc">Cumulative study progress</string>
+    <string name="home_study_stage_1">Stage 1 · Kit</string>
+    <string name="home_study_stage_2">Stage 2 · Hopper</string>
+    <string name="home_study_stage_3">Stage 3 · Reader</string>
+    <string name="home_study_stage_4">Stage 4 · Scholar</string>
+    <string name="home_study_stage_5">Stage 5 · Master</string>
 
     <!-- Settings -->
     <string name="settings_back">Back</string>
@@ -60,6 +66,10 @@
     <string name="settings_reduced_motion">Reduced Motion</string>
     <string name="settings_reduced_motion_on">On · Minimal transitions and static frames</string>
     <string name="settings_reduced_motion_off">Off · Standard editorial motion</string>
+    <string name="settings_winter_snow">Winter Snowfall</string>
+    <string name="settings_winter_snow_on">On · Subtle winter particles in the background</string>
+    <string name="settings_winter_snow_off">Off · Background particles disabled</string>
+    <string name="settings_winter_snow_paused_motion">Paused while Reduced Motion is active</string>
     <string name="settings_language_section">LANGUAGES</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_subtitle">Select interface language</string>

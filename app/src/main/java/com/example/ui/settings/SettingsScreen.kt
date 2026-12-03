@@ -95,6 +95,7 @@ fun SettingsScreen(
     val savedKey by viewModel.savedApiKey.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val isReducedMotion by viewModel.reducedMotion.collectAsStateWithLifecycle()
+    val isWinterSnowEnabled by viewModel.winterSnowEnabled.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
@@ -367,6 +368,69 @@ fun SettingsScreen(
                         uncheckedTrackColor = ReedTheme.colors.background,
                         uncheckedBorderColor = ReedTheme.colors.textSecondary,
                         modifier = Modifier.testTag("reduced_motion_switch")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ReedSurface(
+                shape = RoundedCornerShape(20.dp),
+                color = ReedTheme.colors.surface,
+                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .reedMinTouchTarget()
+                        .clickable { viewModel.setWinterSnowEnabled(!isWinterSnowEnabled) }
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .testTag("winter_snow_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp)
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.settings_winter_snow),
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val snowSubtitle = when {
+                            isReducedMotion && isWinterSnowEnabled ->
+                                stringResource(R.string.settings_winter_snow_paused_motion)
+                            isWinterSnowEnabled ->
+                                stringResource(R.string.settings_winter_snow_on)
+                            else ->
+                                stringResource(R.string.settings_winter_snow_off)
+                        }
+                        ReedText(
+                            text = snowSubtitle,
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textSecondary,
+                            modifier = Modifier.testTag("winter_snow_status")
+                        )
+                    }
+
+                    ReedSwitch(
+                        checked = isWinterSnowEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.setWinterSnowEnabled(enabled)
+                        },
+                        checkedThumbColor = ReedTheme.colors.onAccentDark,
+                        checkedTrackColor = ReedTheme.colors.accentDark,
+                        checkedBorderColor = ReedTheme.colors.accentDark,
+                        uncheckedThumbColor = ReedTheme.colors.textSecondary,
+                        uncheckedTrackColor = ReedTheme.colors.background,
+                        uncheckedBorderColor = ReedTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("winter_snow_switch")
                     )
                 }
             }

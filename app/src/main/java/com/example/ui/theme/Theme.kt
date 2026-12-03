@@ -29,7 +29,9 @@ data class ReedPalette(
     val borderSubtle: Color,
     val borderStrong: Color,
     val sheetOptionSurface: Color,
-    val scrim: Color
+    val scrim: Color,
+    val progressTrack: Color,
+    val progressFill: Color
 )
 
 val TerracottaLightPalette = ReedPalette(
@@ -44,7 +46,9 @@ val TerracottaLightPalette = ReedPalette(
     borderSubtle = TerracottaBorderSubtle,
     borderStrong = TerracottaBorderStrong,
     sheetOptionSurface = EspressoSheetSurface,
-    scrim = Color.Black.copy(alpha = 0.22f)
+    scrim = Color.Black.copy(alpha = 0.22f),
+    progressTrack = StudyProgressTrackLight,
+    progressFill = StudyProgressFillLight
 )
 
 val TerracottaDarkPalette = ReedPalette(
@@ -59,12 +63,15 @@ val TerracottaDarkPalette = ReedPalette(
     borderSubtle = DarkEspressoBorderSubtle,
     borderStrong = DarkEspressoBorderStrong,
     sheetOptionSurface = DarkSheetOptionSurface,
-    scrim = Color.Black.copy(alpha = 0.36f)
+    scrim = Color.Black.copy(alpha = 0.36f),
+    progressTrack = StudyProgressTrackDark,
+    progressFill = StudyProgressFillDark
 )
 
 val LocalReedPalette = staticCompositionLocalOf { TerracottaLightPalette }
 val LocalReedTypography = staticCompositionLocalOf { Typography }
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalWinterSnowEnabled = staticCompositionLocalOf { true }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
 
 object ReedTheme {
@@ -83,6 +90,7 @@ object ReedTheme {
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     reducedMotion: Boolean = false,
+    winterSnowEnabled: Boolean = true,
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     content: @Composable () -> Unit,
 ) {
@@ -107,6 +115,7 @@ fun MyApplicationTheme(
         LocalReedPalette provides palette,
         LocalReedTypography provides typographyForLanguage(appLanguage),
         LocalReducedMotion provides reducedMotion,
+        LocalWinterSnowEnabled provides (winterSnowEnabled && !reducedMotion),
         LocalAppLanguage provides appLanguage,
         content = content
     )
@@ -127,6 +136,8 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     val borderSubtle by animateColorAsState(targetPalette.borderSubtle, animSpec, label = "borderSubtle")
     val borderStrong by animateColorAsState(targetPalette.borderStrong, animSpec, label = "borderStrong")
     val sheetOptionSurface by animateColorAsState(targetPalette.sheetOptionSurface, animSpec, label = "sheetOpt")
+    val progressTrack by animateColorAsState(targetPalette.progressTrack, animSpec, label = "progressTrack")
+    val progressFill by animateColorAsState(targetPalette.progressFill, animSpec, label = "progressFill")
 
     return targetPalette.copy(
         headerBackground = headerBackground,
@@ -139,6 +150,8 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
         textSecondary = textSecondary,
         borderSubtle = borderSubtle,
         borderStrong = borderStrong,
-        sheetOptionSurface = sheetOptionSurface
+        sheetOptionSurface = sheetOptionSurface,
+        progressTrack = progressTrack,
+        progressFill = progressFill
     )
 }

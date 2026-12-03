@@ -58,6 +58,12 @@ class SettingsViewModel(
             initialValue = defaultReducedMotion
         )
 
+    val winterSnowEnabled: StateFlow<Boolean> = dataStore.winterSnowEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true
+    )
+
     val appLanguage: StateFlow<AppLanguage> = dataStore.languageFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -106,6 +112,12 @@ class SettingsViewModel(
     fun setReducedMotion(enabled: Boolean) {
         viewModelScope.launch {
             dataStore.saveReducedMotion(enabled)
+        }
+    }
+
+    fun setWinterSnowEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.saveWinterSnowEnabled(enabled)
         }
     }
 

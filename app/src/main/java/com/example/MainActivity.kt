@@ -14,11 +14,14 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,6 +59,7 @@ import com.example.ui.history.HistoryScreen
 import com.example.ui.history.HistoryViewModel
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
+import com.example.ui.navigation.ReedNavigator
 import com.example.ui.onboarding.OnboardingApiKeyScreen
 import com.example.ui.onboarding.OnboardingLanguageScreen
 import com.example.ui.onboarding.OnboardingWelcomeScreen
@@ -69,12 +73,14 @@ import com.example.ui.saved.SavedVocabularyViewModel
 import com.example.ui.settings.OnboardingGateState
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.SettingsViewModel
+import com.example.ui.theme.LocalWinterSnowEnabled
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.WinterSnowLayer
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 
@@ -130,6 +136,7 @@ class MainActivity : ComponentActivity() {
         val settingsDataStore = TopikDataLocator.provideSettingsDataStore(applicationContext)
         val reminderScheduler = TopikDataLocator.provideReminderScheduler(applicationContext)
         val sampleArticleSeeder = TopikDataLocator.provideSampleArticleSeeder(applicationContext)
+        val studyTimeRecorder = TopikDataLocator.provideStudyTimeRecorder(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
@@ -146,6 +153,7 @@ class MainActivity : ComponentActivity() {
             val onboardingGateState by settingsViewModel.onboardingGateState.collectAsStateWithLifecycle()
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val reducedMotion by settingsViewModel.reducedMotion.collectAsStateWithLifecycle()
+            val winterSnowEnabled by settingsViewModel.winterSnowEnabled.collectAsStateWithLifecycle()
             val appLanguage by settingsViewModel.appLanguage.collectAsStateWithLifecycle()
             val isDark = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -182,6 +190,7 @@ class MainActivity : ComponentActivity() {
                 MyApplicationTheme(
                     darkTheme = isDark,
                     reducedMotion = reducedMotion,
+                    winterSnowEnabled = winterSnowEnabled,
                     appLanguage = appLanguage
                 ) {
                     var resolvedStartDestination by remember { mutableStateOf<String?>(null) }
@@ -202,11 +211,7 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         val navController = rememberNavController()
-                        val safePopBackStack: () -> Unit = {
-                            if (navController.previousBackStackEntry != null) {
-                                navController.popBackStack()
-                            }
-                        }
+                        val navigator = remember(navController) { ReedNavigator(navController) }
 
                         val createReadingViewModel: CreateReadingViewModel = viewModel(
                             factory = CreateReadingViewModel.Factory(
@@ -221,17 +226,22 @@ class MainActivity : ComponentActivity() {
                             factory = HistoryViewModel.Factory(readingRepository)
                         )
 
-                        NavHost(
-                            navController = navController,
-                            startDestination = startDestination
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(ReedTheme.colors.background)
                         ) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = startDestination,
+                                enterTransition = { EnterTransition.None },
+                                exitTransition = { ExitTransition.None },
+                                popEnterTransition = { EnterTransition.None },
+                                popExitTransition = { ExitTransition.None }
+                            ) {
                             composable(Routes.ONBOARDING_WELCOME) {
                                 OnboardingWelcomeScreen(
-                                    onStartClick = {
-                                        navController.navigate(Routes.ONBOARDING_LANGUAGE) {
-                                            launchSingleTop = true
-                                        }
-                                    }
+                                    onStartClick = navigator::openOnboardingLanguage
                                 )
                             }
 
@@ -239,38 +249,27 @@ class MainActivity : ComponentActivity() {
                                 OnboardingLanguageScreen(
                                     selectedLanguage = appLanguage,
                                     onLanguageSelected = settingsViewModel::setLanguage,
-                                    onContinueClick = {
-                                        navController.navigate(Routes.ONBOARDING_API_KEY) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    onBackClick = safePopBackStack
+                                    onContinueClick = navigator::openOnboardingApiKey,
+                                    onBackClick = navigator::popBackStack
                                 )
                             }
 
                             composable(Routes.ONBOARDING_API_KEY) {
                                 val savedApiKey by settingsViewModel.savedApiKey.collectAsStateWithLifecycle()
-                                val navigateToArticleGeneration: () -> Unit = {
-                                    navController.navigate(Routes.HOME) {
-                                        popUpTo(Routes.ONBOARDING_WELCOME) { inclusive = true }
-                                        launchSingleTop = true
-                                    }
-                                    navController.navigate(Routes.CREATE_READING) {
-                                        launchSingleTop = true
-                                    }
-                                }
                                 OnboardingApiKeyScreen(
                                     initialApiKey = savedApiKey,
-                                    onBackClick = safePopBackStack,
+                                    onBackClick = navigator::popBackStack,
                                     onSaveAndContinue = { enteredKey ->
-                                        settingsViewModel.completeOnboarding(apiKey = enteredKey) {
-                                            navigateToArticleGeneration()
-                                        }
+                                        settingsViewModel.completeOnboarding(
+                                            apiKey = enteredKey,
+                                            onCompleted = navigator::finishOnboardingToCreate
+                                        )
                                     },
                                     onSkipClick = {
-                                        settingsViewModel.completeOnboarding(apiKey = null) {
-                                            navigateToArticleGeneration()
-                                        }
+                                        settingsViewModel.completeOnboarding(
+                                            apiKey = null,
+                                            onCompleted = navigator::finishOnboardingToCreate
+                                        )
                                     }
                                 )
                             }
@@ -283,58 +282,27 @@ class MainActivity : ComponentActivity() {
                                         settingsDataStore = settingsDataStore
                                     )
                                 )
+                                val onReadingClick = remember(navigator) {
+                                    { reading: com.example.domain.model.ReadingSummary ->
+                                        navigator.openReader(reading.id)
+                                    }
+                                }
                                 HomeScreen(
                                     viewModel = homeViewModel,
-                                    onReadingClick = { reading ->
-                                        navController.navigate(Routes.reader(reading.id)) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    onCreateClick = {
-                                        navController.navigate(Routes.CREATE_READING) {
-                                            popUpTo(Routes.HOME) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    onSavedClick = {
-                                        navController.navigate(Routes.SAVED_ARTICLES) {
-                                            popUpTo(Routes.HOME) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    onHistoryClick = {
-                                        navController.navigate(Routes.HISTORY) {
-                                            popUpTo(Routes.HOME) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    onSettingsClick = {
-                                        navController.navigate(Routes.SETTINGS) {
-                                            popUpTo(Routes.HOME) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
+                                    onReadingClick = onReadingClick,
+                                    onCreateClick = navigator::openCreateFromHome,
+                                    onSavedClick = navigator::openSavedFromHome,
+                                    onHistoryClick = navigator::openHistoryFromHome,
+                                    onSettingsClick = navigator::openSettingsFromHome
                                 )
                             }
 
                         composable(Routes.CREATE_READING) {
                             CreateReadingScreen(
                                 viewModel = createReadingViewModel,
-                                onBackClick = safePopBackStack,
-                                onGeneratedSuccess = { createdReadingId ->
-                                    navController.navigate(Routes.reader(createdReadingId)) {
-                                        popUpTo(Routes.HOME)
-                                    }
-                                },
-                                onNavigateToSettings = {
-                                    navController.navigate(Routes.SETTINGS) {
-                                        launchSingleTop = true
-                                    }
-                                }
+                                onBackClick = navigator::popBackStack,
+                                onGeneratedSuccess = navigator::openReaderFromCreate,
+                                onNavigateToSettings = navigator::openSettings
                             )
                         }
 
@@ -352,14 +320,14 @@ class MainActivity : ComponentActivity() {
                                     onReadingActivity = { reminderScheduler.recordReadingActivity() }
                                 )
                             )
+                            val onCompleteSession = remember(navigator, readingId) {
+                                { navigator.openSessionReview(readingId) }
+                            }
                             ReaderQuizScreen(
                                 viewModel = readerViewModel,
-                                onBackClick = safePopBackStack,
-                                onCompleteSession = {
-                                    navController.navigate(Routes.sessionReview(readingId)) {
-                                        launchSingleTop = true
-                                    }
-                                }
+                                onBackClick = navigator::popBackStack,
+                                onCompleteSession = onCompleteSession,
+                                onFlushStudySeconds = studyTimeRecorder::recordStudySecondsAsync
                             )
                         }
 
@@ -378,21 +346,16 @@ class MainActivity : ComponentActivity() {
                             )
                             FinalExplanationScreen(
                                 viewModel = sessionReviewViewModel,
-                                onDoneClick = {
-                                    navController.popBackStack(Routes.HOME, inclusive = false)
-                                }
+                                onDoneClick = navigator::popToHome,
+                                onFlushStudySeconds = studyTimeRecorder::recordStudySecondsAsync
                             )
                         }
 
                         composable(Routes.SAVED_ARTICLES) {
                             SavedArticlesScreen(
                                 viewModel = savedVocabularyViewModel,
-                                onBackClick = safePopBackStack,
-                                onArticleClick = { readingId, readingTitle ->
-                                    navController.navigate(Routes.articleVocabulary(readingId, readingTitle)) {
-                                        launchSingleTop = true
-                                    }
-                                }
+                                onBackClick = navigator::popBackStack,
+                                onArticleClick = navigator::openArticleVocabulary
                             )
                         }
 
@@ -412,19 +375,20 @@ class MainActivity : ComponentActivity() {
                                 readingId = readingId,
                                 readingTitle = readingTitle,
                                 viewModel = savedVocabularyViewModel,
-                                onBackClick = safePopBackStack
+                                onBackClick = navigator::popBackStack
                             )
                         }
 
                         composable(Routes.HISTORY) {
+                            val onHistoryReadingClick = remember(navigator) {
+                                { reading: com.example.domain.model.ReadingSummary ->
+                                    navigator.openHistoryDetail(reading.id)
+                                }
+                            }
                             HistoryScreen(
                                 viewModel = historyViewModel,
-                                onBackClick = safePopBackStack,
-                                onReadingClick = { reading ->
-                                    navController.navigate(Routes.historyDetail(reading.id)) {
-                                        launchSingleTop = true
-                                    }
-                                }
+                                onBackClick = navigator::popBackStack,
+                                onReadingClick = onHistoryReadingClick
                             )
                         }
 
@@ -448,11 +412,13 @@ class MainActivity : ComponentActivity() {
 
                             when (val current = detailState) {
                                 HistoryDetailLoadState.Loading -> {
-                                    BackHandler { safePopBackStack() }
+                                    BackHandler { navigator.popBackStack() }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(ReedTheme.colors.background),
+                                            .background(ReedTheme.colors.background)
+                                            .statusBarsPadding()
+                                            .navigationBarsPadding(),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         ReedCircularProgressIndicator(
@@ -463,15 +429,16 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 HistoryDetailLoadState.NotFound -> {
-                                    BackHandler { safePopBackStack() }
+                                    BackHandler { navigator.popBackStack() }
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(ReedTheme.colors.background)
                                             .statusBarsPadding()
+                                            .navigationBarsPadding()
                                     ) {
                                         ReedIconButton(
-                                            onClick = safePopBackStack,
+                                            onClick = navigator::popBackStack,
                                             modifier = Modifier
                                                 .padding(12.dp)
                                                 .size(48.dp)
@@ -500,7 +467,7 @@ class MainActivity : ComponentActivity() {
                                         reading = current.data.reading,
                                         questions = current.data.questions,
                                         selectedAnswers = current.data.userProgress?.answers.orEmpty(),
-                                        onBackClick = safePopBackStack
+                                        onBackClick = navigator::popBackStack
                                     )
                                 }
                             }
@@ -509,9 +476,14 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.SETTINGS) {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
-                                onBackClick = safePopBackStack
+                                onBackClick = navigator::popBackStack
                             )
                         }
+                            }
+
+                            if (LocalWinterSnowEnabled.current) {
+                                WinterSnowLayer(modifier = Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }

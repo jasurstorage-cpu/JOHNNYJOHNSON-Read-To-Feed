@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
+import com.example.data.local.StudyTimeRecorder
 import com.example.data.local.TopikDatabase
 import com.example.data.remote.client.GeminiApiClient
 import com.example.data.repository.ReadingRepositoryImpl
@@ -38,6 +39,9 @@ object TopikDataLocator {
 
     @Volatile
     private var sampleArticleSeeder: SampleArticleSeeder? = null
+
+    @Volatile
+    private var studyTimeRecorder: StudyTimeRecorder? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -90,8 +94,17 @@ object TopikDataLocator {
                 userProgressDao = db.userProgressDao(),
                 vocabularyDao = db.vocabularyDao(),
                 geminiApiClient = client,
+                studyStatsDao = db.studyStatsDao(),
                 runInTransaction = { block -> db.withTransaction { block() } }
             ).also { readingRepository = it }
+        }
+    }
+
+    fun provideStudyTimeRecorder(context: Context): StudyTimeRecorder {
+        return studyTimeRecorder ?: synchronized(this) {
+            studyTimeRecorder ?: StudyTimeRecorder(
+                readingRepository = provideReadingRepository(context.applicationContext)
+            ).also { studyTimeRecorder = it }
         }
     }
 

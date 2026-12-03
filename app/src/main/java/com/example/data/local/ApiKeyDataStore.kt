@@ -38,6 +38,7 @@ class ApiKeyDataStore(private val context: Context) {
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
     private val themeModePref = stringPreferencesKey("theme_mode")
     private val reducedMotionPref = booleanPreferencesKey("reduced_motion")
+    private val winterSnowEnabledPref = booleanPreferencesKey("winter_snow_enabled")
     private val languagePref = stringPreferencesKey("app_language")
     private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
     private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
@@ -62,6 +63,10 @@ class ApiKeyDataStore(private val context: Context) {
 
     val reducedMotionOverrideFlow: Flow<Boolean?> = context.settingsDataStore.data.map { prefs ->
         prefs[reducedMotionPref]
+    }
+
+    val winterSnowEnabledFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[winterSnowEnabledPref] ?: true
     }
 
     val languageFlow: Flow<AppLanguage> = context.settingsDataStore.data.map { prefs ->
@@ -125,6 +130,12 @@ class ApiKeyDataStore(private val context: Context) {
     suspend fun saveReducedMotion(enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[reducedMotionPref] = enabled
+        }
+    }
+
+    suspend fun saveWinterSnowEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[winterSnowEnabledPref] = enabled
         }
     }
 

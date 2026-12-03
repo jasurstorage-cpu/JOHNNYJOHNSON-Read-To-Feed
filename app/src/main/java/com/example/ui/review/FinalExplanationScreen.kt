@@ -59,11 +59,15 @@ import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
+import com.example.ui.common.rememberStudySessionTracker
+import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedLinearProgressIndicator
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
@@ -80,25 +84,48 @@ private object FinalReviewColors {
 @Composable
 fun FinalExplanationScreen(
     viewModel: SessionReviewViewModel,
-    onDoneClick: () -> Unit
+    onDoneClick: () -> Unit,
+    onFlushStudySeconds: (Long) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val studyTracker = rememberStudySessionTracker(
+        sessionKey = Unit,
+        onFlushSeconds = onFlushStudySeconds
+    )
 
-    BackHandler(enabled = !uiState.isProcessing) {
+    BackHandler {
+        studyTracker.onUserInteraction()
         if (isVocabSheetOpen) {
             isVocabSheetOpen = false
         } else {
+            studyTracker.flush()
             onDoneClick()
         }
     }
 
-    ProcessingTransitionHost(isProcessing = uiState.isProcessing) {
+    if (uiState.isInitialLoading) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FinalReviewColors.Background)
+                .trackStudyInteractions(studyTracker)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center
+        ) {
+            ReedCircularProgressIndicator(
+                color = FinalReviewColors.CharcoalBlack,
+                strokeWidth = 2.dp
+            )
+        }
+    } else {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(FinalReviewColors.Background)
+                .trackStudyInteractions(studyTracker)
         ) {
             val reducedMotion = LocalReducedMotion.current
             val density = LocalDensity.current
@@ -134,7 +161,11 @@ fun FinalExplanationScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ReedIconButton(
-                        onClick = onDoneClick,
+                        onClick = {
+                            studyTracker.onUserInteraction()
+                            studyTracker.flush()
+                            onDoneClick()
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("final_review_back_btn")
@@ -211,6 +242,7 @@ fun FinalExplanationScreen(
                             isCorrect = isCorrect,
                             isExpanded = isExpanded,
                             onToggleExpand = {
+                                studyTracker.onUserInteraction()
                                 expandedQuestionIds = if (isExpanded) {
                                     expandedQuestionIds - question.id
                                 } else {
@@ -225,7 +257,10 @@ fun FinalExplanationScreen(
             // Circular Vocabulary FAB (Bottom-Right)
             if (!isVocabSheetOpen) {
                 ReedSurface(
-                    onClick = { isVocabSheetOpen = true },
+                    onClick = {
+                        studyTracker.onUserInteraction()
+                        isVocabSheetOpen = true
+                    },
                     shape = CircleShape,
                     color = FinalReviewColors.CharcoalBlack,
                     modifier = Modifier
@@ -334,6 +369,16 @@ fun FinalExplanationScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         ReedDivider(color = FinalReviewColors.GraphiteBorder)
+                        if (uiState.isEnrichingVocabulary) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ReedLinearProgressIndicator(
+                                color = FinalReviewColors.CharcoalBlack,
+                                trackColor = FinalReviewColors.GraphiteBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
 
                         if (uiState.sessionVocabulary.isEmpty()) {
