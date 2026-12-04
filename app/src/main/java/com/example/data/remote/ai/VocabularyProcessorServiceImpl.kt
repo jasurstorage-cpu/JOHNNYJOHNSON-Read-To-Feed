@@ -11,6 +11,7 @@ import com.example.domain.model.LearningStatus
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.service.VocabularyProcessorService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -21,8 +22,8 @@ import java.util.UUID
 
 /**
  * Pipeline #2 Implementation:
- * Lightweight asynchronous lexical processor using Gemini Flash.
- * Returns a Room-ready [Vocabulary] with English translation, romanization,
+ * Lightweight asynchronous lexical processor using Gemini Flash Lite.
+ * Returns a Room-ready [Vocabulary] with translation, romanization,
  * example translation, and initialized independent statuses.
  */
 class VocabularyProcessorServiceImpl(
@@ -32,7 +33,7 @@ class VocabularyProcessorServiceImpl(
         ignoreUnknownKeys = true
         isLenient = false
     },
-    private val modelName: String = "gemini-2.5-flash"
+    private val modelName: String = "gemini-3.5-flash-lite"
 ) : VocabularyProcessorService {
 
     override suspend fun processWord(
@@ -47,7 +48,7 @@ class VocabularyProcessorServiceImpl(
             return@withContext Result.failure(IllegalStateException("Gemini API key is not configured"))
         }
 
-        runCatching {
+        try {
             val request = GeminiGenerateRequest(
                 contents = listOf(
                     GeminiContent(
@@ -72,30 +73,33 @@ class VocabularyProcessorServiceImpl(
                 throw IllegalStateException("Gemini API HTTP ${response.code()}")
             }
 
-            val rawJson = response.body()
-                ?.candidates?.firstOrNull()
-                ?.content?.parts?.firstOrNull()
-                ?.text
+            val rawJson = response.body()?.firstAnswerText()
                 ?: throw IllegalStateException("Empty response from Gemini API")
 
             val cleaned = cleanJsonFences(rawJson)
             val dto = json.decodeFromString<GeneratedVocabularyPayload>(cleaned)
             val now = System.currentTimeMillis()
 
-            Vocabulary(
-                id = "vocab-${UUID.randomUUID()}",
-                word = dto.word.ifBlank { word.trim() },
-                translation = dto.translation.trim(),
-                transcription = dto.transcription.trim(),
-                example = dto.example.ifBlank { contextSentence.trim() },
-                exampleTranslation = dto.exampleTranslation.trim(),
-                translationStatus = TranslationStatus.Translated,
-                learningStatus = LearningStatus.NotStarted,
-                exportStatus = ExportStatus.NeedsExport,
-                sourceReadingId = sourceReadingId,
-                createdAt = now,
-                updatedAt = now
+            Result.success(
+                Vocabulary(
+                    id = "vocab-${UUID.randomUUID()}",
+                    word = dto.word.ifBlank { word.trim() },
+                    translation = dto.translation.trim(),
+                    transcription = dto.transcription.trim(),
+                    example = dto.example.ifBlank { contextSentence.trim() },
+                    exampleTranslation = dto.exampleTranslation.trim(),
+                    translationStatus = TranslationStatus.Translated,
+                    learningStatus = LearningStatus.NotStarted,
+                    exportStatus = ExportStatus.NeedsExport,
+                    sourceReadingId = sourceReadingId,
+                    createdAt = now,
+                    updatedAt = now
+                )
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

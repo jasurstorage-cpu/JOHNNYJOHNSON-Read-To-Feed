@@ -4,6 +4,7 @@
     <!-- Общие -->
     <string name="common_back">Назад</string>
     <string name="common_close">Закрыть</string>
+    <string name="common_cancel">Отмена</string>
     <string name="common_correct_badge">ВЕРНО</string>
     <string name="common_incorrect_badge">ОШИБКА</string>
     <string name="common_explanation_header">ПОЯСНЕНИЕ</string>
@@ -77,11 +78,10 @@
     <string name="settings_back">Назад</string>
     <string name="settings_title">Настройки</string>
     <string name="settings_appearance_section">ОФОРМЛЕНИЕ</string>
-    <string name="settings_dark_theme">Тёмная тема</string>
-    <string name="settings_dark_theme_on">Вкл · Монохромная тёмная тема</string>
-    <string name="settings_dark_theme_off">Выкл · Светлая редакционная тема</string>
-    <string name="settings_dark_theme_system">Как в системе</string>
-    <string name="settings_use_system_theme">Использовать системную тему</string>
+    <string name="settings_theme_title">Тема оформления</string>
+    <string name="settings_theme_subtitle">Выберите стиль бумаги</string>
+    <string name="settings_theme_crisp_cream">Кремовая бумага</string>
+    <string name="settings_theme_warm_charcoal">Тёплый уголь</string>
     <string name="settings_reduced_motion">Уменьшение анимаций</string>
     <string name="settings_reduced_motion_on">Вкл · Минимум переходов и анимаций</string>
     <string name="settings_reduced_motion_off">Выкл · Стандартные переходы</string>
@@ -118,6 +118,18 @@
     <string name="settings_hide_api_key">Скрыть ключ API</string>
     <string name="settings_save_api_key">Сохранить ключ API</string>
     <string name="settings_api_key_saved">Ключ API сохранён</string>
+    <string name="settings_about_section">О ПРИЛОЖЕНИИ</string>
+    <string name="settings_about_title">О приложении</string>
+    <string name="settings_about_subtitle">Read To Feed · Версия, правила и приватность</string>
+
+    <!-- О приложении -->
+    <string name="about_title">О приложении</string>
+    <string name="about_version_label">Версия %1$s</string>
+    <string name="about_mission_body">Read To Feed объединяет чтение корейских текстов уровня TOPIK, разбор вопросов 10 форматов, личный словарь и развитие вашего кролика.</string>
+    <string name="about_study_system_title">Печеньки и серия дней</string>
+    <string name="about_study_system_body">1 минута активного чтения даёт 1 печеньку (пауза через 90 сек бездействия). Результат 9–10/10 даёт бонус ×1.5, а 5–8/10 — ×1.2 один раз за статью. Читайте от 5 минут в день, чтобы сохранять серию и выполнять недельную цель в 300 печенек.</string>
+    <string name="about_privacy_title">Локальное хранение</string>
+    <string name="about_privacy_body">Все созданные тексты, сохранённые слова, статистика чтения и ваш Gemini API-ключ хранятся исключительно на устройстве.</string>
 
     <!-- Уведомления -->
     <string name="notif_channel_name">Ежедневные напоминания</string>
@@ -138,11 +150,18 @@
     <string name="create_level_label">УРОВЕНЬ TOPIK</string>
     <string name="create_open_settings">Открыть настройки</string>
     <string name="create_generating">Генерация...</string>
+    <string name="create_generating_helper_note">Это займёт немного времени — составляем статью и 10 вопросов...</string>
     <string name="create_generate_cta">Создать текст</string>
     <string name="create_formats_hint">Включает 10 официальных форматов TOPIK</string>
     <string name="create_formats_expand">Показать форматы</string>
     <string name="create_formats_collapse">Скрыть форматы</string>
     <string name="create_error_missing_api_key">Отсутствует ключ Gemini API. Укажите его в Настройках для генерации текстов.</string>
+    <string name="create_error_timeout">Время ожидания истекло. Попробуйте ещё раз.</string>
+    <string name="create_error_network">Не удалось подключиться. Проверьте интернет и повторите попытку.</string>
+    <string name="create_error_invalid_key">Ключ API отклонён (HTTP %1$d). Проверьте ключ в Настройках.</string>
+    <string name="create_error_rate_limit">Слишком много запросов (HTTP 429). Подождите немного и попробуйте снова.</string>
+    <string name="create_error_server">Сервис Gemini временно перегружен (HTTP %1$d). Попробуйте снова.</string>
+    <string name="create_error_http">Ошибка запроса (HTTP %1$d). Попробуйте снова.</string>
     <string name="create_error_failed">Не удалось сгенерировать текст</string>
 
     <!-- Чтение и тест -->
@@ -184,6 +203,10 @@
     <string name="review_close_vocab_desc">Закрыть словарь</string>
     <string name="review_vocab_sheet_title">Словарь (%1$d)</string>
     <string name="review_vocab_empty">За эту сессию слова не сохранялись.</string>
+    <string name="review_analyzing_session">Готовим пояснения и переводы слов...</string>
+    <string name="review_offline_analysis_hint">Результат сохранён локально. Пояснения и переводы пока не загружены.</string>
+    <string name="review_retry_analysis_cta">Получить пояснения и переводы онлайн</string>
+    <string name="review_explanation_pending">Пояснение появится после онлайн-разбора.</string>
     <string name="explanation_back_to_review">К списку вопросов</string>
     <string name="explanation_next_question">Следующий вопрос</string>
     <string name="explanation_answer_label">Ответ: %1$d</string>

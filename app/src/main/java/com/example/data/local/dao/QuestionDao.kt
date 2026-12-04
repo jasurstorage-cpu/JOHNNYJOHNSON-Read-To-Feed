@@ -25,6 +25,9 @@ interface QuestionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertQuestionsIfAbsent(questions: List<QuestionEntity>)
 
+    @Query("UPDATE questions SET explanation = :explanation WHERE id = :questionId")
+    suspend fun updateExplanation(questionId: String, explanation: String)
+
     @Query("DELETE FROM questions WHERE readingId = :readingId")
     suspend fun deleteQuestionsByReadingId(readingId: String)
 }

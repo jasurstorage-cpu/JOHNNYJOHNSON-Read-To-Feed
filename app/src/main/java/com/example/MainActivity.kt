@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +49,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.TopikDataLocator
-import com.example.data.local.ThemeMode
 import com.example.domain.model.ReadingWithQuestions
 import com.example.ui.cookies.BunnysCookieJarScreen
 import com.example.ui.cookies.CookieJarViewModel
@@ -72,9 +70,11 @@ import com.example.ui.review.SessionReviewViewModel
 import com.example.ui.saved.ArticleVocabularyScreen
 import com.example.ui.saved.SavedArticlesScreen
 import com.example.ui.saved.SavedVocabularyViewModel
+import com.example.ui.settings.AboutScreen
 import com.example.ui.settings.OnboardingGateState
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.SettingsViewModel
+import com.example.ui.theme.AppTheme
 import com.example.ui.theme.LocalWinterSnowEnabled
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -121,6 +121,7 @@ object Routes {
     const val HISTORY = "history_screen"
     const val HISTORY_DETAIL = "history_detail/{articleId}"
     const val SETTINGS = "settings_screen"
+    const val ABOUT = "about_screen"
     const val COOKIE_JAR = "cookie_jar_screen"
 
     fun reader(readingId: String) = "reader_screen/${Uri.encode(readingId.ifBlank { "unknown" })}"
@@ -154,15 +155,10 @@ class MainActivity : ComponentActivity() {
                 )
             )
             val onboardingGateState by settingsViewModel.onboardingGateState.collectAsStateWithLifecycle()
-            val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
+            val appTheme by settingsViewModel.appTheme.collectAsStateWithLifecycle()
             val reducedMotion by settingsViewModel.reducedMotion.collectAsStateWithLifecycle()
             val winterSnowEnabled by settingsViewModel.winterSnowEnabled.collectAsStateWithLifecycle()
             val appLanguage by settingsViewModel.appLanguage.collectAsStateWithLifecycle()
-            val isDark = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
 
             val baseContext = LocalContext.current
             val baseConfiguration = LocalConfiguration.current
@@ -191,7 +187,7 @@ class MainActivity : ComponentActivity() {
                 LocalOnBackPressedDispatcherOwner provides this@MainActivity
             ) {
                 MyApplicationTheme(
-                    darkTheme = isDark,
+                    appTheme = appTheme,
                     reducedMotion = reducedMotion,
                     winterSnowEnabled = winterSnowEnabled,
                     appLanguage = appLanguage
@@ -357,12 +353,17 @@ class MainActivity : ComponentActivity() {
                             arguments = listOf(navArgument("readingId") { type = NavType.StringType })
                         ) { backStackEntry ->
                             val readingId = backStackEntry.arguments?.getString("readingId").orEmpty()
+                            val geminiApiClient = remember(applicationContext) {
+                                TopikDataLocator.provideGeminiApiClient(applicationContext)
+                            }
                             val sessionReviewViewModel: SessionReviewViewModel = viewModel(
                                 key = "review_$readingId",
                                 factory = SessionReviewViewModel.Factory(
                                     readingId = readingId,
                                     readingRepository = readingRepository,
-                                    vocabularyRepository = vocabularyRepository
+                                    vocabularyRepository = vocabularyRepository,
+                                    geminiApiClient = geminiApiClient,
+                                    languageFlow = settingsDataStore.languageFlow
                                 )
                             )
                             FinalExplanationScreen(
@@ -499,12 +500,19 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.SETTINGS) {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
+                                onBackClick = navigator::popBackStack,
+                                onAboutClick = navigator::openAbout
+                            )
+                        }
+
+                        composable(Routes.ABOUT) {
+                            AboutScreen(
                                 onBackClick = navigator::popBackStack
                             )
                         }
                             }
 
-                            if (LocalWinterSnowEnabled.current) {
+                            if (LocalWinterSnowEnabled.current && appTheme == AppTheme.WARM_CHARCOAL) {
                                 WinterSnowLayer(modifier = Modifier.fillMaxSize())
                             }
                         }

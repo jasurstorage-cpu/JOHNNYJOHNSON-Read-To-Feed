@@ -11,8 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,11 +34,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,14 +51,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -66,9 +73,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
-import com.example.data.local.ThemeMode
 import com.example.notifications.NotificationHelper
 import com.example.notifications.ReminderPolicy
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
@@ -80,6 +88,7 @@ import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextButton
 import com.example.ui.theme.ReedTextField
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.reedMinTouchTarget
 import java.text.DateFormat as JavaDateFormat
 import java.text.DateFormatSymbols
@@ -89,23 +98,17 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onAboutClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val savedKey by viewModel.savedApiKey.collectAsStateWithLifecycle()
-    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
     val isReducedMotion by viewModel.reducedMotion.collectAsStateWithLifecycle()
     val isWinterSnowEnabled by viewModel.winterSnowEnabled.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
-
-    val isSystemDark = isSystemInDarkTheme()
-    val isDarkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemDark
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
 
     var apiKeyInput by remember { mutableStateOf("") }
     var isKeyVisible by remember { mutableStateOf(false) }
@@ -177,33 +180,53 @@ fun SettingsScreen(
         onBackClick()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ReedTheme.colors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
     ) {
-        Row(
+        WarmCharcoalBottomSnowdrift(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(110.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
         ) {
-            ReedIconButton(
-                onClick = onBackClick,
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .testTag("settings_back_btn")
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedIcon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.settings_back),
-                    tint = ReedTheme.colors.textPrimary
+                ReedIconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("settings_back_btn")
+                ) {
+                    ReedIcon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_back),
+                        tint = ReedTheme.colors.textPrimary
+                    )
+                }
+
+                FestiveTinyStar(
+                    color = ReedTheme.colors.textPrimary,
+                    tag = "festive_settings_header_star",
+                    modifier = Modifier
+                        .padding(end = 14.dp)
+                        .size(16.dp)
                 )
             }
-        }
 
         ReedText(
             text = stringResource(R.string.settings_title),
@@ -245,72 +268,98 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(20.dp),
                 color = ReedTheme.colors.surface,
                 border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("theme_selector_card")
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .reedMinTouchTarget()
-                        .clickable { viewModel.setDarkTheme(!isDarkTheme) }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                        .testTag("dark_theme_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 16.dp)
-                    ) {
-                        ReedText(
-                            text = stringResource(R.string.settings_dark_theme),
-                            style = ReedTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = ReedTheme.colors.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val subtitle = when (themeMode) {
-                            ThemeMode.SYSTEM -> stringResource(R.string.settings_dark_theme_system)
-                            ThemeMode.DARK -> stringResource(R.string.settings_dark_theme_on)
-                            ThemeMode.LIGHT -> stringResource(R.string.settings_dark_theme_off)
-                        }
-                        ReedText(
-                            text = subtitle,
-                            style = ReedTheme.typography.bodySmall,
-                            color = ReedTheme.colors.textSecondary
-                        )
-                    }
-
-                    ReedSwitch(
-                        checked = isDarkTheme,
-                        onCheckedChange = { enabled ->
-                            viewModel.setDarkTheme(enabled)
-                        },
-                        checkedThumbColor = ReedTheme.colors.onAccentDark,
-                        checkedTrackColor = ReedTheme.colors.accentDark,
-                        checkedBorderColor = ReedTheme.colors.accentDark,
-                        uncheckedThumbColor = ReedTheme.colors.textSecondary,
-                        uncheckedTrackColor = ReedTheme.colors.background,
-                        uncheckedBorderColor = ReedTheme.colors.textSecondary,
-                        modifier = Modifier.testTag("dark_theme_switch")
-                    )
-                }
-            }
-
-            if (themeMode != ThemeMode.SYSTEM) {
-                ReedTextButton(
-                    onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .reedMinTouchTarget()
-                        .testTag("use_system_theme_btn")
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
                 ) {
                     ReedText(
-                        text = stringResource(R.string.settings_use_system_theme),
-                        style = ReedTheme.typography.labelMedium,
+                        text = stringResource(R.string.settings_theme_title),
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = ReedTheme.colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = stringResource(R.string.settings_theme_subtitle),
+                        style = ReedTheme.typography.bodySmall,
                         color = ReedTheme.colors.textSecondary
                     )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppTheme.entries.forEach { preset ->
+                            val isSelected = appTheme == preset
+                            val label = stringResource(themeLabelRes(preset))
+                            ReedSurface(
+                                onClick = { viewModel.setAppTheme(preset) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isSelected) {
+                                    ReedTheme.colors.background
+                                } else {
+                                    ReedTheme.colors.surface
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        ReedTheme.colors.accentDark
+                                    } else {
+                                        ReedTheme.colors.borderSubtle
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .reedMinTouchTarget()
+                                    .semantics { selected = isSelected }
+                                    .testTag("theme_option_${preset.storageKey}")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(preset.swatchColor, CircleShape)
+                                            .border(
+                                                width = 1.dp,
+                                                color = ReedTheme.colors.borderStrong,
+                                                shape = CircleShape
+                                            )
+                                    )
+
+                                    ReedText(
+                                        text = label,
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            lineHeight = 16.sp
+                                        ),
+                                        color = if (isSelected) {
+                                            ReedTheme.colors.textPrimary
+                                        } else {
+                                            ReedTheme.colors.textSecondary
+                                        },
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -826,7 +875,80 @@ fun SettingsScreen(
                     color = ReedTheme.colors.onAccentDark
                 )
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            ReedDivider(color = ReedTheme.colors.borderStrong)
+            Spacer(modifier = Modifier.height(24.dp))
+
+            ReedText(
+                text = stringResource(R.string.settings_about_section),
+                style = ReedTheme.typography.labelMedium.copy(
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = ReedTheme.colors.textSecondary
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ReedSurface(
+                onClick = onAboutClick,
+                shape = RoundedCornerShape(20.dp),
+                color = ReedTheme.colors.surface,
+                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .reedMinTouchTarget()
+                    .testTag("settings_about_row")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        ReedIcon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = ReedTheme.colors.textPrimary,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .size(20.dp)
+                        )
+                        Column {
+                            ReedText(
+                                text = stringResource(R.string.settings_about_title),
+                                style = ReedTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            ReedText(
+                                text = stringResource(R.string.settings_about_subtitle),
+                                style = ReedTheme.typography.bodySmall,
+                                color = ReedTheme.colors.textSecondary
+                            )
+                        }
+                    }
+
+                    ReedIcon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = stringResource(R.string.settings_about_title),
+                        tint = ReedTheme.colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
+    }
     }
 
     if (showTimePickerDialog) {
@@ -1041,3 +1163,9 @@ private fun TimeUnitStepper(
         }
     }
 }
+
+private fun themeLabelRes(theme: AppTheme): Int = when (theme) {
+    AppTheme.CRISP_CREAM -> R.string.settings_theme_crisp_cream
+    AppTheme.WARM_CHARCOAL -> R.string.settings_theme_warm_charcoal
+}
+

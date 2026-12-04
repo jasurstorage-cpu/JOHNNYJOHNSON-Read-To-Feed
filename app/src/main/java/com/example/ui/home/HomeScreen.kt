@@ -98,6 +98,10 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.WeeklyGoalStatus
 import com.example.ui.common.DateFormatUtil
+import androidx.compose.foundation.layout.offset
+import com.example.ui.theme.FestivePineSprig
+import com.example.ui.theme.FestiveSparkleCluster
+import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -106,6 +110,7 @@ import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextButton
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.reedMinTouchTarget
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -114,9 +119,9 @@ import kotlin.math.roundToInt
 
 private object WarmEditorialColors {
     val ParchmentBackground: Color @Composable get() = ReedTheme.colors.headerBackground
-    val ParchmentDeep: Color @Composable get() = ReedTheme.colors.surface
-    val SheetIvory: Color @Composable get() = ReedTheme.colors.background
-    val CardWhite: Color @Composable get() = ReedTheme.colors.surface
+    val ParchmentDeep: Color @Composable get() = ReedTheme.colors.surfaceSoft
+    val SheetIvory: Color @Composable get() = ReedTheme.colors.sheetBackground
+    val CardWhite: Color @Composable get() = ReedTheme.colors.cardSurface
     val InkBlack: Color @Composable get() = ReedTheme.colors.accentDark
     val OnInkBlack: Color @Composable get() = ReedTheme.colors.onAccentDark
     val TextOnParchment: Color @Composable get() = ReedTheme.colors.textPrimary
@@ -397,6 +402,13 @@ private fun SplitEditorialHomeLayout(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+            WarmCharcoalBottomSnowdrift(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(118.dp)
+            )
+
             Column(modifier = Modifier.fillMaxSize()) {
                 HistorySheetHeader(
                     selectedDate = state.selectedDate,
@@ -473,13 +485,20 @@ private fun CompactHomeLayout(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = 104.dp + navBarBottomPadding)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        WarmCharcoalBottomSnowdrift(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(96.dp)
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(bottom = 104.dp + navBarBottomPadding)
+        ) {
         item(key = "compact_parchment_header", contentType = "parchment_header") {
             ParchmentHeaderSection(
                 state = state,
@@ -543,6 +562,7 @@ private fun CompactHomeLayout(
                 }
             }
         }
+    }
     }
 }
 
@@ -621,59 +641,70 @@ private fun ReedToFeedTopBar(
                 .testTag("home_title")
         )
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onCookieJarClick)
-                .semantics { contentDescription = ringDescription }
-                .testTag("home_rabbit_ring_button")
-        ) {
-            ReedSurface(
-                shape = CircleShape,
-                color = WarmEditorialColors.ParchmentDeep,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_reed_rabbit),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(width = 24.dp, height = 18.dp)
-                            .testTag("home_rabbit_logo")
-                    )
-                }
-            }
-
-            Canvas(
+        Box(contentAlignment = Alignment.Center) {
+            FestiveSparkleCluster(
+                color = ringAccent,
+                tag = "festive_rabbit_sparkle",
                 modifier = Modifier
-                    .size(46.dp)
-                    .testTag("home_rabbit_progress_ring")
+                    .align(Alignment.TopStart)
+                    .offset(x = (-18).dp, y = (-2).dp)
+                    .size(20.dp)
+            )
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onCookieJarClick)
+                    .semantics { contentDescription = ringDescription }
+                    .testTag("home_rabbit_ring_button")
             ) {
-                val strokePx = 2.75.dp.toPx()
-                val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
-                drawArc(
-                    color = ringTrack,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    style = arcStyle
-                )
-                val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
-                if (progress > 0f) {
+                ReedSurface(
+                    shape = CircleShape,
+                    color = WarmEditorialColors.ParchmentDeep,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_reed_rabbit),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 18.dp)
+                                .testTag("home_rabbit_logo")
+                        )
+                    }
+                }
+
+                Canvas(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .testTag("home_rabbit_progress_ring")
+                ) {
+                    val strokePx = 2.75.dp.toPx()
+                    val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
                     drawArc(
-                        color = ringAccent,
+                        color = ringTrack,
                         startAngle = -90f,
-                        sweepAngle = 360f * progress,
+                        sweepAngle = 360f,
                         useCenter = false,
                         style = arcStyle
                     )
+                    val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
+                    if (progress > 0f) {
+                        drawArc(
+                            color = ringAccent,
+                            startAngle = -90f,
+                            sweepAngle = 360f * progress,
+                            useCenter = false,
+                            style = arcStyle
+                        )
+                    }
                 }
             }
         }
@@ -715,7 +746,7 @@ private fun StreakCalendarStrip(
 
             val borderStroke = when {
                 day.isSelected -> null
-                day.isToday -> BorderStroke(1.5.dp, WarmEditorialColors.InkBlack.copy(alpha = 0.45f))
+                day.isToday -> BorderStroke(1.dp, WarmEditorialColors.BorderStrong)
                 else -> null
             }
 
@@ -1108,8 +1139,14 @@ private fun HistorySheetHeader(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
+                    FestivePineSprig(
+                        mirrored = false,
+                        color = WarmEditorialColors.TextOnSheet,
+                        tag = "festive_history_all_sprig_left",
+                        modifier = Modifier.size(16.dp)
+                    )
                     ReedText(
                         text = stringResource(R.string.home_view_all),
                         style = ReedTheme.typography.labelMedium.copy(
@@ -1129,6 +1166,12 @@ private fun HistorySheetHeader(
                         contentDescription = stringResource(R.string.home_history_title),
                         tint = WarmEditorialColors.MutedSecondary,
                         modifier = Modifier.size(14.dp)
+                    )
+                    FestivePineSprig(
+                        mirrored = true,
+                        color = WarmEditorialColors.TextOnSheet,
+                        tag = "festive_history_all_sprig_right",
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -1164,14 +1207,7 @@ private fun EditorialHistoryCard(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = WarmEditorialColors.CardWhite,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isFeatured) {
-                WarmEditorialColors.InkBlack.copy(alpha = 0.22f)
-            } else {
-                WarmEditorialColors.SubtleBorder
-            }
-        ),
+        border = BorderStroke(1.dp, WarmEditorialColors.BorderStrong),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(if (isFeatured) "hero_reading_card" else "recent_reading_card_${reading.id}")
@@ -1405,30 +1441,41 @@ private fun BottomRightFloatingMenu(
             )
         }
 
-        ReedSurface(
-            onClick = onToggle,
-            shape = CircleShape,
-            color = WarmEditorialColors.InkBlack,
-            modifier = Modifier
-                .size(56.dp)
-                .testTag("home_fab")
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
+        Box {
+            FestiveSparkleCluster(
+                color = WarmEditorialColors.InkBlack,
+                tag = "festive_fab_sparkle",
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-18).dp, y = (-6).dp)
+                    .size(20.dp)
+            )
+
+            ReedSurface(
+                onClick = onToggle,
+                shape = CircleShape,
+                color = WarmEditorialColors.InkBlack,
+                modifier = Modifier
+                    .size(56.dp)
+                    .testTag("home_fab")
             ) {
-                ReedIcon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = if (expanded) {
-                        stringResource(R.string.home_menu_close)
-                    } else {
-                        stringResource(R.string.home_menu_open)
-                    },
-                    tint = WarmEditorialColors.OnInkBlack,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .rotate(fabRotation)
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    ReedIcon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = if (expanded) {
+                            stringResource(R.string.home_menu_close)
+                        } else {
+                            stringResource(R.string.home_menu_open)
+                        },
+                        tint = WarmEditorialColors.OnInkBlack,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .rotate(fabRotation)
+                    )
+                }
             }
         }
     }
@@ -1455,6 +1502,7 @@ private fun FloatingMenuOptionsColumn(
             label = stringResource(R.string.home_menu_saved),
             icon = Icons.Default.BookmarkBorder,
             onClick = onSavedClick,
+            showFestiveAccent = true,
             testTag = "menu_option_saved"
         )
         FloatingMenuOption(
@@ -1467,6 +1515,7 @@ private fun FloatingMenuOptionsColumn(
             label = stringResource(R.string.home_menu_settings),
             icon = Icons.Default.Settings,
             onClick = onSettingsClick,
+            showFestiveAccent = true,
             testTag = "menu_option_settings"
         )
     }
@@ -1488,6 +1537,7 @@ private fun FloatingMenuOption(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    showFestiveAccent: Boolean = false,
     testTag: String
 ) {
     ReedSurface(
@@ -1511,12 +1561,23 @@ private fun FloatingMenuOption(
                 ),
                 color = WarmEditorialColors.TextOnSheet
             )
-            ReedIcon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = WarmEditorialColors.TextOnSheet,
-                modifier = Modifier.size(18.dp)
-            )
+            Box {
+                ReedIcon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = WarmEditorialColors.TextOnSheet,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (showFestiveAccent) {
+                    FestiveTinyStar(
+                        color = WarmEditorialColors.TextOnSheet,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 5.dp, y = (-4).dp)
+                            .size(9.dp)
+                    )
+                }
+            }
         }
     }
 }

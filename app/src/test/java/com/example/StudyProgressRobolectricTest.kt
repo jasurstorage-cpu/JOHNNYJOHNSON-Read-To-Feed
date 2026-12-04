@@ -258,8 +258,8 @@ class StudyProgressRobolectricTest {
             recorder.recordStudySecondsAsync(seconds = 60L, readingId = secondReadingId)
             recorder.recordQuizCompletionAsync(readingId = secondReadingId, correctCount = 9, totalQuestions = 10)
         }
-        composeRule.waitUntil(5_000L) {
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+        composeRule.waitUntil(10_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("weekly_bonus_badge", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }

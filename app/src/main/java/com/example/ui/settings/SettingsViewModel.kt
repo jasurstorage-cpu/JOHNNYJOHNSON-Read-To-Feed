@@ -8,6 +8,7 @@ import com.example.data.local.AppLanguage
 import com.example.data.local.ThemeMode
 import com.example.notifications.ReminderPreferences
 import com.example.notifications.ReminderScheduler
+import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,12 @@ class SettingsViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ""
+    )
+
+    val appTheme: StateFlow<AppTheme> = dataStore.appThemeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AppTheme.CRISP_CREAM
     )
 
     val themeMode: StateFlow<ThemeMode> = dataStore.themeModeFlow.stateIn(
@@ -95,6 +102,12 @@ class SettingsViewModel(
 
     fun clearSavedFeedback() {
         _showSavedFeedback.value = false
+    }
+
+    fun setAppTheme(theme: AppTheme) {
+        viewModelScope.launch {
+            dataStore.saveAppTheme(theme)
+        }
     }
 
     fun setDarkTheme(enabled: Boolean) {

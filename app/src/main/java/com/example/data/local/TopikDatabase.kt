@@ -71,6 +71,14 @@ abstract class TopikDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastStreakDate` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastQualifiedStreakDate` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastResetWeekId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    UPDATE `study_stats`
+                    SET `totalCookies` = MAX(`totalStudySeconds`, 0) / 60,
+                        `pendingSeconds` = MAX(`totalStudySeconds`, 0) % 60
+                    WHERE `totalStudySeconds` > 0
+                    """.trimIndent()
+                )
             }
         }
 

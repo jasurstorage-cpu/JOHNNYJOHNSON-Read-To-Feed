@@ -4,6 +4,7 @@
     <!-- Common -->
     <string name="common_back">Back</string>
     <string name="common_close">Close</string>
+    <string name="common_cancel">Cancel</string>
     <string name="common_correct_badge">CORRECT</string>
     <string name="common_incorrect_badge">INCORRECT</string>
     <string name="common_explanation_header">EXPLANATION</string>
@@ -75,11 +76,10 @@
     <string name="settings_back">Back</string>
     <string name="settings_title">Settings</string>
     <string name="settings_appearance_section">APPEARANCE</string>
-    <string name="settings_dark_theme">Dark Theme</string>
-    <string name="settings_dark_theme_on">On · Monochrome dark surface</string>
-    <string name="settings_dark_theme_off">Off · Editorial light surface</string>
-    <string name="settings_dark_theme_system">Following system appearance</string>
-    <string name="settings_use_system_theme">Follow system setting</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_subtitle">Choose editorial paper style</string>
+    <string name="settings_theme_crisp_cream">Crisp Cream</string>
+    <string name="settings_theme_warm_charcoal">Warm Charcoal</string>
     <string name="settings_reduced_motion">Reduced Motion</string>
     <string name="settings_reduced_motion_on">On · Minimal transitions and static frames</string>
     <string name="settings_reduced_motion_off">Off · Standard editorial motion</string>
@@ -114,6 +114,18 @@
     <string name="settings_hide_api_key">Hide API key</string>
     <string name="settings_save_api_key">Save API Key</string>
     <string name="settings_api_key_saved">API Key Saved</string>
+    <string name="settings_about_section">ABOUT</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_subtitle">Read To Feed · Version, study guide &amp; privacy</string>
+
+    <!-- About -->
+    <string name="about_title">About</string>
+    <string name="about_version_label">Version %1$s</string>
+    <string name="about_mission_body">Read To Feed pairs focused Korean TOPIK reading passages and 10-format comprehension practice with a personal vocabulary notebook and gentle study-bunny progression.</string>
+    <string name="about_study_system_title">Cookies &amp; Daily Streak</string>
+    <string name="about_study_system_body">1 minute of active reading earns 1 cookie (auto-pauses after 90 seconds idle). Scoring 9–10/10 grants ×1.5 bonus cookies and 5–8/10 grants ×1.2 once per article. Reading 5 minutes a day keeps your streak alive toward the 300-cookie weekly goal.</string>
+    <string name="about_privacy_title">Local &amp; Private</string>
+    <string name="about_privacy_body">Your generated readings, saved vocabulary, study streaks, and optional Gemini API key are stored locally on your device.</string>
 
     <!-- Notifications -->
     <string name="notif_channel_name">Daily Reading Reminders</string>
@@ -134,11 +146,18 @@
     <string name="create_level_label">TOPIK LEVEL</string>
     <string name="create_open_settings">Open Settings</string>
     <string name="create_generating">Generating...</string>
+    <string name="create_generating_helper_note">This may take a little time — crafting your article &amp; 10 questions...</string>
     <string name="create_generate_cta">Generate Reading</string>
     <string name="create_formats_hint">Includes 10 official TOPIK formats</string>
     <string name="create_formats_expand">Expand formats</string>
     <string name="create_formats_collapse">Collapse formats</string>
     <string name="create_error_missing_api_key">Gemini API key is missing. Configure it in Settings to generate content.</string>
+    <string name="create_error_timeout">Generation timed out. Please try again.</string>
+    <string name="create_error_network">Could not connect. Check your internet connection and try again.</string>
+    <string name="create_error_invalid_key">API key was rejected (HTTP %1$d). Check your key in Settings.</string>
+    <string name="create_error_rate_limit">Too many requests right now (HTTP 429). Wait a moment and try again.</string>
+    <string name="create_error_server">Gemini service is temporarily busy (HTTP %1$d). Please try again.</string>
+    <string name="create_error_http">Request failed (HTTP %1$d). Please try again.</string>
     <string name="create_error_failed">Failed to generate reading</string>
 
     <!-- Reader & Quiz -->
@@ -178,6 +197,10 @@
     <string name="review_close_vocab_desc">Close Vocabulary</string>
     <string name="review_vocab_sheet_title">Vocabulary (%1$d)</string>
     <string name="review_vocab_empty">No words saved during this session.</string>
+    <string name="review_analyzing_session">Preparing explanations and vocabulary translations...</string>
+    <string name="review_offline_analysis_hint">Your score is saved locally. Explanations and translations are not ready yet.</string>
+    <string name="review_retry_analysis_cta">Get explanations &amp; translations when online</string>
+    <string name="review_explanation_pending">Explanation pending online analysis.</string>
     <string name="explanation_back_to_review">Back to Review</string>
     <string name="explanation_next_question">Next Question</string>
     <string name="explanation_answer_label">Answer: %1$d</string>

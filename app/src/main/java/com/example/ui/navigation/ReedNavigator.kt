@@ -86,6 +86,10 @@ class ReedNavigator(
         navigateSingleTop(Routes.SETTINGS)
     }
 
+    fun openAbout() {
+        navigateSingleTop(Routes.ABOUT)
+    }
+
     fun openSessionReview(readingId: String) {
         navigateSingleTop(Routes.sessionReview(readingId))
     }

@@ -219,8 +219,11 @@ class HomeViewModel(
         if (isGenerating.value) return
         viewModelScope.launch {
             isGenerating.value = true
-            readingRepository.generateAndSaveReading(topic, level)
-            isGenerating.value = false
+            try {
+                readingRepository.generateAndSaveReading(topic, level)
+            } finally {
+                isGenerating.value = false
+            }
         }
     }
 

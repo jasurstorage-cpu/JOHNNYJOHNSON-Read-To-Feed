@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -14,6 +15,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.TopikDataLocator
 import com.example.data.local.AppLanguage
 import com.example.data.local.ThemeMode
+import com.example.ui.theme.AppTheme
+import kotlinx.coroutines.flow.first
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
 import com.example.data.local.entity.VocabularyEntity
@@ -48,6 +51,7 @@ class NavigationAndScreensRobolectricTest {
                 runBlocking {
                     dataStore.saveApiKey("")
                     dataStore.saveThemeMode(ThemeMode.SYSTEM)
+                    dataStore.saveAppTheme(AppTheme.CRISP_CREAM)
                     dataStore.saveReducedMotion(false)
                     dataStore.saveWinterSnowEnabled(true)
                     dataStore.saveLanguage(AppLanguage.ENGLISH)
@@ -72,6 +76,7 @@ class NavigationAndScreensRobolectricTest {
         runBlocking {
             dataStore.saveApiKey("")
             dataStore.saveThemeMode(ThemeMode.SYSTEM)
+            dataStore.saveAppTheme(AppTheme.CRISP_CREAM)
             dataStore.saveReducedMotion(false)
             dataStore.saveWinterSnowEnabled(true)
             dataStore.saveLanguage(AppLanguage.ENGLISH)
@@ -85,6 +90,18 @@ class NavigationAndScreensRobolectricTest {
     fun openingSettingsViaHeaderAndFabAndTogglingAllControlsWorks() {
         composeRule.waitForIdle()
 
+        // Default Crisp Cream: festive accents visible, snow & snowdrift disabled
+        composeRule.onNodeWithTag("festive_rabbit_sparkle", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("festive_fab_sparkle", useUnmergedTree = true).assertIsDisplayed()
+        org.junit.Assert.assertTrue(
+            composeRule.onAllNodesWithTag("winter_snow_canvas", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+        org.junit.Assert.assertTrue(
+            composeRule.onAllNodesWithTag("warm_charcoal_snowdrift", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+
         // 1. Open Bunny's Cookie Jar via top-right rabbit ring, then Settings from Cookie Jar
         composeRule.onNodeWithTag("home_rabbit_ring_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -93,9 +110,37 @@ class NavigationAndScreensRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_screen_title").assertIsDisplayed()
 
-        // 2. Toggle Dark Theme, Winter Snowfall & Reduced Motion (while active snow layer sits above NavHost)
-        composeRule.onNodeWithTag("dark_theme_row").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        // 2. Switch between the 2 finalized themes (Crisp Cream, Warm Charcoal), Winter Snowfall & Reduced Motion
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        composeRule.onNodeWithTag("theme_selector_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Crisp Cream").assertIsDisplayed()
+        composeRule.onNodeWithText("Warm Charcoal").assertIsDisplayed()
+        org.junit.Assert.assertTrue(
+            composeRule.onAllNodesWithTag("theme_option_WINTER_PAPER").fetchSemanticsNodes().isEmpty()
+        )
+
+        composeRule.onNodeWithTag("theme_option_WARM_CHARCOAL").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            composeRule.onNodeWithTag("theme_option_WARM_CHARCOAL")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Selected]
+        }
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            org.junit.Assert.assertEquals(AppTheme.WARM_CHARCOAL, dataStore.appThemeFlow.first())
+        }
+        // In Warm Charcoal with snow enabled and reducedMotion off, snow canvas & snowdrift appear, festive accents hide
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            composeRule.onAllNodesWithTag("winter_snow_canvas", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("warm_charcoal_snowdrift", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("festive_settings_header_star", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isEmpty()
+        }
+
         composeRule.onNodeWithTag("winter_snow_row").performScrollTo().performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onNodeWithTag("winter_snow_status", useUnmergedTree = true)
@@ -121,13 +166,34 @@ class NavigationAndScreensRobolectricTest {
                 .contains("Reduced Motion")
         }
 
-        // 3. Switch language to Russian and verify localized heading updates
+        // 3. Switch language to Russian and verify localized heading, theme labels, and About screen
         composeRule.onNodeWithTag("language_option_ru").performScrollTo().performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onNodeWithTag("settings_screen_title")
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.Text]
                 .joinToString("") == "Настройки"
+        }
+        composeRule.onNodeWithTag("theme_selector_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Кремовая бумага").assertIsDisplayed()
+        composeRule.onNodeWithText("Тёплый уголь").assertIsDisplayed()
+
+        // Open About screen in Russian, verify title & version card, then navigate back
+        composeRule.onNodeWithTag("settings_about_row").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("about_screen_title").fetchSemanticsNodes().isNotEmpty()
+        }
+        org.junit.Assert.assertEquals(
+            "О приложении",
+            composeRule.onNodeWithTag("about_screen_title")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("")
+        )
+        composeRule.onNodeWithTag("about_identity_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("about_back_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("settings_screen_title").fetchSemanticsNodes().isNotEmpty()
         }
 
         // 4. Toggle Daily Notifications & open/confirm TimePicker
@@ -143,13 +209,35 @@ class NavigationAndScreensRobolectricTest {
         composeRule.onNodeWithTag("save_api_key_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Switch back to English cleanly
+        // Switch back to English cleanly & verify About screen in English
         composeRule.onNodeWithTag("language_option_en").performScrollTo().performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onNodeWithTag("settings_screen_title")
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.Text]
                 .joinToString("") == "Settings"
+        }
+        composeRule.onNodeWithTag("settings_about_row").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("about_screen_title").fetchSemanticsNodes().isNotEmpty()
+        }
+        org.junit.Assert.assertEquals(
+            "About",
+            composeRule.onNodeWithTag("about_screen_title")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .joinToString("")
+        )
+        composeRule.onNodeWithTag("about_back_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Reset back to Crisp Cream and confirm Home festive accents return & snow hides
+        composeRule.onNodeWithTag("theme_option_CRISP_CREAM").performScrollTo().performClick()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            composeRule.onNodeWithTag("theme_option_CRISP_CREAM")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Selected]
         }
 
         // 6. Navigate back through Cookie Jar to Home
@@ -163,6 +251,11 @@ class NavigationAndScreensRobolectricTest {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(200L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("festive_rabbit_sparkle", useUnmergedTree = true).assertIsDisplayed()
+        org.junit.Assert.assertTrue(
+            composeRule.onAllNodesWithTag("winter_snow_canvas", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
         composeRule.onNodeWithTag("home_fab").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("menu_option_settings").performClick()

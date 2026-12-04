@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,6 +50,8 @@ class ReaderViewModel(
     private val selectedAnswers = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isSheetExpanded = MutableStateFlow(false)
     private val hasRecordedActiveSession = AtomicBoolean(false)
+    @Volatile
+    private var latestPersistedAnswers: Map<String, Int> = emptyMap()
 
     val uiState: StateFlow<ReaderUiState> = combine(
         readingRepository.getReadingWithQuestions(readingId),
@@ -59,11 +62,9 @@ class ReaderViewModel(
         if (aggregate == null) {
             ReaderUiState.NotFound
         } else {
-            val mergedAnswers = if (answers.isEmpty() && aggregate.userProgress != null) {
-                aggregate.userProgress.answers
-            } else {
-                answers
-            }
+            val persisted = aggregate.userProgress?.answers.orEmpty()
+            latestPersistedAnswers = persisted
+            val mergedAnswers = persisted + answers
             ReaderUiState.Success(
                 reading = aggregate.reading,
                 questions = aggregate.questions,
@@ -90,18 +91,20 @@ class ReaderViewModel(
     }
 
     fun selectAnswer(questionId: String, optionIndex: Int) {
-        selectedAnswers.update { current ->
-            current + (questionId to optionIndex)
+        val state = uiState.value as? ReaderUiState.Success
+        val currentPersisted = latestPersistedAnswers.ifEmpty {
+            state?.selectedAnswers.orEmpty()
         }
-        val state = uiState.value as? ReaderUiState.Success ?: return
-        val score = state.questions.count { q ->
-            val ans = if (q.id == questionId) optionIndex else state.selectedAnswers[q.id]
-            ans == q.correctAnswer
+        val mergedAnswers = selectedAnswers.updateAndGet { current ->
+            currentPersisted + current + (questionId to optionIndex)
         }
+        val score = state?.questions?.count { q ->
+            mergedAnswers[q.id] == q.correctAnswer
+        } ?: 0
         viewModelScope.launch {
             readingRepository.saveUserProgress(
                 readingId = readingId,
-                answers = selectedAnswers.value,
+                answers = mergedAnswers,
                 score = score
             )
             recordActiveReadingSession()

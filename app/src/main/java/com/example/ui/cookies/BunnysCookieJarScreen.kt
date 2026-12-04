@@ -56,6 +56,8 @@ import com.example.data.local.AppLanguage
 import com.example.domain.model.RabbitGrowthStage
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
+import androidx.compose.foundation.layout.offset
+import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedDivider
@@ -64,6 +66,7 @@ import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 
 @Composable
 fun BunnysCookieJarScreen(
@@ -87,18 +90,29 @@ fun BunnysCookieJarScreen(
 
     BackHandler(onBack = onBackClick)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ReedTheme.colors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        CookieJarTopBar(
-            onBackClick = onBackClick,
-            onSettingsClick = onSettingsClick
+        WarmCharcoalBottomSnowdrift(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(110.dp)
         )
-        ReedDivider(color = ReedTheme.colors.borderSubtle)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            CookieJarTopBar(
+                onBackClick = onBackClick,
+                onSettingsClick = onSettingsClick
+            )
+            ReedDivider(color = ReedTheme.colors.borderStrong)
 
         Column(
             modifier = Modifier
@@ -140,6 +154,7 @@ fun BunnysCookieJarScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
     }
 }
 
@@ -190,11 +205,20 @@ private fun CookieJarTopBar(
                 .size(48.dp)
                 .testTag("cookie_jar_settings_btn")
         ) {
-            ReedIcon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = stringResource(R.string.home_menu_settings),
-                tint = ReedTheme.colors.textPrimary
-            )
+            Box {
+                ReedIcon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = stringResource(R.string.home_menu_settings),
+                    tint = ReedTheme.colors.textPrimary
+                )
+                FestiveTinyStar(
+                    color = ReedTheme.colors.textPrimary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 5.dp, y = (-4).dp)
+                        .size(9.dp)
+                )
+            }
         }
     }
 }

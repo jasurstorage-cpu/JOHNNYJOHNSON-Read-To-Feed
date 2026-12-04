@@ -2,26 +2,48 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Terracotta Dust & Warm Chalk Palette (Light)
-val TerracottaHeader = Color(0xFFE5D1C7)
-val WarmChalkBackground = Color(0xFFFAF7F5)
-val TerracottaSoftSurface = Color(0xFFEFE6E0)
-val EspressoPrimary = Color(0xFF1E1715)
-val WarmGreyBrownSecondary = Color(0xFF7A6A63)
-val TerracottaBorderSubtle = Color(0xFFE5D1C7)
-val TerracottaBorderStrong = Color(0xFF7A6A63)
-val EspressoSheetSurface = Color(0xFF2D2320)
-val StudyProgressTrackLight = Color(0xFFC5BA9F)
-val StudyProgressFillLight = Color(0xFF2B2118)
+enum class AppTheme(
+    val storageKey: String,
+    val swatchColor: Color,
+    val isDark: Boolean
+) {
+    CRISP_CREAM(
+        storageKey = "CRISP_CREAM",
+        swatchColor = Color(0xFFF4EFE6),
+        isDark = false
+    ),
+    WARM_CHARCOAL(
+        storageKey = "WARM_CHARCOAL",
+        swatchColor = Color(0xFF1E1B18),
+        isDark = true
+    );
 
-// Terracotta Espresso Palette (Dark)
-val DarkEspressoBackground = Color(0xFF120E0D)
-val DarkEspressoSurface = Color(0xFF1E1715)
-val DarkEspressoSurfaceElevated = Color(0xFF2A211E)
-val DarkWarmTextPrimary = Color(0xFFF2EAE6)
-val DarkWarmTextSecondary = Color(0xFFA89891)
-val DarkEspressoBorderSubtle = Color(0xFF2D2320)
-val DarkEspressoBorderStrong = Color(0xFF453732)
-val DarkSheetOptionSurface = Color(0xFFE5D1C7)
-val StudyProgressTrackDark = Color(0xFF453732)
-val StudyProgressFillDark = Color(0xFFF2EAE6)
+    companion object {
+        fun fromStorageKey(raw: String?): AppTheme {
+            return entries.firstOrNull { it.storageKey.equals(raw, ignoreCase = true) } ?: CRISP_CREAM
+        }
+    }
+}
+
+// Theme 1: Crisp Cream (Default, Festive Monochrome, NO snow)
+val CrispCreamBackground = Color(0xFFF4EFE6)
+val CrispCreamSheetBackground = Color(0xFFEAE2D3)
+val CrispCreamSurface = Color(0xFFEAE2D3)
+val CrispCreamCardSurface = Color(0xFFEAE2D3)
+val CrispCreamMutedSurface = Color(0xFFD5CCB9)
+val CrispCreamPrimaryInk = Color(0xFF2B2118)
+val CrispCreamSecondaryText = Color(0xFF8C7F70)
+val CrispCreamBorderStrong = Color(0xFF2B2118)
+val CrispCreamBorderSubtle = Color(0xFFD5CCB9)
+
+// Theme 2: Warm Charcoal (Night, WITH snow & bottom snowdrift)
+val WarmCharcoalBackground = Color(0xFF1E1B18)
+val WarmCharcoalSheetBackground = Color(0xFF0D0B0A)
+val WarmCharcoalSurface = Color(0xFF0D0B0A)
+val WarmCharcoalCardSurface = Color(0xFF0D0B0A)
+val WarmCharcoalMutedSurface = Color(0xFF3A332C)
+val WarmCharcoalPrimaryInk = Color(0xFFE8E0CC)
+val WarmCharcoalSecondaryText = Color(0xFF9E9587)
+val WarmCharcoalBorderStrong = Color(0xFFE8E0CC)
+val WarmCharcoalBorderSubtle = Color(0xFF3A332C)
+val WarmCharcoalSnowCore = Color(0xFFFFFFFF)

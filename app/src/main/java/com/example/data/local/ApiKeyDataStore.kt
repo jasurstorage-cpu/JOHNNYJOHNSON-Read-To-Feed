@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
+import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -36,6 +37,7 @@ enum class AppLanguage(val tag: String, val nativeDisplayName: String) {
 class ApiKeyDataStore(private val context: Context) {
 
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
+    private val appThemePref = stringPreferencesKey("app_theme")
     private val themeModePref = stringPreferencesKey("theme_mode")
     private val reducedMotionPref = booleanPreferencesKey("reduced_motion")
     private val winterSnowEnabledPref = booleanPreferencesKey("winter_snow_enabled")
@@ -54,6 +56,18 @@ class ApiKeyDataStore(private val context: Context) {
 
     val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[geminiApiKeyPref].orEmpty()
+    }
+
+    val appThemeFlow: Flow<AppTheme> = context.settingsDataStore.data.map { prefs ->
+        val rawTheme = prefs[appThemePref]
+        if (rawTheme != null) {
+            AppTheme.fromStorageKey(rawTheme)
+        } else {
+            when (prefs[themeModePref]) {
+                ThemeMode.DARK.name -> AppTheme.WARM_CHARCOAL
+                else -> AppTheme.CRISP_CREAM
+            }
+        }
     }
 
     val themeModeFlow: Flow<ThemeMode> = context.settingsDataStore.data.map { prefs ->
@@ -121,9 +135,20 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    suspend fun saveAppTheme(theme: AppTheme) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[appThemePref] = theme.storageKey
+            prefs[themeModePref] = if (theme.isDark) ThemeMode.DARK.name else ThemeMode.LIGHT.name
+        }
+    }
+
     suspend fun saveThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { prefs ->
             prefs[themeModePref] = mode.name
+            prefs[appThemePref] = when (mode) {
+                ThemeMode.DARK -> AppTheme.WARM_CHARCOAL.storageKey
+                ThemeMode.LIGHT, ThemeMode.SYSTEM -> AppTheme.CRISP_CREAM.storageKey
+            }
         }
     }
 

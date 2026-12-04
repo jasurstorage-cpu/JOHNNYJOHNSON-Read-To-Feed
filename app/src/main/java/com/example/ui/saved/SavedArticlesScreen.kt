@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.ui.common.DateFormatUtil
+import com.example.ui.theme.FestivePineSprig
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -49,6 +50,7 @@ import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import java.util.Locale
 
 private object SavedEditorialColors {
@@ -71,32 +73,53 @@ fun SavedArticlesScreen(
         onBackClick()
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(SavedEditorialColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        Row(
+        WarmCharcoalBottomSnowdrift(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(104.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            ReedIconButton(
-                onClick = onBackClick,
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .testTag("saved_articles_back_btn")
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedIcon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = SavedEditorialColors.CharcoalBlack
+                ReedIconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("saved_articles_back_btn")
+                ) {
+                    ReedIcon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = SavedEditorialColors.CharcoalBlack
+                    )
+                }
+
+                FestivePineSprig(
+                    mirrored = true,
+                    color = SavedEditorialColors.CharcoalBlack,
+                    tag = "festive_saved_header_sprig",
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(20.dp)
                 )
             }
-        }
 
         ReedText(
             text = stringResource(R.string.saved_articles_title),
@@ -216,5 +239,6 @@ fun SavedArticlesScreen(
                 }
             }
         }
+    }
     }
 }

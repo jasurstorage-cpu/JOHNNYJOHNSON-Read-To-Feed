@@ -122,6 +122,17 @@ class ReadingRepositoryImpl(
         userProgressDao.insertOrUpdateProgress(progressEntity)
     }
 
+    override suspend fun updateQuestionExplanations(explanationsByQuestionId: Map<String, String>) {
+        if (explanationsByQuestionId.isEmpty()) return
+        runInTransaction {
+            explanationsByQuestionId.forEach { (questionId, explanation) ->
+                if (explanation.isNotBlank()) {
+                    questionDao.updateExplanation(questionId, explanation.trim())
+                }
+            }
+        }
+    }
+
     override fun getUserProgress(readingId: String): Flow<UserProgress?> {
         return userProgressDao.getProgressByReadingId(readingId).map { it?.toDomain() }
     }

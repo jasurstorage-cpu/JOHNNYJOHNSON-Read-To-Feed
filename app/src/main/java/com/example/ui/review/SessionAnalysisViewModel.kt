@@ -3,6 +3,9 @@ package com.example.ui.review
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.AppLanguage
+import com.example.data.remote.ai.Agent2QuestionInput
+import com.example.data.remote.client.GeminiApiClient
 import com.example.domain.model.Question
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
@@ -10,15 +13,18 @@ import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
 import com.example.domain.service.VocabularyProcessorService
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SessionAnalysisUiState(
     val isProcessing: Boolean = true,
+    val canRetryAnalysis: Boolean = false,
     val score: Int = 0,
     val questions: List<Question> = emptyList(),
     val selectedAnswers: Map<String, Int> = emptyMap(),
@@ -34,7 +40,8 @@ class SessionAnalysisViewModel(
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository,
     private val vocabularyProcessorService: VocabularyProcessorService? = null,
-    private val geminiApiClient: com.example.data.remote.client.GeminiApiClient? = null
+    private val geminiApiClient: GeminiApiClient? = null,
+    private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SessionAnalysisUiState())
@@ -44,9 +51,13 @@ class SessionAnalysisViewModel(
         analyzeSession()
     }
 
+    fun retryAnalysis() {
+        analyzeSession()
+    }
+
     private fun analyzeSession() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isProcessing = true) }
+            _uiState.update { it.copy(isProcessing = true, canRetryAnalysis = false) }
 
             val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
             val savedVocab = vocabularyRepository.getVocabulary(
@@ -60,7 +71,7 @@ class SessionAnalysisViewModel(
             val preGradedInputs = questions.mapIndexed { index, q ->
                 val userIdx = selectedAnswers[q.id]
                 val isCorrect = userIdx == q.correctAnswer
-                com.example.data.remote.ai.Agent2QuestionInput(
+                Agent2QuestionInput(
                     questionId = index + 1,
                     questionText = q.text,
                     userChoice = userIdx?.let { q.options.getOrNull(it) } ?: "No answer",
@@ -71,34 +82,67 @@ class SessionAnalysisViewModel(
             val preCalculatedScore = preGradedInputs.count { it.isCorrect }
 
             val untranslated = savedVocab.filter { it.translationStatus == TranslationStatus.NotTranslated }
+            val needsExplanations = questions.any { it.explanation.isBlank() }
+            val needsAgent2 = needsExplanations || untranslated.isNotEmpty()
 
             var updatedQuestions = questions
-            if (geminiApiClient != null && questions.isNotEmpty()) {
+            var retryNeeded = false
+
+            if (needsAgent2 && geminiApiClient != null && questions.isNotEmpty()) {
+                val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
                 val analysisResult = geminiApiClient.analyzeSessionWithAgent2(
                     score = preCalculatedScore,
                     preGradedQuestions = preGradedInputs,
-                    highlightedWords = untranslated.map { it.word to it.example }
+                    highlightedWords = untranslated.map { it.word to it.example },
+                    targetLanguage = activeLanguage
                 ).getOrNull()
 
                 if (analysisResult != null) {
                     val explanationByIndex = analysisResult.questionAnalyses.associateBy { it.questionId }
+                    val explanationsToPersist = mutableMapOf<String, String>()
                     updatedQuestions = questions.mapIndexed { index, q ->
                         val analysis = explanationByIndex[index + 1]
-                        if (analysis != null && analysis.explanation.isNotBlank()) {
-                            q.copy(explanation = analysis.explanation)
+                        val newExplanation = analysis?.explanation?.trim().orEmpty()
+                        if (newExplanation.isNotBlank()) {
+                            explanationsToPersist[q.id] = newExplanation
+                            q.copy(explanation = newExplanation)
                         } else {
                             q
                         }
                     }
-                }
-            }
+                    readingRepository.updateQuestionExplanations(explanationsToPersist)
 
-            // Batch process any untranslated words saved during reading via Pipeline #2
-            if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
+                    if (untranslated.isNotEmpty()) {
+                        val vocabByTerm = analysisResult.vocabularyList.associateBy { it.term.trim() }
+                        untranslated.forEachIndexed { idx, original ->
+                            val matched = vocabByTerm[original.word.trim()]
+                                ?: analysisResult.vocabularyList.getOrNull(idx)
+                            if (matched != null && matched.translation.isNotBlank()) {
+                                vocabularyRepository.updateTranslation(
+                                    id = original.id,
+                                    translation = matched.translation.trim(),
+                                    transcription = matched.transcription.trim(),
+                                    status = TranslationStatus.Translated
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    retryNeeded = true
+                }
+            } else if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
                 val pairs = untranslated.map { it.word to it.example }
                 vocabularyProcessorService.processWordsBatch(pairs, readingId).collect { result ->
                     result.getOrNull()?.let { processed ->
-                        vocabularyRepository.saveVocabulary(processed)
+                        val original = untranslated.firstOrNull { it.word.trim() == processed.word.trim() }
+                        if (original != null) {
+                            vocabularyRepository.updateTranslation(
+                                id = original.id,
+                                translation = processed.translation,
+                                transcription = processed.transcription,
+                                status = TranslationStatus.Translated
+                            )
+                        }
                     }
                 }
             }
@@ -110,6 +154,7 @@ class SessionAnalysisViewModel(
             _uiState.update {
                 it.copy(
                     isProcessing = false,
+                    canRetryAnalysis = retryNeeded,
                     score = preCalculatedScore,
                     questions = updatedQuestions,
                     selectedAnswers = selectedAnswers,
@@ -133,7 +178,9 @@ class SessionAnalysisViewModel(
         private val readingId: String,
         private val readingRepository: ReadingRepository,
         private val vocabularyRepository: VocabularyRepository,
-        private val vocabularyProcessorService: VocabularyProcessorService? = null
+        private val vocabularyProcessorService: VocabularyProcessorService? = null,
+        private val geminiApiClient: GeminiApiClient? = null,
+        private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -141,7 +188,9 @@ class SessionAnalysisViewModel(
                 readingId = readingId,
                 readingRepository = readingRepository,
                 vocabularyRepository = vocabularyRepository,
-                vocabularyProcessorService = vocabularyProcessorService
+                vocabularyProcessorService = vocabularyProcessorService,
+                geminiApiClient = geminiApiClient,
+                languageFlow = languageFlow
             ) as T
         }
     }

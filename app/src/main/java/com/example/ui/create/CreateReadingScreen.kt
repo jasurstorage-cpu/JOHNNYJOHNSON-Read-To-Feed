@@ -87,7 +87,10 @@ fun CreateReadingScreen(
         label = "accordion_chevron_rotation"
     )
 
-    BackHandler(enabled = !uiState.isGenerating) {
+    BackHandler {
+        if (uiState.isGenerating) {
+            viewModel.cancelGeneration()
+        }
         onBackClick()
     }
 
@@ -102,7 +105,12 @@ fun CreateReadingScreen(
     ) {
         // Top Bar with minimalist back button
         ReedIconButton(
-            onClick = { if (!uiState.isGenerating) onBackClick() },
+            onClick = {
+                if (uiState.isGenerating) {
+                    viewModel.cancelGeneration()
+                }
+                onBackClick()
+            },
             modifier = Modifier
                 .size(48.dp)
                 .testTag("create_back_button")
@@ -218,6 +226,14 @@ fun CreateReadingScreen(
         uiState.error?.let { error ->
             val errorText = when (error) {
                 is CreateReadingError.MissingApiKey -> stringResource(R.string.create_error_missing_api_key)
+                is CreateReadingError.Timeout -> stringResource(R.string.create_error_timeout)
+                is CreateReadingError.OfflineOrNetwork -> stringResource(R.string.create_error_network)
+                is CreateReadingError.HttpFailure -> when (error.statusCode) {
+                    401, 403 -> stringResource(R.string.create_error_invalid_key, error.statusCode)
+                    429 -> stringResource(R.string.create_error_rate_limit)
+                    in 500..599 -> stringResource(R.string.create_error_server, error.statusCode)
+                    else -> stringResource(R.string.create_error_http, error.statusCode)
+                }
                 is CreateReadingError.GenerationFailed -> error.detail?.takeIf { it.isNotBlank() }
                     ?: stringResource(R.string.create_error_failed)
             }
@@ -293,6 +309,35 @@ fun CreateReadingScreen(
                     style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = CreateEditorialColors.PureWhite
                 )
+            }
+        }
+
+        if (uiState.isGenerating) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ReedText(
+                    text = stringResource(R.string.create_generating_helper_note),
+                    style = ReedTheme.typography.bodySmall,
+                    color = CreateEditorialColors.MutedGray,
+                    modifier = Modifier.testTag("create_generating_helper_note")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ReedButton(
+                    onClick = viewModel::cancelGeneration,
+                    shape = CircleShape,
+                    containerColor = Color.Transparent,
+                    border = BorderStroke(1.dp, CreateEditorialColors.GraphiteBorder),
+                    modifier = Modifier.testTag("create_cancel_generation_btn")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.common_cancel),
+                        style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = CreateEditorialColors.CharcoalBlack
+                    )
+                }
             }
         }
 

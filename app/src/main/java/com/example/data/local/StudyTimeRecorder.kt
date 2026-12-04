@@ -17,11 +17,13 @@ import kotlinx.coroutines.sync.withLock
  * Application-scoped recorder so flushing study seconds and quiz completion bonuses
  * executes in strict FIFO order and never gets cancelled when a Composable or ViewModel is disposed.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StudyTimeRecorder(
     private val readingRepository: ReadingRepository,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val serialDispatcher = ioDispatcher.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + serialDispatcher)
     private val mutex = Mutex()
     private val articleSessionSeconds = HashMap<String, Long>()
 

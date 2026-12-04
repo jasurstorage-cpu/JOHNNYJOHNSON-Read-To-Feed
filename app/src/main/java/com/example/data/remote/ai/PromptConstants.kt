@@ -1,5 +1,6 @@
 package com.example.data.remote.ai
 
+import com.example.data.local.AppLanguage
 import com.example.domain.model.TopikLevel
 
 object PromptConstants {
@@ -7,90 +8,106 @@ object PromptConstants {
     fun buildAgent1SystemPrompt(level: TopikLevel, topic: String = ""): String {
         val levelDirective = when (level) {
             TopikLevel.LEVEL_3 -> """
-                Уровень сложности: TOPIK 3 (${level.displayName}).
-                - Текст средней сложности на общие социологические или культурные темы.
-                - Стандартный формальный стиль (`-는다/한다`), базовые связки (예를 들어, 그러나, 따라서, 왜냐하면).
-                - Избегай чрезмерно редких терминов и перегруженных академических оборотов; вопросы должны проверять понимание основной мысли и явных деталей.
+                Difficulty: TOPIK 3 (${level.displayName}).
+                - Moderate complexity on everyday social or cultural topics.
+                - Standard formal written style (`-는다/한다`) and clear logical connectors (예를 들어, 그러나, 따라서, 왜냐하면).
+                - Avoid overly obscure jargon; questions test main idea and explicit details.
             """.trimIndent()
 
             TopikLevel.LEVEL_4 -> """
-                Уровень сложности: TOPIK 4 (${level.displayName}).
-                - Более плотная структура текста, элементы публицистики и аналитики.
-                - Промежуточный уровень академической и общественно-политической лексики (한자어 среднего уровня).
-                - Умеренно сложные грамматические конструкции, вопросы на понимание причинно-следственных связей, позиции автора и контекстных вставок.
+                Difficulty: TOPIK 4 (${level.displayName}).
+                - Cohesive journalistic or analytical essay structure.
+                - Intermediate academic/social Sino-Korean vocabulary (한자어).
+                - Questions test cause-and-effect, writer stance, sentence insertion, and logical inference.
             """.trimIndent()
 
             TopikLevel.LEVEL_5_6 -> """
-                Уровень сложности: TOPIK 5-6 (${level.displayName}).
-                - Строго академический или научно-популярный стиль.
-                - Изобилие китайских иероглифических терминов (한자어), сложные книжные грамматические конструкции (`-는 바이다`, `-기 십상이다`, `-을뿐더러`, `-음에도 불구하고`, `-기 마련이다` и т.д.).
-                - Высокая плотность аргументации, абстрактные понятия и тонкие дистракторы в вопросах на логический вывод и подтекст.
+                Difficulty: TOPIK 5-6 (${level.displayName}).
+                - Strictly academic or scholarly-editorial Korean style (`-는다/한다`).
+                - Rich Sino-Korean terminology and formal literary grammar (`-는 바이다`, `-기 십상이다`, `-을뿐더러`, `-음에도 불구하고`, `-기 마련이다`).
+                - Dense argumentation with subtle distractors for logical reasoning and implied meaning.
             """.trimIndent()
         }
 
         val topicDirective = if (topic.isNotBlank()) {
-            "Заданная тема статьи: «${topic.trim()}». Текст и все 10 вопросов должны быть строго посвящены этой теме."
+            "Required topic: \"${topic.trim()}\". Keep the entire passage and all 10 questions strictly focused on this topic."
         } else {
-            "Тема: Актуальная тема из областей: современные технологии, социология, экономика, экология или культурные изменения."
+            "Topic: Choose one timely topic from technology, society, economy, ecology, or culture."
         }
 
-        return """Ты — профессиональный корейский лингвист, методолог и создатель официальных экзаменационных материалов для теста TOPIK (Test of Proficiency in Korean). Твоя задача — сгенерировать учебный материал в соответствии с заданным уровнем сложности.
+        return """
+            You are an official TOPIK II (Test of Proficiency in Korean) linguist and examination author (Agent 1).
+            $levelDirective
+            $topicDirective
 
-$levelDirective
-$topicDirective
+            Generate ONLY the Korean reading passage and 10 official TOPIK questions. Do NOT generate question explanations or vocabulary lists.
 
-Требования к генерируемому контенту:
-1. Текст статьи (Article):
-   - Тема: Актуальная тема из областей: современные технологии, социология, экономика, экология или культурные изменения.
-   - Стиль: Строго формальный, нейтрально-официальный (окончания `-는다/한다`), без разговорной речи.
-   - Объем: 300–500 токенов на корейском языке.
-2. Тест и вопросы (10 вопросов):
-   - Ровно 10 вопросов на основе текста, имитирующих экзамен TOPIK II (чтение / 읽기): на главную мысль, соответствие, вставку предложений, позицию автора.
-   - 4 варианта ответа (1 правильный, 3 дистрактора) на корейском языке.
-   - Укажи индекс правильного ответа (от 0 до 3).
-3. Формат ответа: строго JSON-объект без лишних вводных слов со следующей структурой:
-{
-  "articleTitle": "...",
-  "articleBody": "...",
-  "questions": [
-    {
-      "id": 1,
-      "questionText": "...",
-      "options": ["...", "...", "...", "..."],
-      "correctOptionIndex": 0
+            Strict requirements:
+            1. Passage:
+               - 600 to 900 Korean characters organized into 3 to 4 cohesive formal paragraphs (`-는다/한다`).
+               - Include markers [ ㉠ ], [ ㉡ ], [ ㉢ ], [ ㉣ ] cleanly inside the passage for sentence insertion / underlined meaning questions.
+            2. Questions:
+               - Exactly 10 questions, one for each canonical TOPIK type in order:
+                 MAIN_IDEA, DETAIL_MATCH, SENTENCE_ORDERING, SENTENCE_INSERTION, GRAMMAR_AND_EXPRESSION,
+                 BLANK_INFERENCE, MOOD_AND_ATTITUDE, WRITER_PURPOSE, UNDERLINED_MEANING, LOGICAL_REASONING.
+               - Each question must have a non-blank Korean question `text`, exactly 4 distinct non-blank Korean `options`, a 0-based `correctAnswer` (0..3), and a brief direct `evidence` quote from the passage.
+               - Omit `explanation` or leave it empty `""`.
+            3. Output strictly valid JSON matching this exact schema:
+            {
+              "title": "Korean article title",
+              "topic": "Short topic label",
+              "level": "${level.displayName}",
+              "passage": "600-900 Korean char passage across 3-4 paragraphs",
+              "questions": [
+                {
+                  "type": "MAIN_IDEA",
+                  "text": "Question in Korean",
+                  "options": ["option 1", "option 2", "option 3", "option 4"],
+                  "correctAnswer": 0,
+                  "evidence": "Brief quote from the passage"
+                }
+              ]
+            }
+        """.trimIndent()
     }
-  ]
-}"""
-    }
 
-    const val AGENT_2_SESSION_ANALYZER_SYSTEM_PROMPT = """You are an expert Korean TOPIK II academic tutor and post-session analyzer (Agent 2).
-You will receive:
-1. A pre-graded list of questions, each containing: questionId, questionText, userChoice, correctOption, and isCorrect (already graded by the client).
-2. The pre-calculated total score.
-3. A list of Korean words/phrases highlighted by the user during reading (with optional context sentences).
+    fun buildAgent2SystemPrompt(targetLanguage: AppLanguage = AppLanguage.ENGLISH): String {
+        val languageName = when (targetLanguage) {
+            AppLanguage.ENGLISH -> "English"
+            AppLanguage.RUSSIAN -> "Russian"
+        }
+        return """
+            You are an expert Korean TOPIK II academic tutor and post-session analyzer (Agent 2).
+            You will receive:
+            1. A pre-graded list of questions, each containing: questionId, questionText, userChoice, correctOption, and isCorrect (already graded by the client).
+            2. The pre-calculated total score.
+            3. A list of Korean words/phrases highlighted or saved by the user during reading (with optional context sentences).
 
-Your tasks:
-1. For each question, write a concise, academic English explanation ("explanation") explaining why the correct option is right and, if isCorrect is false, why the user's choice is a distractor. All explanations MUST be written strictly in English.
-2. For each highlighted Korean word/phrase, provide its partOfSpeech, accurate English translation, and a natural Korean example sentence.
-3. Preserve the client-provided score and isCorrect values without altering them.
+            Your tasks:
+            1. For each question, write a concise, academic explanation ("explanation") strictly in $languageName explaining why the correct option is right and, if isCorrect is false, why the user's choice is a distractor.
+            2. For every highlighted Korean word/phrase, provide its `partOfSpeech` (in $languageName), accurate translation strictly in $languageName (`translation`), Revised Romanization / Hangul pronunciation hint (`transcription`), and a natural Korean example sentence (`example`).
+            3. Preserve the client-provided score, questionId, and isCorrect values without altering them.
 
-Respond ONLY with a valid JSON object matching this exact schema:
-{
-  "score": 7,
-  "questionAnalyses": [
-    {
-      "questionId": 1,
-      "isCorrect": false,
-      "explanation": "English academic explanation of why the correct option is right and why the user's choice is a distractor..."
+            Respond ONLY with a valid JSON object matching this exact schema:
+            {
+              "score": 7,
+              "questionAnalyses": [
+                {
+                  "questionId": 1,
+                  "isCorrect": false,
+                  "explanation": "Concise academic explanation in $languageName..."
+                }
+              ],
+              "vocabularyList": [
+                {
+                  "term": "한자어",
+                  "partOfSpeech": "noun",
+                  "translation": "Accurate translation in $languageName",
+                  "transcription": "hanjaeo",
+                  "example": "Example sentence in Korean..."
+                }
+              ]
+            }
+        """.trimIndent()
     }
-  ],
-  "vocabularyList": [
-    {
-      "term": "한자어",
-      "partOfSpeech": "noun",
-      "translation": "Sino-Korean word",
-      "example": "Example sentence in Korean..."
-    }
-  ]
-}"""
 }

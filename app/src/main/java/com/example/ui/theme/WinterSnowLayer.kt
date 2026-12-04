@@ -9,11 +9,23 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -30,7 +42,7 @@ private class SnowFieldData(
     val swayCycles: IntArray,
     val swayAmpDps: FloatArray,
     val phases: FloatArray,
-    val alphaWeights: FloatArray
+    val alphaFactors: FloatArray
 )
 
 private fun createSnowFieldData(): SnowFieldData {
@@ -41,7 +53,7 @@ private fun createSnowFieldData(): SnowFieldData {
     val swayCycles = IntArray(SNOW_PARTICLE_COUNT)
     val swayAmpDps = FloatArray(SNOW_PARTICLE_COUNT)
     val phases = FloatArray(SNOW_PARTICLE_COUNT)
-    val alphaWeights = FloatArray(SNOW_PARTICLE_COUNT)
+    val alphaFactors = FloatArray(SNOW_PARTICLE_COUNT)
 
     for (i in 0 until SNOW_PARTICLE_COUNT) {
         val h1 = ((i * 0.6180339887f) % 1f)
@@ -55,7 +67,7 @@ private fun createSnowFieldData(): SnowFieldData {
         swayCycles[i] = 3 + (i % 3)
         swayAmpDps[i] = 8f + h2 * 10f
         phases[i] = h1 * TWO_PI
-        alphaWeights[i] = 0.62f + h3 * 0.38f
+        alphaFactors[i] = h3.coerceIn(0f, 1f)
     }
 
     return SnowFieldData(
@@ -66,64 +78,102 @@ private fun createSnowFieldData(): SnowFieldData {
         swayCycles = swayCycles,
         swayAmpDps = swayAmpDps,
         phases = phases,
-        alphaWeights = alphaWeights
+        alphaFactors = alphaFactors
     )
 }
 
 /**
- * Lightweight, non-interactive winter snowfall layer for Read To Feed.
- * - Uses a single Canvas with pre-allocated primitive arrays and pre-computed Colors.
- * - Reads animation progress strictly inside DrawScope (no recompositions per frame).
- * - Exposes zero pointerInput/clickable/semantics so touches pass through uninterrupted.
+ * Low-end-optimized winter snowfall overlay for Read To Feed.
+ * - Completely disabled (0% CPU/GPU, no InfiniteTransition, no Canvas) when theme != WARM_CHARCOAL,
+ *   snow is turned off, or Reduced Motion is active.
+ * - Observes LifecycleOwner and disposes the InfiniteTransition on ON_PAUSE / ON_STOP.
+ * - Pre-allocates primitive arrays and Color arrays; reads progress strictly inside DrawScope.
  */
 @Composable
 fun WinterSnowLayer(
     modifier: Modifier = Modifier
 ) {
-    val palette = ReedTheme.colors
-    val isLightPalette = palette.background.red > 0.5f
-
-    val coreBaseColor = if (isLightPalette) {
-        Color(0xFFFFFEFC)
-    } else {
-        palette.textPrimary
+    val activeTheme = LocalAppTheme.current
+    val snowEnabled = LocalWinterSnowEnabled.current
+    val reducedMotion = LocalReducedMotion.current
+    if (activeTheme != AppTheme.WARM_CHARCOAL || !snowEnabled || reducedMotion) {
+        return
     }
-    val rimBaseColor = palette.textSecondary
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    var pausedOffset by remember { mutableFloatStateOf(0f) }
+    var lastRawProgress by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    if (isResumed) {
+                        pausedOffset = (pausedOffset + lastRawProgress) % 1f
+                        lastRawProgress = 0f
+                        isResumed = false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val snowPalette = remember { WarmCharcoalPalette }
     val fieldData = remember { createSnowFieldData() }
-    val coreColors = remember(coreBaseColor, isLightPalette) {
-        val baseAlpha = if (isLightPalette) 0.72f else 0.24f
+
+    val coreColors = remember(snowPalette) {
+        val minA = snowPalette.snowAlphaMin
+        val spanA = (snowPalette.snowAlphaMax - minA).coerceAtLeast(0f)
         Array(SNOW_PARTICLE_COUNT) { i ->
-            coreBaseColor.copy(alpha = baseAlpha * fieldData.alphaWeights[i])
+            snowPalette.snowParticleColor.copy(alpha = minA + fieldData.alphaFactors[i] * spanA)
         }
     }
-    val rimColors = remember(rimBaseColor, isLightPalette) {
-        val baseAlpha = if (isLightPalette) 0.15f else 0.08f
+    val rimColors = remember(snowPalette) {
         Array(SNOW_PARTICLE_COUNT) { i ->
-            rimBaseColor.copy(alpha = baseAlpha * fieldData.alphaWeights[i])
+            val factor = 0.65f + fieldData.alphaFactors[i] * 0.35f
+            snowPalette.snowRimColor.copy(alpha = snowPalette.snowRimAlpha * factor)
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "winter_snow_transition")
-    val cycleProgress = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = SNOW_CYCLE_DURATION_MS,
-                easing = LinearEasing
+    val rawProgress = if (isResumed) {
+        val infiniteTransition = rememberInfiniteTransition(label = "winter_snow")
+        val animatedProgress by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = SNOW_CYCLE_DURATION_MS, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
             ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "winter_snow_cycle"
-    )
+            label = "winter_snow_progress"
+        )
+        animatedProgress
+    } else {
+        0f
+    }
 
     WinterSnowCanvas(
         fieldData = fieldData,
         coreColors = coreColors,
         rimColors = rimColors,
-        progressProvider = { cycleProgress.value },
-        modifier = modifier
+        progressProvider = {
+            if (isResumed) {
+                lastRawProgress = rawProgress
+                (pausedOffset + rawProgress) % 1f
+            } else {
+                pausedOffset
+            }
+        },
+        modifier = modifier.testTag("winter_snow_canvas")
     )
 }
 
@@ -167,4 +217,86 @@ private fun WinterSnowCanvas(
             )
         }
     }
+}
+
+/**
+ * Static minimalist bottom snowdrift silhouette rendered strictly for Warm Charcoal
+ * behind cards and FAB along the bottom edge of the background.
+ * - Early-returns (0% CPU/GPU) on Crisp Cream.
+ * - Pre-caches curved Paths and rebuilds them only inside onSizeChanged when layout size changes.
+ * - Zero blurs, shadows, shaders, or per-frame animations.
+ */
+@Composable
+fun WarmCharcoalBottomSnowdrift(
+    modifier: Modifier = Modifier
+) {
+    if (LocalAppTheme.current != AppTheme.WARM_CHARCOAL) {
+        return
+    }
+
+    val driftTint = ReedTheme.colors.textPrimary
+    val backWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.10f) }
+    val frontWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.16f) }
+    val backWavePath = remember { Path() }
+    val frontWavePath = remember { Path() }
+    var cachedSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Canvas(
+        modifier = modifier
+            .onSizeChanged { newSize ->
+                if (newSize != cachedSize && newSize.width > 0 && newSize.height > 0) {
+                    cachedSize = newSize
+                    buildSnowdriftPaths(
+                        width = newSize.width.toFloat(),
+                        height = newSize.height.toFloat(),
+                        backPath = backWavePath,
+                        frontPath = frontWavePath
+                    )
+                }
+            }
+            .testTag("warm_charcoal_snowdrift")
+    ) {
+        if (cachedSize.width <= 0 || cachedSize.height <= 0) return@Canvas
+        drawPath(path = backWavePath, color = backWaveColor)
+        drawPath(path = frontWavePath, color = frontWaveColor)
+    }
+}
+
+private fun buildSnowdriftPaths(
+    width: Float,
+    height: Float,
+    backPath: Path,
+    frontPath: Path
+) {
+    backPath.reset()
+    backPath.moveTo(0f, height * 0.62f)
+    backPath.cubicTo(
+        width * 0.24f, height * 0.42f,
+        width * 0.46f, height * 0.66f,
+        width * 0.68f, height * 0.48f
+    )
+    backPath.cubicTo(
+        width * 0.82f, height * 0.36f,
+        width * 0.94f, height * 0.42f,
+        width, height * 0.50f
+    )
+    backPath.lineTo(width, height)
+    backPath.lineTo(0f, height)
+    backPath.close()
+
+    frontPath.reset()
+    frontPath.moveTo(0f, height * 0.40f)
+    frontPath.cubicTo(
+        width * 0.18f, height * 0.22f,
+        width * 0.38f, height * 0.34f,
+        width * 0.58f, height * 0.58f
+    )
+    frontPath.cubicTo(
+        width * 0.74f, height * 0.74f,
+        width * 0.88f, height * 0.56f,
+        width, height * 0.58f
+    )
+    frontPath.lineTo(width, height)
+    frontPath.lineTo(0f, height)
+    frontPath.close()
 }

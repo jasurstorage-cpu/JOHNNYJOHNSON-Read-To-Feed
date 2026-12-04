@@ -17,33 +17,19 @@ data class GeneratedQuestionPayload(
     val text: String,
     val options: List<String>,
     val correctAnswer: Int,
-    val explanation: String,
-    val evidence: String
+    val explanation: String = "",
+    val evidence: String = ""
 )
 
 @Serializable
 data class GeneratedVocabularyPayload(
     val word: String,
     val translation: String,
-    val transcription: String,
-    val example: String,
-    val exampleTranslation: String
+    val transcription: String = "",
+    val example: String = "",
+    val exampleTranslation: String = ""
 )
 
-@Serializable
-data class Agent1ArticlePayload(
-    val articleTitle: String,
-    val articleBody: String,
-    val questions: List<Agent1QuestionPayload>
-)
-
-@Serializable
-data class Agent1QuestionPayload(
-    val id: Int,
-    val questionText: String,
-    val options: List<String>,
-    val correctOptionIndex: Int
-)
 @Serializable
 data class Agent2QuestionInput(
     val questionId: Int,
@@ -65,6 +51,7 @@ data class Agent2VocabularyDto(
     val term: String,
     val partOfSpeech: String = "",
     val translation: String,
+    val transcription: String = "",
     val example: String = ""
 )
 

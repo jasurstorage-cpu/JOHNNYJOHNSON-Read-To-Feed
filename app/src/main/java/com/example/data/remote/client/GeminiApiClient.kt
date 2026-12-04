@@ -4,46 +4,55 @@ import android.util.Log
 import com.example.BuildConfig
 import com.example.data.SharedJsonProvider
 import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.AppLanguage
+import com.example.data.remote.ai.Agent2QuestionInput
+import com.example.data.remote.ai.Agent2SessionAnalysisResponse
 import com.example.data.remote.ai.PromptConstants
 import com.example.data.remote.ai.TopikReadingValidator
 import com.example.data.remote.api.GeminiApiService
 import com.example.data.remote.dto.GeminiContent
 import com.example.data.remote.dto.GeminiGenerateRequest
+import com.example.data.remote.dto.GeminiGenerateResponse
 import com.example.data.remote.dto.GeminiGenerationConfig
 import com.example.data.remote.dto.GeminiPart
-import com.example.data.remote.dto.TopikGeneratedPayloadDto
-import com.example.domain.model.ExportStatus
-import com.example.domain.model.LearningStatus
-import com.example.domain.model.Question
-import com.example.domain.model.Reading
+import com.example.data.remote.dto.GeminiThinkingConfig
 import com.example.domain.model.ReadingWithQuestions
 import com.example.domain.model.TopikLevel
-import com.example.domain.model.TopikQuestionType
-import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
-import java.util.UUID
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
-/**
- * Production-ready network client for Gemini API with strict JSON schema parsing
- * and automatic fallback to verified offline seed data on any network or parsing failure.
- */
 class MissingApiKeyException : IllegalStateException(
     "Gemini API key is missing. Please configure it in Settings."
 )
 
+class GeminiHttpException(
+    val statusCode: Int,
+    message: String = "Gemini API error (HTTP $statusCode)"
+) : IllegalStateException(message)
+
+/**
+ * Network client for the 2-Agent Gemini architecture:
+ * - Agent 1 (`gemini-3.8-flash`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
+ * - Agent 2 (`gemini-3.5-flash-lite`): post-quiz academic explanations + batch word translations
+ */
 class GeminiApiClient(
     private val apiKeyDataStore: ApiKeyDataStore? = null,
     private val apiKey: String = BuildConfig.GEMINI_API_KEY,
-    private val validator: TopikReadingValidator = TopikReadingValidator()
+    private val validator: TopikReadingValidator = TopikReadingValidator(),
+    private val customApiService: GeminiApiService? = null
 ) {
     private val tag = "GeminiApiClient"
 
@@ -52,9 +61,10 @@ class GeminiApiClient(
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(45, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(45, TimeUnit.SECONDS)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
             .apply {
                 if (BuildConfig.DEBUG) {
                     addInterceptor(HttpLoggingInterceptor().apply {
@@ -74,28 +84,18 @@ class GeminiApiClient(
     }
 
     private val apiService: GeminiApiService by lazy {
-        retrofit.create(GeminiApiService::class.java)
-    }
-
-    private val payloadAdapter by lazy {
-        moshi.adapter(TopikGeneratedPayloadDto::class.java)
+        customApiService ?: retrofit.create(GeminiApiService::class.java)
     }
 
     /**
-     * Generates a Korean reading text, 10 TOPIK questions (one per each category),
-     * and vocabulary list.
+     * Agent 1: Generates a Korean reading passage (600-900 chars) and 10 TOPIK questions.
      */
     suspend fun generateTopikReading(
         topic: String,
         level: TopikLevel
     ): Result<Pair<ReadingWithQuestions, List<Vocabulary>>> = withContext(Dispatchers.IO) {
-        val storedKey = apiKeyDataStore?.apiKeyFlow?.firstOrNull()?.trim().orEmpty()
-        val effectiveApiKey = storedKey.ifBlank { apiKey.trim() }
-
-        if (effectiveApiKey.isBlank() || effectiveApiKey == "MY_GEMINI_API_KEY" || effectiveApiKey == "PLACEHOLDER_KEY") {
-            Log.w(tag, "Gemini API key is missing or placeholder.")
-            return@withContext Result.failure(MissingApiKeyException())
-        }
+        val effectiveApiKey = resolveEffectiveApiKey()
+            ?: return@withContext Result.failure(MissingApiKeyException())
 
         try {
             val prompt = buildPrompt(topic, level)
@@ -110,39 +110,37 @@ class GeminiApiClient(
                 ),
                 generationConfig = GeminiGenerationConfig(
                     responseMimeType = "application/json",
-                    temperature = 0.35
+                    temperature = 0.35,
+                    maxOutputTokens = AGENT_1_MAX_OUTPUT_TOKENS,
+                    thinkingConfig = GeminiThinkingConfig(thinkingLevel = "LOW")
                 )
             )
 
-            Log.d(tag, "Sending Gemini request -> model=gemini-3.5-flash, level=${level.displayName}, topic=$topic")
-            val response = apiService.generateContent(
-                model = "gemini-3.5-flash",
-                apiKey = effectiveApiKey,
-                request = request
-            )
-            Log.d(tag, "Gemini response received -> HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
+            Log.d(tag, "Sending Agent 1 request -> model=$AGENT_1_MODEL, level=${level.displayName}, topic=$topic")
+            val response = executeWithRetry {
+                apiService.generateContent(
+                    model = AGENT_1_MODEL,
+                    apiKey = effectiveApiKey,
+                    request = request
+                )
+            }
+            Log.d(tag, "Agent 1 response received -> HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
                 val errorBody = response.errorBody()?.string().orEmpty()
-                Log.e(tag, "Gemini API error HTTP ${response.code()}: $errorBody")
-                return@withContext Result.failure(
-                    IllegalStateException("Gemini API error (HTTP ${response.code()})")
-                )
+                Log.e(tag, "Agent 1 API error HTTP ${response.code()}: $errorBody")
+                return@withContext Result.failure(GeminiHttpException(response.code()))
             }
 
-            val rawJsonText = response.body()
-                ?.candidates?.firstOrNull()
-                ?.content?.parts?.firstOrNull()
-                ?.text
-
+            val rawJsonText = response.body()?.firstAnswerText()
             if (rawJsonText.isNullOrBlank()) {
-                Log.w(tag, "Gemini response text was empty.")
+                Log.w(tag, "Agent 1 response text was empty.")
                 return@withContext Result.failure(
                     IllegalStateException("Empty response from Gemini API")
                 )
             }
 
-            val cleanedJson = cleanJsonOutput(rawJsonText)
+            val cleanedJson = validator.cleanJsonFences(rawJsonText)
             val validated = validator.parseAndValidate(cleanedJson, level)
             if (validated.isFailure) {
                 val error = validated.exceptionOrNull()
@@ -153,8 +151,10 @@ class GeminiApiClient(
             }
 
             Result.success(validated.getOrThrow() to emptyList())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(tag, "Network/Deserialization exception while calling Gemini API.", e)
+            Log.e(tag, "Network/Deserialization exception while calling Agent 1.", e)
             Result.failure(e)
         }
     }
@@ -162,30 +162,22 @@ class GeminiApiClient(
     /**
      * Agent 2 (Post-Session Analyzer):
      * Accepts client-side pre-graded question data (isCorrect, score) and highlighted words,
-     * calls gemini-3.5-flash with AGENT_2_SESSION_ANALYZER_SYSTEM_PROMPT, and returns
-     * English academic explanations + translated vocabulary.
+     * calls `gemini-3.5-flash-lite` once in a single batch, and returns concise explanations
+     * in [targetLanguage] plus batch-translated vocabulary.
      */
     suspend fun analyzeSessionWithAgent2(
         score: Int,
-        preGradedQuestions: List<com.example.data.remote.ai.Agent2QuestionInput>,
-        highlightedWords: List<Pair<String, String>>
-    ): Result<com.example.data.remote.ai.Agent2SessionAnalysisResponse> = withContext(Dispatchers.IO) {
-        val storedKey = apiKeyDataStore?.apiKeyFlow?.firstOrNull()?.trim().orEmpty()
-        val effectiveApiKey = storedKey.ifBlank { apiKey.trim() }
-
-        if (effectiveApiKey.isBlank() || effectiveApiKey == "MY_GEMINI_API_KEY" || effectiveApiKey == "PLACEHOLDER_KEY") {
-            return@withContext Result.failure(MissingApiKeyException())
-        }
+        preGradedQuestions: List<Agent2QuestionInput>,
+        highlightedWords: List<Pair<String, String>>,
+        targetLanguage: AppLanguage = AppLanguage.ENGLISH
+    ): Result<Agent2SessionAnalysisResponse> = withContext(Dispatchers.IO) {
+        val effectiveApiKey = resolveEffectiveApiKey()
+            ?: return@withContext Result.failure(MissingApiKeyException())
 
         try {
-            val jsonCodec = kotlinx.serialization.json.Json {
-                ignoreUnknownKeys = true
-                isLenient = true
-            }
+            val jsonCodec = SharedJsonProvider.json
             val questionsJson = jsonCodec.encodeToString(
-                kotlinx.serialization.builtins.ListSerializer(
-                    com.example.data.remote.ai.Agent2QuestionInput.serializer()
-                ),
+                ListSerializer(Agent2QuestionInput.serializer()),
                 preGradedQuestions
             )
             val vocabText = if (highlightedWords.isEmpty()) {
@@ -197,6 +189,7 @@ class GeminiApiClient(
             }
 
             val userPrompt = """
+                Target explanation & translation language: ${targetLanguage.nativeDisplayName} (${targetLanguage.tag})
                 Pre-calculated score: $score / ${preGradedQuestions.size}
 
                 Pre-graded questions:
@@ -213,7 +206,7 @@ class GeminiApiClient(
                     )
                 ),
                 systemInstruction = GeminiContent(
-                    parts = listOf(GeminiPart(text = PromptConstants.AGENT_2_SESSION_ANALYZER_SYSTEM_PROMPT))
+                    parts = listOf(GeminiPart(text = PromptConstants.buildAgent2SystemPrompt(targetLanguage)))
                 ),
                 generationConfig = GeminiGenerationConfig(
                     responseMimeType = "application/json",
@@ -221,118 +214,93 @@ class GeminiApiClient(
                 )
             )
 
-            Log.d(tag, "Sending Agent 2 request -> model=gemini-3.5-flash, score=$score/${preGradedQuestions.size}")
-            val response = apiService.generateContent(
-                model = "gemini-3.5-flash",
-                apiKey = effectiveApiKey,
-                request = request
+            Log.d(
+                tag,
+                "Sending Agent 2 request -> model=$AGENT_2_MODEL, lang=${targetLanguage.tag}, score=$score/${preGradedQuestions.size}, words=${highlightedWords.size}"
             )
+            val response = executeWithRetry {
+                apiService.generateContent(
+                    model = AGENT_2_MODEL,
+                    apiKey = effectiveApiKey,
+                    request = request
+                )
+            }
             Log.d(tag, "Agent 2 response received -> HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
-                return@withContext Result.failure(
-                    IllegalStateException("Gemini API error (HTTP ${response.code()})")
-                )
+                return@withContext Result.failure(GeminiHttpException(response.code()))
             }
 
-            val rawJsonText = response.body()
-                ?.candidates?.firstOrNull()
-                ?.content?.parts?.firstOrNull()
-                ?.text
+            val rawJsonText = response.body()?.firstAnswerText()
                 ?: return@withContext Result.failure(IllegalStateException("Empty response from Gemini API"))
 
-            val cleanedJson = cleanJsonOutput(rawJsonText)
+            val cleanedJson = validator.cleanJsonFences(rawJsonText)
             val parsed = jsonCodec.decodeFromString(
-                com.example.data.remote.ai.Agent2SessionAnalysisResponse.serializer(),
+                Agent2SessionAnalysisResponse.serializer(),
                 cleanedJson
             )
             Result.success(parsed)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(tag, "Agent 2 analysis failed.", e)
             Result.failure(e)
         }
     }
 
-    private fun cleanJsonOutput(raw: String): String {
-        var trimmed = raw.trim()
-        if (trimmed.startsWith("```json")) {
-            trimmed = trimmed.removePrefix("```json")
-        } else if (trimmed.startsWith("```")) {
-            trimmed = trimmed.removePrefix("```")
+    private suspend fun resolveEffectiveApiKey(): String? {
+        val storedKey = apiKeyDataStore?.apiKeyFlow?.firstOrNull()?.trim().orEmpty()
+        val effectiveApiKey = storedKey.ifBlank { apiKey.trim() }
+        if (effectiveApiKey.isBlank() || effectiveApiKey == "MY_GEMINI_API_KEY" || effectiveApiKey == "PLACEHOLDER_KEY") {
+            Log.w(tag, "Gemini API key is missing or placeholder.")
+            return null
         }
-        if (trimmed.endsWith("```")) {
-            trimmed = trimmed.removeSuffix("```")
-        }
-        return trimmed.trim()
+        return effectiveApiKey
     }
 
-    private fun mapPayloadToDomain(
-        payload: TopikGeneratedPayloadDto,
-        requestedLevel: TopikLevel
-    ): Pair<ReadingWithQuestions, List<Vocabulary>> {
-        val readingId = "reading-${UUID.randomUUID()}"
-        val now = System.currentTimeMillis()
-
-        val reading = Reading(
-            id = readingId,
-            title = payload.title,
-            topic = payload.topic,
-            level = TopikLevel.fromDisplayName(payload.level.ifBlank { requestedLevel.displayName }),
-            passage = payload.passage,
-            createdAt = now
-        )
-
-        val questions = payload.questions.take(10).mapIndexed { index, qDto ->
-            val safeOptions = if (qDto.options.size == 4) {
-                qDto.options
-            } else {
-                (qDto.options + listOf("선택지 1", "선택지 2", "선택지 3", "선택지 4")).take(4)
+    private suspend fun executeWithRetry(
+        block: suspend () -> Response<GeminiGenerateResponse>
+    ): Response<GeminiGenerateResponse> {
+        var attempt = 0
+        while (true) {
+            try {
+                val response = block()
+                if (response.code() == 503 && attempt < MAX_TRANSIENT_RETRIES) {
+                    attempt++
+                    Log.w(tag, "HTTP 503 received; retrying after ${RETRY_DELAY_MS}ms (attempt $attempt)")
+                    delay(RETRY_DELAY_MS)
+                    continue
+                }
+                return response
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocketTimeoutException) {
+                if (attempt < MAX_TRANSIENT_RETRIES) {
+                    attempt++
+                    Log.w(tag, "SocketTimeoutException; retrying after ${RETRY_DELAY_MS}ms (attempt $attempt)")
+                    delay(RETRY_DELAY_MS)
+                    continue
+                }
+                throw e
             }
-            val safeAnswer = qDto.correctAnswer.coerceIn(0, 3)
-
-            Question(
-                id = "$readingId-q${index + 1}",
-                readingId = readingId,
-                type = TopikQuestionType.fromString(qDto.type),
-                text = qDto.text,
-                options = safeOptions,
-                correctAnswer = safeAnswer,
-                explanation = qDto.explanation,
-                evidence = qDto.evidence
-            )
         }
-
-        val vocabulary = (payload.vocabulary ?: emptyList()).mapIndexed { index, vDto ->
-            Vocabulary(
-                id = "$readingId-vocab-${index + 1}",
-                word = vDto.word,
-                translation = vDto.translation,
-                transcription = vDto.transcription.orEmpty(),
-                example = vDto.example.orEmpty(),
-                exampleTranslation = vDto.exampleTranslation.orEmpty(),
-                translationStatus = TranslationStatus.Translated,
-                learningStatus = LearningStatus.NotStarted,
-                exportStatus = ExportStatus.NeedsExport,
-                sourceReadingId = readingId,
-                createdAt = now,
-                updatedAt = now
-            )
-        }
-
-        return Pair(ReadingWithQuestions(reading, questions), vocabulary)
     }
 
     private fun buildPrompt(topic: String, level: TopikLevel): String {
+        val topicLine = if (topic.isNotBlank()) {
+            topic.trim()
+        } else {
+            "현대 사회와 기술/문화 (Modern Society & Technology/Culture)"
+        }
         return """
-            You are an official TOPIK II (Test of Proficiency in Korean) examination author and linguist.
-            Create an authentic Korean reading comprehension passage and exactly 10 questions representing ALL 10 canonical TOPIK reading categories.
+            Create an authentic Korean TOPIK II reading comprehension passage and exactly 10 questions representing ALL 10 canonical TOPIK reading categories.
 
             Parameters:
-            - Topic: ${if (topic.isNotBlank()) topic else "현대 사회와 기술/문화 (Modern Society & Technology/Culture)"}
+            - Topic: $topicLine
             - Proficiency Level: ${level.displayName} (${level.topikTier})
 
             Structure requirements:
-            1. Passage: 3 authentic paragraphs in Korean, with sentence markers [ ㉠ ], [ ㉡ ], [ ㉢ ] and underlined expression ㉣ as appropriate.
+            1. Passage: 600 to 900 Korean characters organized into 3 to 4 cohesive formal paragraphs (`-는다/한다`), with markers [ ㉠ ], [ ㉡ ], [ ㉢ ] and underlined ㉣ as appropriate.
             2. Questions: Exactly 10 questions, each strictly mapping to one of the 10 TOPIK types:
                Q1: "MAIN_IDEA" (중심 생각 파악)
                Q2: "DETAIL_MATCH" (세부 내용 일치 여부)
@@ -344,13 +312,13 @@ class GeminiApiClient(
                Q8: "WRITER_PURPOSE" (글의 목적 및 의도)
                Q9: "UNDERLINED_MEANING" (밑줄 친 부분의 의미)
                Q10: "LOGICAL_REASONING" (논리적 추론 및 결론)
-            3. Each question MUST have exactly 4 options, a 0-based correctAnswer (0, 1, 2, or 3), explanation, and evidence from the passage.
-            4. Vocabulary: Extract 5 to 8 key intermediate/advanced Korean words with Russian translations, hanja/transcription, and contextual example sentences.
+            3. Each question MUST have non-blank Korean `text`, exactly 4 distinct non-blank Korean `options`, a 0-based `correctAnswer` (0..3), and a brief direct `evidence` quote from the passage.
+            4. Do NOT include long `explanation`s or a `vocabulary` list (those are handled separately after the quiz).
 
             Respond ONLY with a valid JSON object strictly matching this schema:
             {
               "title": "string",
-              "topic": "string",
+              "topic": "$topicLine",
               "level": "${level.displayName}",
               "passage": "string",
               "questions": [
@@ -359,20 +327,18 @@ class GeminiApiClient(
                   "text": "string",
                   "options": ["opt1", "opt2", "opt3", "opt4"],
                   "correctAnswer": 0,
-                  "explanation": "string",
                   "evidence": "string"
-                }
-              ],
-              "vocabulary": [
-                {
-                  "word": "string",
-                  "translation": "string",
-                  "transcription": "string",
-                  "example": "string",
-                  "exampleTranslation": "string"
                 }
               ]
             }
         """.trimIndent()
+    }
+
+    companion object {
+        const val AGENT_1_MODEL = "gemini-3.8-flash"
+        const val AGENT_2_MODEL = "gemini-3.5-flash-lite"
+        private const val AGENT_1_MAX_OUTPUT_TOKENS = 8192
+        private const val MAX_TRANSIENT_RETRIES = 1
+        private const val RETRY_DELAY_MS = 1500L
     }
 }

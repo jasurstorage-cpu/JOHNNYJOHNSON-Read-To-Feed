@@ -22,7 +22,14 @@ data class GeminiPart(
 )
 
 @JsonClass(generateAdapter = true)
+data class GeminiThinkingConfig(
+    @Json(name = "thinkingLevel") val thinkingLevel: String = "LOW"
+)
+
+@JsonClass(generateAdapter = true)
 data class GeminiGenerationConfig(
     @Json(name = "responseMimeType") val responseMimeType: String = "application/json",
-    @Json(name = "temperature") val temperature: Double = 0.4
+    @Json(name = "temperature") val temperature: Double = 0.4,
+    @Json(name = "maxOutputTokens") val maxOutputTokens: Int? = null,
+    @Json(name = "thinkingConfig") val thinkingConfig: GeminiThinkingConfig? = null
 )

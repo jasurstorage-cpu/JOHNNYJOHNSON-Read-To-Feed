@@ -2,8 +2,8 @@ package com.example.ui.theme
 
 import android.app.Activity
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -20,7 +20,9 @@ import com.example.data.local.AppLanguage
 data class ReedPalette(
     val headerBackground: Color,
     val background: Color,
+    val sheetBackground: Color,
     val surface: Color,
+    val cardSurface: Color,
     val surfaceSoft: Color,
     val accentDark: Color,
     val onAccentDark: Color,
@@ -31,44 +33,84 @@ data class ReedPalette(
     val sheetOptionSurface: Color,
     val scrim: Color,
     val progressTrack: Color,
-    val progressFill: Color
+    val progressFill: Color,
+    val snowParticleColor: Color,
+    val snowRimColor: Color,
+    val snowAlphaMin: Float,
+    val snowAlphaMax: Float,
+    val snowRimAlpha: Float,
+    val isDark: Boolean,
+    val hasSnow: Boolean,
+    val hasSnowdrift: Boolean,
+    val isFestiveDecorEnabled: Boolean
 )
 
-val TerracottaLightPalette = ReedPalette(
-    headerBackground = TerracottaHeader,
-    background = WarmChalkBackground,
-    surface = TerracottaSoftSurface,
-    surfaceSoft = TerracottaHeader,
-    accentDark = EspressoPrimary,
-    onAccentDark = WarmChalkBackground,
-    textPrimary = EspressoPrimary,
-    textSecondary = WarmGreyBrownSecondary,
-    borderSubtle = TerracottaBorderSubtle,
-    borderStrong = TerracottaBorderStrong,
-    sheetOptionSurface = EspressoSheetSurface,
+typealias AppColors = ReedPalette
+
+val CrispCreamPalette = ReedPalette(
+    headerBackground = CrispCreamBackground,
+    background = CrispCreamBackground,
+    sheetBackground = CrispCreamSheetBackground,
+    surface = CrispCreamSurface,
+    cardSurface = CrispCreamCardSurface,
+    surfaceSoft = CrispCreamSheetBackground,
+    accentDark = CrispCreamPrimaryInk,
+    onAccentDark = CrispCreamBackground,
+    textPrimary = CrispCreamPrimaryInk,
+    textSecondary = CrispCreamSecondaryText,
+    borderSubtle = CrispCreamBorderSubtle,
+    borderStrong = CrispCreamBorderStrong,
+    sheetOptionSurface = CrispCreamPrimaryInk,
     scrim = Color.Black.copy(alpha = 0.22f),
-    progressTrack = StudyProgressTrackLight,
-    progressFill = StudyProgressFillLight
+    progressTrack = CrispCreamMutedSurface,
+    progressFill = CrispCreamPrimaryInk,
+    snowParticleColor = Color.Transparent,
+    snowRimColor = Color.Transparent,
+    snowAlphaMin = 0f,
+    snowAlphaMax = 0f,
+    snowRimAlpha = 0f,
+    isDark = false,
+    hasSnow = false,
+    hasSnowdrift = false,
+    isFestiveDecorEnabled = true
 )
 
-val TerracottaDarkPalette = ReedPalette(
-    headerBackground = DarkEspressoSurface,
-    background = DarkEspressoBackground,
-    surface = DarkEspressoSurface,
-    surfaceSoft = DarkEspressoSurfaceElevated,
-    accentDark = DarkWarmTextPrimary,
-    onAccentDark = DarkEspressoBackground,
-    textPrimary = DarkWarmTextPrimary,
-    textSecondary = DarkWarmTextSecondary,
-    borderSubtle = DarkEspressoBorderSubtle,
-    borderStrong = DarkEspressoBorderStrong,
-    sheetOptionSurface = DarkSheetOptionSurface,
-    scrim = Color.Black.copy(alpha = 0.36f),
-    progressTrack = StudyProgressTrackDark,
-    progressFill = StudyProgressFillDark
+val WarmCharcoalPalette = ReedPalette(
+    headerBackground = WarmCharcoalBackground,
+    background = WarmCharcoalBackground,
+    sheetBackground = WarmCharcoalSheetBackground,
+    surface = WarmCharcoalSurface,
+    cardSurface = WarmCharcoalCardSurface,
+    surfaceSoft = WarmCharcoalMutedSurface,
+    accentDark = WarmCharcoalPrimaryInk,
+    onAccentDark = WarmCharcoalBackground,
+    textPrimary = WarmCharcoalPrimaryInk,
+    textSecondary = WarmCharcoalSecondaryText,
+    borderSubtle = WarmCharcoalBorderSubtle,
+    borderStrong = WarmCharcoalBorderStrong,
+    sheetOptionSurface = WarmCharcoalPrimaryInk,
+    scrim = Color.Black.copy(alpha = 0.45f),
+    progressTrack = WarmCharcoalMutedSurface,
+    progressFill = WarmCharcoalPrimaryInk,
+    snowParticleColor = WarmCharcoalSnowCore,
+    snowRimColor = WarmCharcoalSnowCore,
+    snowAlphaMin = 0.35f,
+    snowAlphaMax = 0.75f,
+    snowRimAlpha = 0.08f,
+    isDark = true,
+    hasSnow = true,
+    hasSnowdrift = true,
+    isFestiveDecorEnabled = false
 )
 
-val LocalReedPalette = staticCompositionLocalOf { TerracottaLightPalette }
+fun paletteForTheme(appTheme: AppTheme): ReedPalette = when (appTheme) {
+    AppTheme.CRISP_CREAM -> CrispCreamPalette
+    AppTheme.WARM_CHARCOAL -> WarmCharcoalPalette
+}
+
+val LocalAppColors = staticCompositionLocalOf { CrispCreamPalette }
+val LocalReedPalette = LocalAppColors
+val LocalAppTheme = staticCompositionLocalOf { AppTheme.CRISP_CREAM }
 val LocalReedTypography = staticCompositionLocalOf { Typography }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 val LocalWinterSnowEnabled = staticCompositionLocalOf { true }
@@ -78,7 +120,7 @@ object ReedTheme {
     val colors: ReedPalette
         @Composable
         @ReadOnlyComposable
-        get() = LocalReedPalette.current
+        get() = LocalAppColors.current
 
     val typography: ReedTypography
         @Composable
@@ -88,13 +130,13 @@ object ReedTheme {
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    appTheme: AppTheme = AppTheme.CRISP_CREAM,
     reducedMotion: Boolean = false,
     winterSnowEnabled: Boolean = true,
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     content: @Composable () -> Unit,
 ) {
-    val targetPalette = if (darkTheme) TerracottaDarkPalette else TerracottaLightPalette
+    val targetPalette = paletteForTheme(appTheme)
     val palette = if (reducedMotion) {
         targetPalette
     } else {
@@ -106,16 +148,19 @@ fun MyApplicationTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = !darkTheme
-            insetsController.isAppearanceLightNavigationBars = !darkTheme
+            insetsController.isAppearanceLightStatusBars = !appTheme.isDark
+            insetsController.isAppearanceLightNavigationBars = !appTheme.isDark
         }
     }
 
+    val effectiveSnowEnabled = winterSnowEnabled && !reducedMotion && appTheme == AppTheme.WARM_CHARCOAL
+
     CompositionLocalProvider(
-        LocalReedPalette provides palette,
+        LocalAppColors provides palette,
+        LocalAppTheme provides appTheme,
         LocalReedTypography provides typographyForLanguage(appLanguage),
         LocalReducedMotion provides reducedMotion,
-        LocalWinterSnowEnabled provides (winterSnowEnabled && !reducedMotion),
+        LocalWinterSnowEnabled provides effectiveSnowEnabled,
         LocalAppLanguage provides appLanguage,
         content = content
     )
@@ -123,11 +168,16 @@ fun MyApplicationTheme(
 
 @Composable
 private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
-    val animSpec = tween<Color>(durationMillis = 200)
+    val animSpec = tween<Color>(
+        durationMillis = 450,
+        easing = FastOutSlowInEasing
+    )
 
     val headerBackground by animateColorAsState(targetPalette.headerBackground, animSpec, label = "headerBg")
     val background by animateColorAsState(targetPalette.background, animSpec, label = "bg")
+    val sheetBackground by animateColorAsState(targetPalette.sheetBackground, animSpec, label = "sheetBg")
     val surface by animateColorAsState(targetPalette.surface, animSpec, label = "surface")
+    val cardSurface by animateColorAsState(targetPalette.cardSurface, animSpec, label = "cardSurface")
     val surfaceSoft by animateColorAsState(targetPalette.surfaceSoft, animSpec, label = "surfaceSoft")
     val accentDark by animateColorAsState(targetPalette.accentDark, animSpec, label = "accentDark")
     val onAccentDark by animateColorAsState(targetPalette.onAccentDark, animSpec, label = "onAccentDark")
@@ -142,7 +192,9 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     return targetPalette.copy(
         headerBackground = headerBackground,
         background = background,
+        sheetBackground = sheetBackground,
         surface = surface,
+        cardSurface = cardSurface,
         surfaceSoft = surfaceSoft,
         accentDark = accentDark,
         onAccentDark = onAccentDark,

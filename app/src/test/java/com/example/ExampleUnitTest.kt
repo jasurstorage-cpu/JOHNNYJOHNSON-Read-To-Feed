@@ -201,6 +201,134 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun `TopikReadingValidator accepts empty explanation but rejects blank text, duplicate options, and blank evidence`() {
+        val validator = TopikReadingValidator()
+
+        fun buildPayloadJson(
+            textOverride: String = "글의 중심 생각은?",
+            optionsOverride: List<String> = listOf("선택1", "선택2", "선택3", "선택4"),
+            explanationLine: String = "",
+            evidenceOverride: String = "근거 문장"
+        ): String {
+            val firstQuestion = """
+                {
+                  "type": "MAIN_IDEA",
+                  "text": "$textOverride",
+                  "options": [${optionsOverride.joinToString(",") { "\"$it\"" }}],
+                  "correctAnswer": 0,
+                  $explanationLine
+                  "evidence": "$evidenceOverride"
+                }
+            """.trimIndent()
+            val rest = TopikQuestionType.entries.drop(1).joinToString(",") { type ->
+                """
+                {
+                  "type": "${type.name}",
+                  "text": "질문 ${type.name}",
+                  "options": ["가", "나", "다", "라"],
+                  "correctAnswer": 1,
+                  "evidence": "본문 근거"
+                }
+                """.trimIndent()
+            }
+            return """
+                {
+                  "title": "제목",
+                  "topic": "주제",
+                  "level": "4급",
+                  "passage": "한국어 본문입니다.",
+                  "questions": [$firstQuestion, $rest]
+                }
+            """.trimIndent()
+        }
+
+        // Omitted explanation succeeds (Agent 1 does not emit explanations)
+        val noExplanationResult = validator.parseAndValidate(buildPayloadJson(), TopikLevel.LEVEL_4)
+        assertTrue(noExplanationResult.isSuccess)
+        assertEquals("", noExplanationResult.getOrThrow().questions.first().explanation)
+
+        // Blank question text fails
+        assertTrue(validator.parseAndValidate(buildPayloadJson(textOverride = "   "), TopikLevel.LEVEL_4).isFailure)
+
+        // Blank option fails
+        assertTrue(
+            validator.parseAndValidate(
+                buildPayloadJson(optionsOverride = listOf("선택1", " ", "선택3", "선택4")),
+                TopikLevel.LEVEL_4
+            ).isFailure
+        )
+
+        // Duplicate option fails
+        assertTrue(
+            validator.parseAndValidate(
+                buildPayloadJson(optionsOverride = listOf("선택1", "선택1", "선택3", "선택4")),
+                TopikLevel.LEVEL_4
+            ).isFailure
+        )
+
+        // Blank evidence fails
+        assertTrue(
+            validator.parseAndValidate(
+                buildPayloadJson(evidenceOverride = "  "),
+                TopikLevel.LEVEL_4
+            ).isFailure
+        )
+    }
+
+    @Test
+    fun `GeminiGenerateResponse firstAnswerText skips thought parts and selects non-blank answer`() {
+        val response = com.example.data.remote.dto.GeminiGenerateResponse(
+            candidates = listOf(
+                com.example.data.remote.dto.GeminiCandidate(
+                    content = com.example.data.remote.dto.GeminiContentResponse(
+                        parts = listOf(
+                            com.example.data.remote.dto.GeminiPartResponse(text = "Internal reasoning...", thought = true),
+                            com.example.data.remote.dto.GeminiPartResponse(text = "   ", thought = false),
+                            com.example.data.remote.dto.GeminiPartResponse(text = "{\"title\":\"실제 응답\"}", thought = false)
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals("{\"title\":\"실제 응답\"}", response.firstAnswerText())
+
+        val onlyThought = com.example.data.remote.dto.GeminiGenerateResponse(
+            candidates = listOf(
+                com.example.data.remote.dto.GeminiCandidate(
+                    content = com.example.data.remote.dto.GeminiContentResponse(
+                        parts = listOf(
+                            com.example.data.remote.dto.GeminiPartResponse(text = "Only thought", thought = true)
+                        )
+                    )
+                )
+            )
+        )
+        assertNull(onlyThought.firstAnswerText())
+    }
+
+    @Test
+    fun `PromptConstants unifies Agent 1 schema and localizes Agent 2 target language`() {
+        val agent1Prompt = com.example.data.remote.ai.PromptConstants.buildAgent1SystemPrompt(
+            level = TopikLevel.LEVEL_4,
+            topic = "커피의 역사"
+        )
+        assertTrue(agent1Prompt.contains("커피의 역사"))
+        assertTrue(agent1Prompt.contains("600 to 900"))
+        assertTrue(agent1Prompt.contains("\"passage\""))
+        assertTrue(agent1Prompt.contains("Do NOT generate question explanations or vocabulary lists"))
+        assertTrue(!agent1Prompt.contains("articleTitle"))
+
+        val agent2En = com.example.data.remote.ai.PromptConstants.buildAgent2SystemPrompt(
+            com.example.data.local.AppLanguage.ENGLISH
+        )
+        val agent2Ru = com.example.data.remote.ai.PromptConstants.buildAgent2SystemPrompt(
+            com.example.data.local.AppLanguage.RUSSIAN
+        )
+        assertTrue(agent2En.contains("strictly in English"))
+        assertTrue(agent2Ru.contains("strictly in Russian"))
+    }
+
+    @Test
     fun `AppLanguage maps tags safely with English default`() {
         assertEquals(com.example.data.local.AppLanguage.ENGLISH, com.example.data.local.AppLanguage.fromTag(null))
         assertEquals(com.example.data.local.AppLanguage.ENGLISH, com.example.data.local.AppLanguage.fromTag("en"))
@@ -789,6 +917,45 @@ class ExampleUnitTest {
         assertTrue(tracker.onTick())
         tracker.flush()
         assertEquals(listOf(3L, 1L), flushedChunks)
+    }
+
+    @Test
+    fun `AppTheme presets define exact colors snow flags and safe storage mapping`() {
+        assertEquals(2, com.example.ui.theme.AppTheme.entries.size)
+        assertEquals(com.example.ui.theme.AppTheme.CRISP_CREAM, com.example.ui.theme.AppTheme.fromStorageKey(null))
+        assertEquals(com.example.ui.theme.AppTheme.CRISP_CREAM, com.example.ui.theme.AppTheme.fromStorageKey("unknown"))
+        assertEquals(com.example.ui.theme.AppTheme.CRISP_CREAM, com.example.ui.theme.AppTheme.fromStorageKey("WINTER_PAPER"))
+        assertEquals(com.example.ui.theme.AppTheme.WARM_CHARCOAL, com.example.ui.theme.AppTheme.fromStorageKey("WARM_CHARCOAL"))
+
+        val cream = com.example.ui.theme.paletteForTheme(com.example.ui.theme.AppTheme.CRISP_CREAM)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF4EFE6), cream.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEAE2D3), cream.sheetBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEAE2D3), cream.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2B2118), cream.textPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2B2118), cream.borderStrong)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF8C7F70), cream.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFD5CCB9), cream.progressTrack)
+        assertEquals(false, cream.isDark)
+        assertEquals(false, cream.hasSnow)
+        assertEquals(false, cream.hasSnowdrift)
+        assertEquals(true, cream.isFestiveDecorEnabled)
+
+        val charcoal = com.example.ui.theme.paletteForTheme(com.example.ui.theme.AppTheme.WARM_CHARCOAL)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1E1B18), charcoal.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0D0B0A), charcoal.sheetBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0D0B0A), charcoal.surface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFE8E0CC), charcoal.textPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFE8E0CC), charcoal.borderStrong)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF9E9587), charcoal.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.surfaceSoft)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.progressTrack)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), charcoal.snowParticleColor)
+        assertEquals(0.35f, charcoal.snowAlphaMin, 0.0001f)
+        assertEquals(0.75f, charcoal.snowAlphaMax, 0.0001f)
+        assertEquals(true, charcoal.isDark)
+        assertEquals(true, charcoal.hasSnow)
+        assertEquals(true, charcoal.hasSnowdrift)
+        assertEquals(false, charcoal.isFestiveDecorEnabled)
     }
 
     private fun parseRfc4180Csv(content: String, delimiter: Char): List<List<String>> {

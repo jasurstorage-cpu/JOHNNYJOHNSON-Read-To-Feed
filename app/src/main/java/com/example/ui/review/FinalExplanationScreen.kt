@@ -63,6 +63,7 @@ import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -225,6 +226,58 @@ fun FinalExplanationScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         ReedDivider(color = FinalReviewColors.GraphiteBorder)
+                        if (uiState.isAnalyzingSession) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ReedLinearProgressIndicator(
+                                color = FinalReviewColors.CharcoalBlack,
+                                trackColor = FinalReviewColors.GraphiteBorder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .testTag("session_analysis_progress")
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            ReedText(
+                                text = stringResource(R.string.review_analyzing_session),
+                                style = ReedTheme.typography.bodySmall,
+                                color = FinalReviewColors.MutedGray
+                            )
+                        } else if (uiState.canRetryAnalysis) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ReedSurface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = FinalReviewColors.CardWhite,
+                                border = BorderStroke(1.dp, FinalReviewColors.GraphiteBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("retry_session_analysis_card")
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    ReedText(
+                                        text = stringResource(R.string.review_offline_analysis_hint),
+                                        style = ReedTheme.typography.bodySmall,
+                                        color = FinalReviewColors.MutedGray
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ReedButton(
+                                        onClick = {
+                                            studyTracker.onUserInteraction()
+                                            viewModel.retrySessionAnalysis()
+                                        },
+                                        shape = CircleShape,
+                                        containerColor = Color.Transparent,
+                                        border = BorderStroke(1.dp, FinalReviewColors.CharcoalBlack),
+                                        modifier = Modifier.testTag("retry_session_analysis_btn")
+                                    ) {
+                                        ReedText(
+                                            text = stringResource(R.string.review_retry_analysis_cta),
+                                            style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = FinalReviewColors.CharcoalBlack
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                     }
 
@@ -499,11 +552,17 @@ private fun ExpandableQuestionCard(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     ReedText(
-                        text = question.explanation,
+                        text = question.explanation.ifBlank {
+                            stringResource(R.string.review_explanation_pending)
+                        },
                         style = ReedTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp
                         ),
-                        color = FinalReviewColors.CharcoalBlack
+                        color = if (question.explanation.isNotBlank()) {
+                            FinalReviewColors.CharcoalBlack
+                        } else {
+                            FinalReviewColors.MutedGray
+                        }
                     )
 
                     if (question.evidence.isNotBlank()) {
