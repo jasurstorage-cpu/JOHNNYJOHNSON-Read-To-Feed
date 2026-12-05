@@ -190,6 +190,66 @@ class ApiKeyDataStore(private val context: Context) {
         return result
     }
 
+    /**
+     * Exports non-sensitive user preferences for local JSON backup.
+     * NEVER reads or exports `gemini_api_key`.
+     */
+    suspend fun exportNonSensitivePreferences(): com.example.data.backup.BackupPreferencesDto {
+        val prefs = context.settingsDataStore.data.first()
+        val rawTheme = prefs[appThemePref]
+        val resolvedTheme = if (rawTheme != null) {
+            AppTheme.fromStorageKey(rawTheme)
+        } else {
+            when (prefs[themeModePref]) {
+                ThemeMode.DARK.name -> AppTheme.WARM_CHARCOAL
+                else -> AppTheme.CRISP_CREAM
+            }
+        }
+        val reminder = extractReminderPreferences(prefs)
+        return com.example.data.backup.BackupPreferencesDto(
+            appTheme = resolvedTheme.storageKey,
+            language = AppLanguage.fromTag(prefs[languagePref]).tag,
+            reducedMotion = prefs[reducedMotionPref],
+            winterSnowEnabled = prefs[winterSnowEnabledPref] ?: true,
+            notificationsEnabled = reminder.enabled,
+            reminderHour = reminder.hour,
+            reminderMinute = reminder.minute,
+            reminderIgnoredCount = reminder.ignoredCount,
+            reminderPaused = reminder.isPausedDueToInactivity,
+            lastReadingActivityAt = reminder.lastReadingActivityAt,
+            lastReminderSentAt = reminder.lastReminderSentAt,
+            nextReminderTriggerAt = reminder.nextScheduledTriggerAt
+        )
+    }
+
+    /**
+     * Restores non-sensitive user preferences from a validated backup payload.
+     * Existing `gemini_api_key` and onboarding completion state are NEVER modified.
+     */
+    suspend fun restoreNonSensitivePreferences(snapshot: com.example.data.backup.BackupPreferencesDto) {
+        val resolvedTheme = AppTheme.fromStorageKey(snapshot.appTheme)
+        val resolvedLanguage = AppLanguage.fromTag(snapshot.language)
+        context.settingsDataStore.edit { prefs ->
+            prefs[appThemePref] = resolvedTheme.storageKey
+            prefs[themeModePref] = if (resolvedTheme.isDark) ThemeMode.DARK.name else ThemeMode.LIGHT.name
+            prefs[languagePref] = resolvedLanguage.tag
+            if (snapshot.reducedMotion != null) {
+                prefs[reducedMotionPref] = snapshot.reducedMotion
+            } else {
+                prefs.remove(reducedMotionPref)
+            }
+            prefs[winterSnowEnabledPref] = snapshot.winterSnowEnabled
+            prefs[notificationsEnabledPref] = snapshot.notificationsEnabled
+            prefs[reminderHourPref] = snapshot.reminderHour.coerceIn(0, 23)
+            prefs[reminderMinutePref] = snapshot.reminderMinute.coerceIn(0, 59)
+            prefs[reminderIgnoredCountPref] = snapshot.reminderIgnoredCount.coerceAtLeast(0)
+            prefs[reminderPausedPref] = snapshot.reminderPaused
+            prefs[lastReadingActivityAtPref] = snapshot.lastReadingActivityAt.coerceAtLeast(0L)
+            prefs[lastReminderSentAtPref] = snapshot.lastReminderSentAt.coerceAtLeast(0L)
+            prefs[nextReminderTriggerAtPref] = snapshot.nextReminderTriggerAt.coerceAtLeast(0L)
+        }
+    }
+
     private fun extractReminderPreferences(prefs: Preferences): ReminderPreferences {
         return ReminderPreferences(
             enabled = prefs[notificationsEnabledPref] ?: false,

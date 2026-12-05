@@ -13,6 +13,7 @@ import com.example.data.local.dao.ReadingDao
 import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.dao.UserProgressDao
 import com.example.data.local.dao.VocabularyDao
+import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
 import com.example.data.local.entity.StudyStatsEntity
@@ -25,9 +26,10 @@ import com.example.data.local.entity.VocabularyEntity
         QuestionEntity::class,
         VocabularyEntity::class,
         UserProgressEntity::class,
-        StudyStatsEntity::class
+        StudyStatsEntity::class,
+        QualifiedStudyDayEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -82,6 +84,27 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `qualified_study_days` (
+                        `date` TEXT NOT NULL,
+                        PRIMARY KEY(`date`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `qualified_study_days` (`date`)
+                    SELECT `lastQualifiedStreakDate`
+                    FROM `study_stats`
+                    WHERE `lastQualifiedStreakDate` != ''
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -90,7 +113,7 @@ abstract class TopikDatabase : RoomDatabase() {
                     "topik_database.db"
                 )
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 .also { INSTANCE = it }

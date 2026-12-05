@@ -7,24 +7,44 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.repository.ReadingRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class CookieJarViewModel(
-    readingRepository: ReadingRepository
+    private val readingRepository: ReadingRepository
 ) : ViewModel() {
 
-    val uiState: StateFlow<StudyProgressSummary> = readingRepository.getStudyStats()
+    private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
+
+    val uiState: StateFlow<StudyProgressSummary> = combine(
+        readingRepository.getStudyStats().distinctUntilChanged(),
+        clockTickMillis
+    ) { snapshot, nowMillis ->
+        StudyProgressCalculator.calculate(snapshot, nowMillis = nowMillis)
+    }
         .distinctUntilChanged()
-        .map { snapshot -> StudyProgressCalculator.calculate(snapshot) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = StudyProgressCalculator.calculate(StudyStatsSnapshot())
         )
+
+    init {
+        refreshStaleStats()
+    }
+
+    fun refreshStaleStats(nowMillis: Long = System.currentTimeMillis()) {
+        clockTickMillis.value = nowMillis
+        viewModelScope.launch(Dispatchers.IO) {
+            readingRepository.refreshStaleStudyStats(nowMillis)
+        }
+    }
 
     class Factory(
         private val readingRepository: ReadingRepository

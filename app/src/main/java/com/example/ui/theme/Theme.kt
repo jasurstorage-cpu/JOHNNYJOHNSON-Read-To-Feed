@@ -53,14 +53,14 @@ val CrispCreamPalette = ReedPalette(
     sheetBackground = CrispCreamSheetBackground,
     surface = CrispCreamSurface,
     cardSurface = CrispCreamCardSurface,
-    surfaceSoft = CrispCreamSheetBackground,
+    surfaceSoft = CrispCreamMutedSurface,
     accentDark = CrispCreamPrimaryInk,
     onAccentDark = CrispCreamBackground,
     textPrimary = CrispCreamPrimaryInk,
     textSecondary = CrispCreamSecondaryText,
     borderSubtle = CrispCreamBorderSubtle,
     borderStrong = CrispCreamBorderStrong,
-    sheetOptionSurface = CrispCreamPrimaryInk,
+    sheetOptionSurface = CrispCreamSheetOptionSurface,
     scrim = Color.Black.copy(alpha = 0.22f),
     progressTrack = CrispCreamMutedSurface,
     progressFill = CrispCreamPrimaryInk,
@@ -88,7 +88,7 @@ val WarmCharcoalPalette = ReedPalette(
     textSecondary = WarmCharcoalSecondaryText,
     borderSubtle = WarmCharcoalBorderSubtle,
     borderStrong = WarmCharcoalBorderStrong,
-    sheetOptionSurface = WarmCharcoalPrimaryInk,
+    sheetOptionSurface = WarmCharcoalSheetOptionSurface,
     scrim = Color.Black.copy(alpha = 0.45f),
     progressTrack = WarmCharcoalMutedSurface,
     progressFill = WarmCharcoalPrimaryInk,
@@ -179,15 +179,6 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     val surface by animateColorAsState(targetPalette.surface, animSpec, label = "surface")
     val cardSurface by animateColorAsState(targetPalette.cardSurface, animSpec, label = "cardSurface")
     val surfaceSoft by animateColorAsState(targetPalette.surfaceSoft, animSpec, label = "surfaceSoft")
-    val accentDark by animateColorAsState(targetPalette.accentDark, animSpec, label = "accentDark")
-    val onAccentDark by animateColorAsState(targetPalette.onAccentDark, animSpec, label = "onAccentDark")
-    val textPrimary by animateColorAsState(targetPalette.textPrimary, animSpec, label = "textPrimary")
-    val textSecondary by animateColorAsState(targetPalette.textSecondary, animSpec, label = "textSecondary")
-    val borderSubtle by animateColorAsState(targetPalette.borderSubtle, animSpec, label = "borderSubtle")
-    val borderStrong by animateColorAsState(targetPalette.borderStrong, animSpec, label = "borderStrong")
-    val sheetOptionSurface by animateColorAsState(targetPalette.sheetOptionSurface, animSpec, label = "sheetOpt")
-    val progressTrack by animateColorAsState(targetPalette.progressTrack, animSpec, label = "progressTrack")
-    val progressFill by animateColorAsState(targetPalette.progressFill, animSpec, label = "progressFill")
 
     return targetPalette.copy(
         headerBackground = headerBackground,
@@ -195,15 +186,6 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
         sheetBackground = sheetBackground,
         surface = surface,
         cardSurface = cardSurface,
-        surfaceSoft = surfaceSoft,
-        accentDark = accentDark,
-        onAccentDark = onAccentDark,
-        textPrimary = textPrimary,
-        textSecondary = textSecondary,
-        borderSubtle = borderSubtle,
-        borderStrong = borderStrong,
-        sheetOptionSurface = sheetOptionSurface,
-        progressTrack = progressTrack,
-        progressFill = progressFill
+        surfaceSoft = surfaceSoft
     )
 }

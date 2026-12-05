@@ -146,6 +146,22 @@ class ReadingRepositoryImpl(
         }
     }
 
+    override fun getQualifiedStudyDates(): Flow<List<String>> {
+        return studyStatsDao?.observeQualifiedDates() ?: flowOf(emptyList())
+    }
+
+    override suspend fun refreshStaleStudyStats(timestampMillis: Long) {
+        val weekId = LocalDayUtil.localIsoWeekId(timestampMillis)
+        val todayDate = LocalDayUtil.localDateString(timestampMillis)
+        val yesterdayDate = LocalDayUtil.yesterdayDateString(timestampMillis)
+        studyStatsDao?.refreshStaleRollovers(
+            currentWeekId = weekId,
+            todayDate = todayDate,
+            yesterdayDate = yesterdayDate,
+            updatedAt = timestampMillis
+        )
+    }
+
     override fun getStudyStats(): Flow<StudyStatsSnapshot> {
         return studyStatsDao?.observeStats()?.map { it?.toDomain() ?: StudyStatsSnapshot() }
             ?: flowOf(StudyStatsSnapshot())

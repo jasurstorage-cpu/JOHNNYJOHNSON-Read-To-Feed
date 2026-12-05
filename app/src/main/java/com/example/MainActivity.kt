@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.TopikDataLocator
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
         val reminderScheduler = TopikDataLocator.provideReminderScheduler(applicationContext)
         val sampleArticleSeeder = TopikDataLocator.provideSampleArticleSeeder(applicationContext)
         val studyTimeRecorder = TopikDataLocator.provideStudyTimeRecorder(applicationContext)
+        val backupManager = TopikDataLocator.provideBackupManager(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
@@ -151,7 +153,8 @@ class MainActivity : ComponentActivity() {
                 factory = SettingsViewModel.Factory(
                     dataStore = settingsDataStore,
                     defaultReducedMotion = isLowRamDevice,
-                    reminderScheduler = reminderScheduler
+                    reminderScheduler = reminderScheduler,
+                    backupManager = backupManager
                 )
             )
             val onboardingGateState by settingsViewModel.onboardingGateState.collectAsStateWithLifecycle()
@@ -214,8 +217,7 @@ class MainActivity : ComponentActivity() {
 
                         val createReadingViewModel: CreateReadingViewModel = viewModel(
                             factory = CreateReadingViewModel.Factory(
-                                readingRepository = readingRepository,
-                                onReadingActivity = { reminderScheduler.recordReadingActivity() }
+                                readingRepository = readingRepository
                             )
                         )
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
@@ -343,8 +345,7 @@ class MainActivity : ComponentActivity() {
                                 onFlushStudySeconds = { seconds ->
                                     studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
                                 },
-                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
-                                onExitSession = studyTimeRecorder::clearArticleSessionAsync
+                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync
                             )
                         }
 
@@ -512,7 +513,19 @@ class MainActivity : ComponentActivity() {
                         }
                             }
 
-                            if (LocalWinterSnowEnabled.current && appTheme == AppTheme.WARM_CHARCOAL) {
+                            val currentBackStackEntry by navController.currentBackStackEntryAsState()
+                            val currentRoute = currentBackStackEntry?.destination?.route
+                            val isSnowSuppressedRoute = currentRoute != null && (
+                                currentRoute == Routes.READER ||
+                                    currentRoute == Routes.SESSION_REVIEW ||
+                                    currentRoute.startsWith("reader_screen/") ||
+                                    currentRoute.startsWith("session_review/")
+                                )
+                            if (
+                                LocalWinterSnowEnabled.current &&
+                                appTheme == AppTheme.WARM_CHARCOAL &&
+                                !isSnowSuppressedRoute
+                            ) {
                                 WinterSnowLayer(modifier = Modifier.fillMaxSize())
                             }
                         }

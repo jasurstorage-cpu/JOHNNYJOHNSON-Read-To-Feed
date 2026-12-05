@@ -131,4 +131,10 @@ interface ReadingDao {
 
     @Query("SELECT createdAt FROM readings WHERE id != :excludedId ORDER BY createdAt DESC")
     fun getRecentReadingTimestamps(excludedId: String): Flow<List<Long>>
+
+    @Query("SELECT * FROM readings ORDER BY createdAt ASC")
+    suspend fun getAllReadingsOnce(): List<ReadingEntity>
+
+    @Query("DELETE FROM readings")
+    suspend fun deleteAllReadings()
 }

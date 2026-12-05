@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.runtime.Composable
@@ -48,10 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -90,6 +97,11 @@ import com.example.ui.theme.ReedTextField
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.reedMinTouchTarget
+import com.example.data.backup.BackupManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.charset.StandardCharsets
 import java.text.DateFormat as JavaDateFormat
 import java.text.DateFormatSymbols
 import java.util.Calendar
@@ -109,14 +121,62 @@ fun SettingsScreen(
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
+    val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
 
-    var apiKeyInput by remember { mutableStateOf("") }
-    var isKeyVisible by remember { mutableStateOf(false) }
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
     }
     var showPermissionDeniedHint by remember { mutableStateOf(false) }
     var showTimePickerDialog by remember { mutableStateOf(false) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val jsonResult = viewModel.buildBackupJson()
+                if (jsonResult.isFailure) {
+                    viewModel.reportExportResult(success = false)
+                    return@launch
+                }
+                val writeResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val outputStream = runCatching {
+                            context.contentResolver.openOutputStream(uri, "wt")
+                        }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
+                            ?: error("Unable to open backup output stream")
+                        outputStream.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
+                            writer.write(jsonResult.getOrThrow())
+                            writer.flush()
+                        }
+                    }
+                }
+                viewModel.reportExportResult(success = writeResult.isSuccess)
+            }
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val inputStream = context.contentResolver.openInputStream(uri)
+                            ?: error("Unable to open backup input stream")
+                        inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                    }
+                }
+                if (readResult.isSuccess) {
+                    viewModel.prepareRestoreFromJson(readResult.getOrThrow())
+                } else {
+                    viewModel.reportRestoreReadError()
+                }
+            }
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -158,26 +218,29 @@ fun SettingsScreen(
         }
     }
 
-    val formattedReminderTime = remember(reminderPrefs.hour, reminderPrefs.minute, appLanguage) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, reminderPrefs.hour)
-            set(Calendar.MINUTE, reminderPrefs.minute)
-            set(Calendar.SECOND, 0)
-        }
-        JavaDateFormat.getTimeInstance(
-            JavaDateFormat.SHORT,
-            Locale.forLanguageTag(appLanguage.tag)
-        ).format(cal.time)
-    }
-
-    LaunchedEffect(savedKey) {
-        if (apiKeyInput.isEmpty() && savedKey.isNotEmpty()) {
-            apiKeyInput = savedKey
+    val is24HourFormat = DateFormat.is24HourFormat(context)
+    val formattedReminderTime = remember(reminderPrefs.hour, reminderPrefs.minute, appLanguage, is24HourFormat) {
+        if (is24HourFormat) {
+            String.format(Locale.US, "%02d:%02d", reminderPrefs.hour.coerceIn(0, 23), reminderPrefs.minute.coerceIn(0, 59))
+        } else {
+            val hour24 = reminderPrefs.hour.coerceIn(0, 23)
+            val minute = reminderPrefs.minute.coerceIn(0, 59)
+            val displayHour = when (val h = hour24 % 12) {
+                0 -> 12
+                else -> h
+            }
+            val amPmStrings = DateFormatSymbols.getInstance(Locale.forLanguageTag(appLanguage.tag)).amPmStrings
+            val suffix = if (hour24 < 12) amPmStrings.getOrElse(0) { "AM" } else amPmStrings.getOrElse(1) { "PM" }
+            String.format(Locale.US, "%d:%02d %s", displayHour, minute, suffix)
         }
     }
 
     BackHandler {
-        onBackClick()
+        if (backupUiState.pendingRestorePayload != null) {
+            viewModel.cancelPendingRestore()
+        } else {
+            onBackClick()
+        }
     }
 
     Box(
@@ -188,6 +251,7 @@ fun SettingsScreen(
         WarmCharcoalBottomSnowdrift(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(110.dp)
         )
@@ -230,15 +294,11 @@ fun SettingsScreen(
 
         ReedText(
             text = stringResource(R.string.settings_title),
-            style = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) {
-                ReedTheme.typography.headlineLarge
-            } else {
-                ReedTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 32.sp,
-                    letterSpacing = (-0.8).sp
-                )
-            },
+            style = ReedTheme.typography.headlineLarge.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 32.sp,
+                letterSpacing = (-0.8).sp
+            ),
             color = ReedTheme.colors.textPrimary,
             modifier = Modifier
                 .padding(horizontal = 24.dp, vertical = 4.dp)
@@ -423,17 +483,23 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val isSnowToggleInteractive = appTheme == AppTheme.WARM_CHARCOAL
             ReedSurface(
                 shape = RoundedCornerShape(20.dp),
                 color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                border = BorderStroke(
+                    1.dp,
+                    if (isSnowToggleInteractive) ReedTheme.colors.borderStrong else ReedTheme.colors.borderSubtle
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .reedMinTouchTarget()
-                        .clickable { viewModel.setWinterSnowEnabled(!isWinterSnowEnabled) }
+                        .clickable(enabled = isSnowToggleInteractive) {
+                            viewModel.setWinterSnowEnabled(!isWinterSnowEnabled)
+                        }
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .testTag("winter_snow_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -449,10 +515,16 @@ fun SettingsScreen(
                             style = ReedTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = ReedTheme.colors.textPrimary
+                            color = if (isSnowToggleInteractive) {
+                                ReedTheme.colors.textPrimary
+                            } else {
+                                ReedTheme.colors.textSecondary
+                            }
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         val snowSubtitle = when {
+                            !isSnowToggleInteractive ->
+                                stringResource(R.string.settings_winter_snow_charcoal_only)
                             isReducedMotion && isWinterSnowEnabled ->
                                 stringResource(R.string.settings_winter_snow_paused_motion)
                             isWinterSnowEnabled ->
@@ -469,7 +541,8 @@ fun SettingsScreen(
                     }
 
                     ReedSwitch(
-                        checked = isWinterSnowEnabled,
+                        checked = isSnowToggleInteractive && isWinterSnowEnabled,
+                        enabled = isSnowToggleInteractive,
                         onCheckedChange = { enabled ->
                             viewModel.setWinterSnowEnabled(enabled)
                         },
@@ -786,94 +859,156 @@ fun SettingsScreen(
             ReedDivider(color = ReedTheme.colors.borderStrong)
             Spacer(modifier = Modifier.height(24.dp))
 
+            ApiKeySection(
+                savedKey = savedKey,
+                showSavedFeedback = showSavedFeedback,
+                onClearSavedFeedback = viewModel::clearSavedFeedback,
+                onSaveApiKey = viewModel::saveApiKey
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+            ReedDivider(color = ReedTheme.colors.borderStrong)
+            Spacer(modifier = Modifier.height(24.dp))
+
             ReedText(
-                text = stringResource(R.string.settings_ai_section),
+                text = stringResource(R.string.settings_backup_section),
                 style = ReedTheme.typography.labelMedium.copy(
                     letterSpacing = 1.4.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = ReedTheme.colors.textSecondary
+                color = ReedTheme.colors.textSecondary,
+                modifier = Modifier.testTag("settings_backup_section")
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            ReedText(
-                text = stringResource(R.string.settings_ai_description),
-                style = ReedTheme.typography.bodyMedium,
-                color = ReedTheme.colors.textPrimary
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            ReedTextField(
-                value = apiKeyInput,
-                onValueChange = {
-                    apiKeyInput = it
-                    viewModel.clearSavedFeedback()
-                },
-                placeholder = {
+            ReedSurface(
+                shape = RoundedCornerShape(20.dp),
+                color = ReedTheme.colors.surface,
+                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
                     ReedText(
-                        text = stringResource(R.string.settings_api_key_placeholder),
-                        style = ReedTheme.typography.bodyLarge,
+                        text = stringResource(R.string.settings_backup_description),
+                        style = ReedTheme.typography.bodySmall,
                         color = ReedTheme.colors.textSecondary
                     )
-                },
-                singleLine = true,
-                visualTransformation = if (isKeyVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    ReedIconButton(onClick = { isKeyVisible = !isKeyVisible }) {
-                        ReedIcon(
-                            imageVector = if (isKeyVisible) {
-                                Icons.Default.VisibilityOff
-                            } else {
-                                Icons.Default.Visibility
-                            },
-                            contentDescription = if (isKeyVisible) {
-                                stringResource(R.string.settings_hide_api_key)
-                            } else {
-                                stringResource(R.string.settings_show_api_key)
-                            },
-                            tint = ReedTheme.colors.textSecondary
-                        )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    ReedButton(
+                        onClick = {
+                            viewModel.clearBackupFeedback()
+                            val launched = runCatching {
+                                exportBackupLauncher.launch(BackupManager.defaultBackupFileName())
+                            }
+                            if (launched.isFailure) {
+                                viewModel.reportExportResult(success = false)
+                            }
+                        },
+                        enabled = !backupUiState.isBusy,
+                        shape = CircleShape,
+                        containerColor = ReedTheme.colors.accentDark,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("backup_export_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ReedIcon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                tint = ReedTheme.colors.onAccentDark,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            ReedText(
+                                text = stringResource(R.string.settings_backup_export),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.onAccentDark
+                            )
+                        }
                     }
-                },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = ReedTheme.colors.surface,
-                focusedBorderColor = ReedTheme.colors.accentDark,
-                unfocusedBorderColor = ReedTheme.colors.borderStrong,
-                textColor = ReedTheme.colors.textPrimary,
-                cursorColor = ReedTheme.colors.accentDark,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_api_key_input")
-            )
 
-            Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-            ReedButton(
-                onClick = { viewModel.saveApiKey(apiKeyInput) },
-                shape = CircleShape,
-                containerColor = ReedTheme.colors.accentDark,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .testTag("save_api_key_btn")
-            ) {
-                ReedText(
-                    text = if (showSavedFeedback) {
-                        stringResource(R.string.settings_api_key_saved)
-                    } else {
-                        stringResource(R.string.settings_save_api_key)
-                    },
-                    style = ReedTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = ReedTheme.colors.onAccentDark
-                )
+                    ReedSurface(
+                        onClick = {
+                            viewModel.clearBackupFeedback()
+                            val launched = runCatching {
+                                restoreBackupLauncher.launch(arrayOf("application/json"))
+                            }
+                            if (launched.isFailure) {
+                                viewModel.reportRestoreReadError()
+                            }
+                        },
+                        enabled = !backupUiState.isBusy,
+                        shape = CircleShape,
+                        color = ReedTheme.colors.background,
+                        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("backup_restore_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                        ) {
+                            ReedIcon(
+                                imageVector = Icons.Default.FileUpload,
+                                contentDescription = null,
+                                tint = ReedTheme.colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            ReedText(
+                                text = stringResource(R.string.settings_backup_restore),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary
+                            )
+                        }
+                    }
+
+                    val feedback = backupUiState.feedback
+                    if (feedback != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ReedSurface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ReedTheme.colors.background,
+                            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_feedback_banner")
+                        ) {
+                            ReedText(
+                                text = when (feedback) {
+                                    BackupFeedback.EXPORT_SUCCESS -> stringResource(R.string.settings_backup_export_success)
+                                    BackupFeedback.EXPORT_ERROR -> stringResource(R.string.settings_backup_export_error)
+                                    BackupFeedback.INVALID_BACKUP_FILE -> stringResource(R.string.settings_backup_invalid_file)
+                                    BackupFeedback.RESTORE_SUCCESS -> stringResource(R.string.settings_backup_restore_success)
+                                    BackupFeedback.RESTORE_ERROR -> stringResource(R.string.settings_backup_restore_error)
+                                },
+                                style = ReedTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = ReedTheme.colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -945,6 +1080,103 @@ fun SettingsScreen(
                         tint = ReedTheme.colors.textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            }
+        }
+    }
+
+    if (backupUiState.pendingRestorePayload != null) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .pointerInput(Unit) { detectTapGestures { viewModel.cancelPendingRestore() } }
+                .padding(horizontal = 24.dp)
+                .testTag("restore_confirm_backdrop")
+        ) {
+            ReedSurface(
+                shape = RoundedCornerShape(20.dp),
+                color = ReedTheme.colors.surface,
+                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 400.dp)
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .testTag("restore_confirm_modal")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp)
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.settings_backup_restore_confirm_title),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = ReedTheme.colors.textSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ReedText(
+                        text = stringResource(R.string.settings_backup_restore_confirm_message),
+                        style = ReedTheme.typography.bodyMedium,
+                        color = ReedTheme.colors.textPrimary
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ReedSurface(
+                            onClick = { viewModel.cancelPendingRestore() },
+                            shape = CircleShape,
+                            color = ReedTheme.colors.background,
+                            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                            modifier = Modifier
+                                .weight(1f)
+                                .reedMinTouchTarget()
+                                .testTag("restore_confirm_cancel_btn")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                ReedText(
+                                    text = stringResource(R.string.common_cancel),
+                                    style = ReedTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = ReedTheme.colors.textPrimary
+                                )
+                            }
+                        }
+
+                        ReedButton(
+                            onClick = { viewModel.confirmPendingRestore() },
+                            shape = CircleShape,
+                            containerColor = ReedTheme.colors.accentDark,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("restore_confirm_proceed_btn")
+                        ) {
+                            ReedText(
+                                text = stringResource(R.string.settings_backup_restore_action),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.onAccentDark
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1161,6 +1393,113 @@ private fun TimeUnitStepper(
                 modifier = Modifier.size(24.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun ApiKeySection(
+    savedKey: String,
+    showSavedFeedback: Boolean,
+    onClearSavedFeedback: () -> Unit,
+    onSaveApiKey: (String) -> Unit
+) {
+    var apiKeyInput by remember { mutableStateOf(savedKey) }
+    var isKeyVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(savedKey) {
+        if (apiKeyInput.isEmpty() && savedKey.isNotEmpty()) {
+            apiKeyInput = savedKey
+        }
+    }
+
+    ReedText(
+        text = stringResource(R.string.settings_ai_section),
+        style = ReedTheme.typography.labelMedium.copy(
+            letterSpacing = 1.4.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = ReedTheme.colors.textSecondary
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    ReedText(
+        text = stringResource(R.string.settings_ai_description),
+        style = ReedTheme.typography.bodyMedium,
+        color = ReedTheme.colors.textPrimary
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    ReedTextField(
+        value = apiKeyInput,
+        onValueChange = {
+            apiKeyInput = it
+            onClearSavedFeedback()
+        },
+        placeholder = {
+            ReedText(
+                text = stringResource(R.string.settings_api_key_placeholder),
+                style = ReedTheme.typography.bodyLarge,
+                color = ReedTheme.colors.textSecondary
+            )
+        },
+        singleLine = true,
+        visualTransformation = if (isKeyVisible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        trailingIcon = {
+            ReedIconButton(onClick = { isKeyVisible = !isKeyVisible }) {
+                ReedIcon(
+                    imageVector = if (isKeyVisible) {
+                        Icons.Default.VisibilityOff
+                    } else {
+                        Icons.Default.Visibility
+                    },
+                    contentDescription = if (isKeyVisible) {
+                        stringResource(R.string.settings_hide_api_key)
+                    } else {
+                        stringResource(R.string.settings_show_api_key)
+                    },
+                    tint = ReedTheme.colors.textSecondary
+                )
+            }
+        },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = ReedTheme.colors.surface,
+        focusedBorderColor = ReedTheme.colors.accentDark,
+        unfocusedBorderColor = ReedTheme.colors.borderStrong,
+        textColor = ReedTheme.colors.textPrimary,
+        cursorColor = ReedTheme.colors.accentDark,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_api_key_input")
+    )
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    ReedButton(
+        onClick = { onSaveApiKey(apiKeyInput) },
+        shape = CircleShape,
+        containerColor = ReedTheme.colors.accentDark,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .testTag("save_api_key_btn")
+    ) {
+        ReedText(
+            text = if (showSavedFeedback) {
+                stringResource(R.string.settings_api_key_saved)
+            } else {
+                stringResource(R.string.settings_save_api_key)
+            },
+            style = ReedTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = ReedTheme.colors.onAccentDark
+        )
     }
 }
 

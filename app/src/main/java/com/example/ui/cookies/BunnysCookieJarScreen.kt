@@ -31,9 +31,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.RabbitGrowthStage
@@ -78,9 +86,60 @@ fun BunnysCookieJarScreen(
     val reducedMotion = LocalReducedMotion.current
     val language = LocalAppLanguage.current
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshStaleStats()
+    }
+
+    var hasInitializedRing by remember { mutableStateOf(false) }
+    var displayedStageIndex by remember { mutableIntStateOf(summary.stage.index) }
+    var ringTargetProgress by remember { mutableFloatStateOf(summary.stageProgress.coerceIn(0f, 1f)) }
+    var ringSnapInstant by remember { mutableStateOf(false) }
+
+    LaunchedEffect(summary.stage.index, summary.stageProgress, reducedMotion) {
+        try {
+            if (!hasInitializedRing) {
+                displayedStageIndex = summary.stage.index
+                ringSnapInstant = true
+                ringTargetProgress = summary.stageProgress.coerceIn(0f, 1f)
+                hasInitializedRing = true
+                delay(16L)
+                ringSnapInstant = false
+                return@LaunchedEffect
+            }
+
+            val targetStageIndex = summary.stage.index
+            val targetProgress = summary.stageProgress.coerceIn(0f, 1f)
+            if (targetStageIndex > displayedStageIndex) {
+                if (reducedMotion) {
+                    displayedStageIndex = targetStageIndex
+                    ringSnapInstant = true
+                    ringTargetProgress = targetProgress
+                } else {
+                    while (displayedStageIndex < targetStageIndex) {
+                        ringSnapInstant = false
+                        ringTargetProgress = 1f
+                        delay(720L)
+                        displayedStageIndex += 1
+                        ringSnapInstant = true
+                        ringTargetProgress = 0f
+                        delay(32L)
+                    }
+                    ringSnapInstant = false
+                    ringTargetProgress = targetProgress
+                }
+            } else {
+                displayedStageIndex = targetStageIndex
+                ringSnapInstant = reducedMotion
+                ringTargetProgress = targetProgress
+            }
+        } finally {
+            ringSnapInstant = false
+        }
+    }
+
     val animatedRingProgress: State<Float> = animateFloatAsState(
-        targetValue = summary.stageProgress.coerceIn(0f, 1f),
-        animationSpec = if (reducedMotion) {
+        targetValue = ringTargetProgress.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion || ringSnapInstant) {
             snap()
         } else {
             tween(durationMillis = 700, easing = FastOutSlowInEasing)

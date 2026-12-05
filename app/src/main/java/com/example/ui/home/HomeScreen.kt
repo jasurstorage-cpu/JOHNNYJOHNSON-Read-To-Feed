@@ -1,5 +1,6 @@
 package com.example.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -89,6 +90,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
@@ -145,6 +148,10 @@ fun HomeScreen(
     val reducedMotion = LocalReducedMotion.current
     var isMenuExpanded by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = isMenuExpanded) {
+        isMenuExpanded = false
+    }
+
     val successState = uiState as? HomeUiState.Success
     val latestSuccessState by rememberUpdatedState(successState)
 
@@ -155,15 +162,12 @@ fun HomeScreen(
     var weeklyTargetProgress by remember { mutableFloatStateOf(0f) }
     var visibleQuizBonus by remember { mutableStateOf<QuizBonusEvent?>(null) }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshStaleStats()
+    }
+
     if (successState != null) {
         val currentSummary = successState.studyProgress
-        if (!hasInitializedBaseline) {
-            val baseline = viewModel.getReturnAnimationBaseline(currentSummary)
-            displayedRingStageIndex = baseline.stageIndex
-            ringTargetProgress = baseline.stageProgress
-            weeklyTargetProgress = baseline.weeklyProgress
-            hasInitializedBaseline = true
-        }
 
         LaunchedEffect(
             currentSummary.stage.index,
@@ -171,52 +175,69 @@ fun HomeScreen(
             currentSummary.weeklyProgress,
             reducedMotion
         ) {
-            val crossedStageUp = currentSummary.stage.index > displayedRingStageIndex
-            if (crossedStageUp) {
-                if (reducedMotion) {
-                    displayedRingStageIndex = currentSummary.stage.index
+            try {
+                if (!hasInitializedBaseline) {
+                    val baseline = viewModel.getReturnAnimationBaseline(currentSummary)
+                    displayedRingStageIndex = baseline.stageIndex
                     ringSnapInstant = true
-                    ringTargetProgress = currentSummary.stageProgress
-                    weeklyTargetProgress = currentSummary.weeklyProgress
-                } else {
-                    delay(120L)
+                    ringTargetProgress = baseline.stageProgress
+                    weeklyTargetProgress = baseline.weeklyProgress
+                    hasInitializedBaseline = true
+                    delay(16L)
                     ringSnapInstant = false
-                    ringTargetProgress = 1f
-                    weeklyTargetProgress = currentSummary.weeklyProgress
-                    delay(920L)
-                    displayedRingStageIndex = currentSummary.stage.index
-                    ringSnapInstant = true
-                    ringTargetProgress = 0f
-                    delay(32L)
-                    ringSnapInstant = false
-                    ringTargetProgress = currentSummary.stageProgress
                 }
-            } else {
-                displayedRingStageIndex = currentSummary.stage.index
-                val needsAnimation = ringTargetProgress != currentSummary.stageProgress ||
-                    weeklyTargetProgress != currentSummary.weeklyProgress
-                if (needsAnimation && !reducedMotion) {
-                    delay(120L)
-                }
-                ringSnapInstant = reducedMotion
-                ringTargetProgress = currentSummary.stageProgress
-                weeklyTargetProgress = currentSummary.weeklyProgress
-            }
 
-            viewModel.recordDisplayedStudyProgress(
-                stageIndex = currentSummary.stage.index,
-                stageProgress = currentSummary.stageProgress,
-                weeklyProgress = currentSummary.weeklyProgress
-            )
+                val targetStageIndex = currentSummary.stage.index
+                if (targetStageIndex > displayedRingStageIndex) {
+                    if (reducedMotion) {
+                        displayedRingStageIndex = targetStageIndex
+                        ringSnapInstant = true
+                        ringTargetProgress = currentSummary.stageProgress
+                        weeklyTargetProgress = currentSummary.weeklyProgress
+                    } else {
+                        delay(120L)
+                        weeklyTargetProgress = currentSummary.weeklyProgress
+                        while (displayedRingStageIndex < targetStageIndex) {
+                            ringSnapInstant = false
+                            ringTargetProgress = 1f
+                            delay(920L)
+                            displayedRingStageIndex += 1
+                            ringSnapInstant = true
+                            ringTargetProgress = 0f
+                            delay(32L)
+                        }
+                        ringSnapInstant = false
+                        ringTargetProgress = currentSummary.stageProgress
+                    }
+                } else {
+                    displayedRingStageIndex = targetStageIndex
+                    val needsAnimation = ringTargetProgress != currentSummary.stageProgress ||
+                        weeklyTargetProgress != currentSummary.weeklyProgress
+                    if (needsAnimation && !reducedMotion) {
+                        delay(120L)
+                    }
+                    ringSnapInstant = reducedMotion
+                    ringTargetProgress = currentSummary.stageProgress
+                    weeklyTargetProgress = currentSummary.weeklyProgress
+                }
+
+                viewModel.recordDisplayedStudyProgress(
+                    stageIndex = currentSummary.stage.index,
+                    stageProgress = currentSummary.stageProgress,
+                    weeklyProgress = currentSummary.weeklyProgress
+                )
+            } finally {
+                ringSnapInstant = false
+            }
         }
 
         val bonusTimestamp = successState.pendingQuizBonus?.timestampMs
         LaunchedEffect(bonusTimestamp) {
             val event = successState.pendingQuizBonus ?: return@LaunchedEffect
             visibleQuizBonus = event
-            viewModel.consumeQuizBonus(event.timestampMs)
             delay(2_500L)
             visibleQuizBonus = null
+            viewModel.consumeQuizBonus(event.timestampMs)
         }
     }
 
@@ -477,6 +498,10 @@ private fun CompactHomeLayout(
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 3
         }
+    }
+
+    LaunchedEffect(state.selectedDate) {
+        listState.scrollToItem(0)
     }
 
     LaunchedEffect(shouldLoadMore) {

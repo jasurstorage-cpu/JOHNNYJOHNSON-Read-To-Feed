@@ -106,7 +106,7 @@ fun WinterSnowLayer(
     }
 
     var pausedOffset by remember { mutableFloatStateOf(0f) }
-    var lastRawProgress by remember { mutableFloatStateOf(0f) }
+    val lastRawProgressRef = remember { FloatArray(1) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -114,8 +114,8 @@ fun WinterSnowLayer(
                 Lifecycle.Event.ON_RESUME -> isResumed = true
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     if (isResumed) {
-                        pausedOffset = (pausedOffset + lastRawProgress) % 1f
-                        lastRawProgress = 0f
+                        pausedOffset = (pausedOffset + lastRawProgressRef[0]) % 1f
+                        lastRawProgressRef[0] = 0f
                         isResumed = false
                     }
                 }
@@ -167,7 +167,7 @@ fun WinterSnowLayer(
         rimColors = rimColors,
         progressProvider = {
             if (isResumed) {
-                lastRawProgress = rawProgress
+                lastRawProgressRef[0] = rawProgress
                 (pausedOffset + rawProgress) % 1f
             } else {
                 pausedOffset
@@ -230,13 +230,17 @@ private fun WinterSnowCanvas(
 fun WarmCharcoalBottomSnowdrift(
     modifier: Modifier = Modifier
 ) {
-    if (LocalAppTheme.current != AppTheme.WARM_CHARCOAL) {
+    if (
+        LocalAppTheme.current != AppTheme.WARM_CHARCOAL ||
+        !LocalWinterSnowEnabled.current ||
+        LocalReducedMotion.current
+    ) {
         return
     }
 
     val driftTint = ReedTheme.colors.textPrimary
-    val backWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.10f) }
-    val frontWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.16f) }
+    val backWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.08f) }
+    val frontWaveColor = remember(driftTint) { driftTint.copy(alpha = 0.13f) }
     val backWavePath = remember { Path() }
     val frontWavePath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
@@ -268,33 +272,34 @@ private fun buildSnowdriftPaths(
     backPath: Path,
     frontPath: Path
 ) {
+    // Back wave stays cleanly above front wave across [0, width] so curves never cross.
     backPath.reset()
-    backPath.moveTo(0f, height * 0.62f)
+    backPath.moveTo(0f, height * 0.42f)
     backPath.cubicTo(
-        width * 0.24f, height * 0.42f,
-        width * 0.46f, height * 0.66f,
-        width * 0.68f, height * 0.48f
+        width * 0.24f, height * 0.20f,
+        width * 0.48f, height * 0.44f,
+        width * 0.72f, height * 0.28f
     )
     backPath.cubicTo(
-        width * 0.82f, height * 0.36f,
-        width * 0.94f, height * 0.42f,
-        width, height * 0.50f
+        width * 0.85f, height * 0.19f,
+        width * 0.94f, height * 0.26f,
+        width, height * 0.34f
     )
     backPath.lineTo(width, height)
     backPath.lineTo(0f, height)
     backPath.close()
 
     frontPath.reset()
-    frontPath.moveTo(0f, height * 0.40f)
+    frontPath.moveTo(0f, height * 0.62f)
     frontPath.cubicTo(
-        width * 0.18f, height * 0.22f,
-        width * 0.38f, height * 0.34f,
-        width * 0.58f, height * 0.58f
+        width * 0.22f, height * 0.48f,
+        width * 0.44f, height * 0.70f,
+        width * 0.68f, height * 0.56f
     )
     frontPath.cubicTo(
-        width * 0.74f, height * 0.74f,
-        width * 0.88f, height * 0.56f,
-        width, height * 0.58f
+        width * 0.82f, height * 0.48f,
+        width * 0.93f, height * 0.54f,
+        width, height * 0.60f
     )
     frontPath.lineTo(width, height)
     frontPath.lineTo(0f, height)

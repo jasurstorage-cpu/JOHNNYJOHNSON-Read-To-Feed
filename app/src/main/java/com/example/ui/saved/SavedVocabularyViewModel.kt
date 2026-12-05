@@ -109,13 +109,26 @@ class SavedVocabularyViewModel(
         delimiter: Char = CsvExporter.DEFAULT_DELIMITER
     ): String = CsvExporter.formatVocabularyCsv(words = words, delimiter = delimiter)
 
-    fun markWordsExported(words: List<Vocabulary>) {
+    fun updateWordMeaning(vocabId: String, newMeaning: String) {
+        val trimmed = newMeaning.trim()
+        if (vocabId.isBlank() || trimmed.isBlank()) return
         viewModelScope.launch {
-            words.forEach { vocab ->
-                if (vocab.exportStatus != ExportStatus.Exported) {
-                    vocabularyRepository.updateExportStatus(vocab.id, ExportStatus.Exported)
-                }
-            }
+            vocabularyRepository.updateMeaning(
+                id = vocabId,
+                translation = trimmed
+            )
+        }
+    }
+
+    fun markWordsExported(words: List<Vocabulary>) {
+        val idsToMark = words
+            .asSequence()
+            .filter { it.exportStatus != ExportStatus.Exported }
+            .map { it.id }
+            .toList()
+        if (idsToMark.isEmpty()) return
+        viewModelScope.launch {
+            vocabularyRepository.updateExportStatusBatch(idsToMark, ExportStatus.Exported)
         }
     }
 

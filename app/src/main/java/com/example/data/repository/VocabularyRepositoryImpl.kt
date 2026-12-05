@@ -61,6 +61,12 @@ class VocabularyRepositoryImpl(
         vocabularyDao.updateExportStatus(id, status.name)
     }
 
+    override suspend fun updateExportStatusBatch(ids: List<String>, status: ExportStatus) {
+        if (ids.isNotEmpty()) {
+            vocabularyDao.updateExportStatusBatch(ids, status.name)
+        }
+    }
+
     override suspend fun updateTranslation(
         id: String,
         translation: String,
@@ -73,6 +79,24 @@ class VocabularyRepositoryImpl(
             transcription = transcription,
             status = status.name
         )
+    }
+
+    override suspend fun updateMeaning(
+        id: String,
+        translation: String,
+        status: TranslationStatus
+    ) {
+        vocabularyDao.updateMeaning(
+            id = id,
+            translation = translation.trim(),
+            status = status.name
+        )
+    }
+
+    override suspend fun existsForReading(readingId: String, word: String): Boolean {
+        val clean = word.trim()
+        if (readingId.isBlank() || clean.isBlank()) return false
+        return vocabularyDao.existsForReading(readingId, clean)
     }
 
     override suspend fun saveVocabulary(vocabulary: Vocabulary) {

@@ -87,6 +87,16 @@ interface ReadingRepository {
     fun getActivityTimestamps(): Flow<List<Long>>
 
     /**
+     * Emits local calendar dates ("YYYY-MM-DD") where active reading reached at least 5 minutes (300s).
+     */
+    fun getQualifiedStudyDates(): Flow<List<String>>
+
+    /**
+     * Persists stale Monday ISO-week cookie resets, daily counter resets, and broken streak resets.
+     */
+    suspend fun refreshStaleStudyStats(timestampMillis: Long = System.currentTimeMillis())
+
+    /**
      * Emits full Room study stats snapshot (cookies, time, streak, weekly goal, articles read).
      */
     fun getStudyStats(): Flow<StudyStatsSnapshot>

@@ -474,6 +474,16 @@ class NavigationAndScreensRobolectricTest {
                     )
                 )
             )
+            db.studyStatsDao().insertQualifiedDays(
+                listOf(
+                    com.example.data.local.entity.QualifiedStudyDayEntity(
+                        date = com.example.ui.common.LocalDayUtil.dateStringFromEpochDay(todayEpochDay)
+                    ),
+                    com.example.data.local.entity.QualifiedStudyDayEntity(
+                        date = com.example.ui.common.LocalDayUtil.dateStringFromEpochDay(twoDaysAgoEpochDay)
+                    )
+                )
+            )
         }
 
         try {

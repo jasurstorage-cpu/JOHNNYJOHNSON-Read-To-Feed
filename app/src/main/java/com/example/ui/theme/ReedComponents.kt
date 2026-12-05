@@ -260,6 +260,7 @@ fun ReedSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     checkedTrackColor: Color = ReedTheme.colors.accentDark,
     checkedThumbColor: Color = ReedTheme.colors.onAccentDark,
     checkedBorderColor: Color = ReedTheme.colors.accentDark,
@@ -267,9 +268,10 @@ fun ReedSwitch(
     uncheckedThumbColor: Color = ReedTheme.colors.textSecondary,
     uncheckedBorderColor: Color = ReedTheme.colors.textSecondary
 ) {
-    val trackColor = if (checked) checkedTrackColor else uncheckedTrackColor
-    val thumbColor = if (checked) checkedThumbColor else uncheckedThumbColor
-    val borderColor = if (checked) checkedBorderColor else uncheckedBorderColor
+    val alphaFactor = if (enabled) 1f else 0.4f
+    val trackColor = (if (checked) checkedTrackColor else uncheckedTrackColor).copy(alpha = alphaFactor)
+    val thumbColor = (if (checked) checkedThumbColor else uncheckedThumbColor).copy(alpha = alphaFactor)
+    val borderColor = (if (checked) checkedBorderColor else uncheckedBorderColor).copy(alpha = alphaFactor)
     val thumbSize = if (checked) 24.dp else 16.dp
     val targetOffset = if (checked) 24.dp else 8.dp
     val thumbOffset by if (LocalReducedMotion.current) {
@@ -286,6 +288,7 @@ fun ReedSwitch(
             .border(1.5.dp, borderColor, CircleShape)
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 onValueChange = onCheckedChange,
                 role = Role.Switch
             ),

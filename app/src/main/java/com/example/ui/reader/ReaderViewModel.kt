@@ -22,6 +22,16 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
+enum class WordSaveFeedbackType {
+    SAVED,
+    ALREADY_SAVED
+}
+
+data class WordSaveFeedback(
+    val type: WordSaveFeedbackType,
+    val eventId: Long
+)
+
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
     data class Success(
@@ -124,12 +134,29 @@ class ReaderViewModel(
         }
     }
 
+    private val _wordSaveFeedback = MutableStateFlow<WordSaveFeedback?>(null)
+    val wordSaveFeedback: StateFlow<WordSaveFeedback?> = _wordSaveFeedback
+
+    fun clearWordSaveFeedback(eventId: Long) {
+        _wordSaveFeedback.update { current ->
+            if (current?.eventId == eventId) null else current
+        }
+    }
+
     fun saveWordToVocabulary(word: String, contextSentence: String) {
         val repo = vocabularyRepository ?: return
         val cleanWord = word.trim()
         if (cleanWord.isBlank()) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val alreadyExists = repo.existsForReading(readingId, cleanWord)
+            if (alreadyExists) {
+                _wordSaveFeedback.value = WordSaveFeedback(
+                    type = WordSaveFeedbackType.ALREADY_SAVED,
+                    eventId = now
+                )
+                return@launch
+            }
             repo.saveVocabulary(
                 Vocabulary(
                     id = "vocab-${UUID.randomUUID()}",
@@ -145,6 +172,10 @@ class ReaderViewModel(
                     createdAt = now,
                     updatedAt = now
                 )
+            )
+            _wordSaveFeedback.value = WordSaveFeedback(
+                type = WordSaveFeedbackType.SAVED,
+                eventId = now
             )
             recordActiveReadingSession()
         }

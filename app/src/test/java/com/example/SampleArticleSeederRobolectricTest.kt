@@ -106,7 +106,7 @@ class SampleArticleSeederRobolectricTest {
                 composeRule.onAllNodesWithTag("hero_reading_card").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // 3. Opening Sample article & engaging logs activity dot while streak requires 5 minutes (300s) of active reading
+        // 3. Opening Sample article & tapping one option alone does NOT earn a qualified dot (requires 5 min / 300s active reading)
         composeRule.onNodeWithTag("hero_reading_card").performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodesWithTag("reader_passage_card").fetchSemanticsNodes().isNotEmpty()
@@ -117,13 +117,24 @@ class SampleArticleSeederRobolectricTest {
         composeRule.onNodeWithTag("quiz_option_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("reader_back_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            composeRule.onAllNodesWithTag("calendar_day_active_$todayEpochDay", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+        composeRule.onNodeWithText("0 days", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Ready to start", useUnmergedTree = true).assertIsDisplayed()
+
+        // Reaching 5 minutes (300s) of active reading activates today's calendar dot and 1-day streak
+        runBlocking {
+            repository.addStudySeconds(300L)
+        }
         composeRule.waitUntil(5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("calendar_day_active_$todayEpochDay", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("0 days", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Ready to start", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 day", useUnmergedTree = true).assertIsDisplayed()
 
         // 4. Subsequent seedIfNeeded() never duplicates & deleting sample never resurrects it
         runBlocking {

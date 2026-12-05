@@ -213,7 +213,7 @@ fun OnboardingLanguageScreen(
             ) {
                 OnboardingTopBar(
                     stepNumber = 2,
-                    totalSteps = 4,
+                    totalSteps = 3,
                     onBackClick = onBackClick,
                     backTestTag = "onboarding_language_back_btn"
                 )
@@ -393,7 +393,7 @@ fun OnboardingApiKeyScreen(
             ) {
                 OnboardingTopBar(
                     stepNumber = 3,
-                    totalSteps = 4,
+                    totalSteps = 3,
                     onBackClick = onBackClick,
                     backTestTag = "onboarding_api_key_back_btn"
                 )

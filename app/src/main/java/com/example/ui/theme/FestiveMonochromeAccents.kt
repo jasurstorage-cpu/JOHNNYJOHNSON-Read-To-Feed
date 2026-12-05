@@ -187,17 +187,15 @@ private fun buildFourPointStarPath(
     outerRadius: Float,
     innerRadius: Float
 ) {
+    val safeInner = innerRadius.coerceIn(0f, outerRadius * 0.95f)
+    val d = safeInner * 0.70710677f
     path.reset()
     path.moveTo(cx, cy - outerRadius)
-    path.quadraticTo(cx, cy, cx + outerRadius, cy)
-    path.quadraticTo(cx, cy, cx, cy + outerRadius)
-    path.quadraticTo(cx, cy, cx - outerRadius, cy)
-    path.quadraticTo(cx, cy, cx, cy - outerRadius)
+    path.quadraticTo(cx + d, cy - d, cx + outerRadius, cy)
+    path.quadraticTo(cx + d, cy + d, cx, cy + outerRadius)
+    path.quadraticTo(cx - d, cy + d, cx - outerRadius, cy)
+    path.quadraticTo(cx - d, cy - d, cx, cy - outerRadius)
     path.close()
-    // subtle inner sharpness handled by quadratic curves anchored at center
-    if (innerRadius > 0f) {
-        // Keep path strictly cached with zero allocations
-    }
 }
 
 private fun buildPineSprigPath(

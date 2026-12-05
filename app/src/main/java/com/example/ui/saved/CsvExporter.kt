@@ -7,12 +7,21 @@ import com.example.domain.model.Vocabulary
  */
 object CsvExporter {
     const val DEFAULT_DELIMITER: Char = ','
+    const val UTF8_BOM: Char = '\uFEFF'
+    val HEADER_COLUMNS: List<String> = listOf(
+        "Word",
+        "Translation",
+        "Transcription",
+        "Example",
+        "ExampleTranslation"
+    )
 
     /**
-     * Formats [words] into CSV rows using [delimiter] (comma `,` by default).
+     * Formats [words] into RFC 4180 CSV rows prefixed with a UTF-8 BOM (`\uFEFF`)
+     * and header row using [delimiter] (comma `,` by default) for Excel/Anki compatibility.
      *
      * Columns per row:
-     * word, translation, transcription, example, exampleTranslation
+     * Word, Translation, Transcription, Example, ExampleTranslation
      *
      * Preserves all words, translations, comma-separated synonyms, line breaks,
      * quotes, and whitespace without truncation or distortion.
@@ -22,7 +31,13 @@ object CsvExporter {
         delimiter: Char = DEFAULT_DELIMITER
     ): String {
         if (words.isEmpty()) return ""
-        val sb = StringBuilder(words.size * 64)
+        val sb = StringBuilder(words.size * 64 + 64)
+        sb.append(UTF8_BOM)
+        appendRow(
+            sb = sb,
+            cells = HEADER_COLUMNS,
+            delimiter = delimiter
+        )
         for (item in words) {
             appendRow(
                 sb = sb,

@@ -535,8 +535,12 @@ class ExampleUnitTest {
         val allEntries = seedEntries + complexEntry + emptyTranslationEntry
         val csv = com.example.ui.saved.CsvExporter.formatVocabularyCsv(allEntries)
 
-        // UTF-8 round-trip check
+        // UTF-8 BOM + round-trip check
+        assertTrue(csv.startsWith("\uFEFFWord,Translation,Transcription,Example,ExampleTranslation\n"))
         val utf8Bytes = csv.toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+        assertEquals(0xEF.toByte(), utf8Bytes[0])
+        assertEquals(0xBB.toByte(), utf8Bytes[1])
+        assertEquals(0xBF.toByte(), utf8Bytes[2])
         val decoded = String(utf8Bytes, java.nio.charset.StandardCharsets.UTF_8)
         assertEquals(csv, decoded)
 
@@ -547,11 +551,15 @@ class ExampleUnitTest {
         // Blank translation must remain empty without synthetic dash distortion, whitespace preserved in quotes
         assertTrue(decoded.contains("공백,,,\"  앞뒤 공백  \",\n"))
 
-        // Full RFC 4180 round-trip parse: zero lost/corrupted rows or cells
-        val parsedRows = parseRfc4180Csv(decoded, delimiter = ',')
-        assertEquals(allEntries.size, parsedRows.size)
+        // Full RFC 4180 round-trip parse (stripping leading BOM): header + all data rows preserved
+        val parsedRows = parseRfc4180Csv(decoded.removePrefix("\uFEFF"), delimiter = ',')
+        assertEquals(allEntries.size + 1, parsedRows.size)
+        assertEquals(
+            listOf("Word", "Translation", "Transcription", "Example", "ExampleTranslation"),
+            parsedRows[0]
+        )
         allEntries.forEachIndexed { index, expected ->
-            val row = parsedRows[index]
+            val row = parsedRows[index + 1]
             assertEquals(5, row.size)
             assertEquals(expected.word, row[0])
             assertEquals(expected.translation, row[1])
@@ -577,10 +585,14 @@ class ExampleUnitTest {
             words = listOf(vocab),
             delimiter = ';'
         )
-        assertEquals("\"단어;어휘\";слово, термин;daneo;예문;пример\n", semicolonCsv)
-        val parsed = parseRfc4180Csv(semicolonCsv, delimiter = ';')
-        assertEquals(1, parsed.size)
-        assertEquals(listOf("단어;어휘", "слово, термин", "daneo", "예문", "пример"), parsed[0])
+        assertEquals(
+            "\uFEFFWord;Translation;Transcription;Example;ExampleTranslation\n\"단어;어휘\";слово, термин;daneo;예문;пример\n",
+            semicolonCsv
+        )
+        val parsed = parseRfc4180Csv(semicolonCsv.removePrefix("\uFEFF"), delimiter = ';')
+        assertEquals(2, parsed.size)
+        assertEquals(listOf("Word", "Translation", "Transcription", "Example", "ExampleTranslation"), parsed[0])
+        assertEquals(listOf("단어;어휘", "слово, термин", "daneo", "예문", "пример"), parsed[1])
     }
 
     @Test
@@ -935,6 +947,9 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF2B2118), cream.borderStrong)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF8C7F70), cream.textSecondary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFD5CCB9), cream.progressTrack)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFD5CCB9), cream.surfaceSoft)
+        org.junit.Assert.assertNotEquals(cream.surface, cream.surfaceSoft)
+        org.junit.Assert.assertNotEquals(cream.accentDark, cream.sheetOptionSurface)
         assertEquals(false, cream.isDark)
         assertEquals(false, cream.hasSnow)
         assertEquals(false, cream.hasSnowdrift)
@@ -948,6 +963,7 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFFE8E0CC), charcoal.borderStrong)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF9E9587), charcoal.textSecondary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.surfaceSoft)
+        org.junit.Assert.assertNotEquals(charcoal.accentDark, charcoal.sheetOptionSurface)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.progressTrack)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), charcoal.snowParticleColor)
         assertEquals(0.35f, charcoal.snowAlphaMin, 0.0001f)

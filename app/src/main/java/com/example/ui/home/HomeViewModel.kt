@@ -84,23 +84,18 @@ class HomeViewModel(
     private val isGenerating = MutableStateFlow(false)
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val selectedDate = MutableStateFlow<Long?>(null)
+    private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
     private var lastDisplayedBaseline: StudyAnimationBaseline? = null
 
-    private val activeSessionTimestampsFlow: Flow<List<Long>> = settingsDataStore
-        ?.reminderPreferencesFlow
-        ?.map { prefs ->
-            if (prefs.lastReadingActivityAt > 0L) listOf(prefs.lastReadingActivityAt) else emptyList()
-        }
-        ?.distinctUntilChanged()
-        ?: flowOf(emptyList())
-
     private val activeDatesFlow: Flow<Set<Long>> = combine(
-        readingRepository.getActivityTimestamps(),
-        activeSessionTimestampsFlow,
+        readingRepository.getQualifiedStudyDates(),
         readingRepository.getStudyStats()
-    ) { repoTimestamps, sessionTimestamps, stats ->
-        val days = LocalDayUtil.activeEpochDays(repoTimestamps + sessionTimestamps).toMutableSet()
+    ) { qualifiedDates, stats ->
+        val days = HashSet<Long>(qualifiedDates.size + 1)
+        for (dateStr in qualifiedDates) {
+            LocalDayUtil.epochDayFromDateString(dateStr)?.let(days::add)
+        }
         if (stats.lastQualifiedStreakDate.isNotBlank()) {
             LocalDayUtil.epochDayFromDateString(stats.lastQualifiedStreakDate)?.let(days::add)
         }
@@ -122,9 +117,12 @@ class HomeViewModel(
             }
         }
 
-    private val studyProgressFlow: Flow<StudyProgressSummary> = readingRepository.getStudyStats()
-        .distinctUntilChanged()
-        .map { snapshot -> StudyProgressCalculator.calculate(snapshot) }
+    private val studyProgressFlow: Flow<StudyProgressSummary> = combine(
+        readingRepository.getStudyStats().distinctUntilChanged(),
+        clockTickMillis
+    ) { snapshot, nowMillis ->
+        StudyProgressCalculator.calculate(snapshot, nowMillis = nowMillis)
+    }.distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
@@ -169,10 +167,18 @@ class HomeViewModel(
     )
 
     init {
+        refreshStaleStats()
         sampleArticleSeeder?.let { seeder ->
             viewModelScope.launch(Dispatchers.IO) {
                 seeder.seedIfNeeded()
             }
+        }
+    }
+
+    fun refreshStaleStats(nowMillis: Long = System.currentTimeMillis()) {
+        clockTickMillis.value = nowMillis
+        viewModelScope.launch(Dispatchers.IO) {
+            readingRepository.refreshStaleStudyStats(nowMillis)
         }
     }
 

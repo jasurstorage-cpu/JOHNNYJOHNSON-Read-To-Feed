@@ -62,6 +62,7 @@ fun AboutScreen(
         WarmCharcoalBottomSnowdrift(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(110.dp)
         )
@@ -110,15 +111,11 @@ fun AboutScreen(
             ) {
                 ReedText(
                     text = stringResource(R.string.about_title),
-                    style = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) {
-                        ReedTheme.typography.headlineLarge
-                    } else {
-                        ReedTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 32.sp,
-                            letterSpacing = (-0.8).sp
-                        )
-                    },
+                    style = ReedTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 32.sp,
+                        letterSpacing = (-0.8).sp
+                    ),
                     color = ReedTheme.colors.textPrimary,
                     modifier = Modifier
                         .padding(horizontal = 24.dp, vertical = 4.dp)

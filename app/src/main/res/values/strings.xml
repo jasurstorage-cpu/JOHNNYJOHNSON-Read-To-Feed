@@ -87,6 +87,7 @@
     <string name="settings_winter_snow_on">On · Subtle winter particles in the background</string>
     <string name="settings_winter_snow_off">Off · Background particles disabled</string>
     <string name="settings_winter_snow_paused_motion">Paused while Reduced Motion is active</string>
+    <string name="settings_winter_snow_charcoal_only">Available only with the Warm Charcoal theme</string>
     <string name="settings_language_section">LANGUAGES</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_subtitle">Select interface language</string>
@@ -130,13 +131,13 @@
     <!-- Notifications -->
     <string name="notif_channel_name">Daily Reading Reminders</string>
     <string name="notif_channel_description">Smart reading reminders that adapt to your study rhythm.</string>
-    <string name="notif_title_friendly">Reed to Feed</string>
+    <string name="notif_title_friendly">Read To Feed</string>
     <string name="notif_body_friendly_start">Read for 10 minutes today 📖</string>
-    <string name="notif_title_gentle">Reed to Feed</string>
+    <string name="notif_title_gentle">Read To Feed</string>
     <string name="notif_body_gentle_nudge">A short Korean passage is waiting whenever you have a few minutes.</string>
-    <string name="notif_title_soft">Reed to Feed</string>
+    <string name="notif_title_soft">Read To Feed</string>
     <string name="notif_body_soft_checkin">Still building your Korean habit? Even 5 minutes of reading counts.</string>
-    <string name="notif_title_paused">Reed to Feed</string>
+    <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">We’ll stop reminding you for now. Come back whenever you’re ready.</string>
 
     <!-- Create Reading -->
@@ -233,4 +234,39 @@
     <string name="onboarding_apikey_save_cta">Save &amp; Continue</string>
     <string name="onboarding_apikey_skip_cta">Set up later</string>
     <string name="onboarding_apikey_empty_hint">Paste your key above or tap Set up later to continue.</string>
+
+    <!-- Common / Vocabulary Editing / CSV Export -->
+    <string name="common_save">Save</string>
+    <string name="vocab_edit_meaning_title">EDIT MEANING</string>
+    <string name="vocab_edit_meaning_placeholder">Enter translation or meaning</string>
+    <string name="article_vocab_export_success">Vocabulary exported to CSV.</string>
+    <string name="article_vocab_export_error">Could not export CSV file. Please try again.</string>
+    <string name="reader_word_saved_feedback">Saved to vocabulary</string>
+    <string name="reader_word_already_saved_feedback">Already saved</string>
+
+    <!-- Backup & Restore -->
+    <string name="settings_backup_section">BACKUP &amp; RESTORE</string>
+    <string name="settings_backup_description">Save a local copy of your history, cookies, and vocabulary, or restore from a JSON backup. Your API key is never exported.</string>
+    <string name="settings_backup_export">Export Backup</string>
+    <string name="settings_backup_restore">Restore Backup</string>
+    <string name="settings_backup_export_success">Backup exported successfully.</string>
+    <string name="settings_backup_export_error">Could not export backup file. Please try again.</string>
+    <string name="settings_backup_invalid_file">Invalid backup file</string>
+    <string name="settings_backup_restore_success">Backup restored. Your API key was kept unchanged.</string>
+    <string name="settings_backup_restore_error">Could not restore backup. Please try again.</string>
+    <string name="settings_backup_restore_confirm_title">RESTORE BACKUP</string>
+    <string name="settings_backup_restore_confirm_message">This will replace your current history, cookies, and vocabulary with the backup. Your API key will remain unchanged.</string>
+    <string name="settings_backup_restore_action">Restore</string>
+
+    <!-- TOPIK Question Category Labels -->
+    <string name="question_type_main_idea">Main Idea</string>
+    <string name="question_type_detail_match">Detail Match</string>
+    <string name="question_type_sentence_ordering">Sentence Ordering</string>
+    <string name="question_type_sentence_insertion">Sentence Insertion</string>
+    <string name="question_type_grammar_and_expression">Grammar &amp; Expressions</string>
+    <string name="question_type_blank_inference">Blank Inference</string>
+    <string name="question_type_mood_and_attitude">Tone &amp; Attitude</string>
+    <string name="question_type_writer_purpose">Writer\'s Purpose</string>
+    <string name="question_type_underlined_meaning">Underlined Meaning</string>
+    <string name="question_type_logical_reasoning">Logical Reasoning</string>
 </resources>

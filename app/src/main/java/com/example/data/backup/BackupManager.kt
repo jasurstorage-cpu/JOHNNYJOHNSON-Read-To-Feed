@@ -1,0 +1,412 @@
+package com.example.data.backup
+
+import androidx.room.withTransaction
+import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.TopikDatabase
+import com.example.data.local.entity.QualifiedStudyDayEntity
+import com.example.data.local.entity.QuestionEntity
+import com.example.data.local.entity.ReadingEntity
+import com.example.data.local.entity.StudyStatsEntity
+import com.example.data.local.entity.UserProgressEntity
+import com.example.data.local.entity.VocabularyEntity
+import com.example.data.remote.fallback.TopikSeedData
+import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class BackupPayload(
+    val backupVersion: Int = BackupManager.CURRENT_BACKUP_VERSION,
+    val exportedAt: Long,
+    val readings: List<ReadingBackupDto> = emptyList(),
+    val questions: List<QuestionBackupDto> = emptyList(),
+    val userProgress: List<UserProgressBackupDto> = emptyList(),
+    val vocabulary: List<VocabularyBackupDto> = emptyList(),
+    val studyStats: StudyStatsBackupDto? = null,
+    val qualifiedStudyDates: List<String> = emptyList(),
+    val preferences: BackupPreferencesDto? = null
+)
+
+@Serializable
+data class ReadingBackupDto(
+    val id: String,
+    val title: String,
+    val topic: String,
+    val level: String,
+    val passage: String,
+    val createdAt: Long,
+    val quizBonusClaimed: Boolean = false,
+    val isSample: Boolean = false
+) {
+    fun toEntity(): ReadingEntity = ReadingEntity(
+        id = id,
+        title = title,
+        topic = topic,
+        level = level,
+        passage = passage,
+        createdAt = createdAt,
+        quizBonusClaimed = quizBonusClaimed
+    )
+
+    companion object {
+        fun fromEntity(entity: ReadingEntity): ReadingBackupDto = ReadingBackupDto(
+            id = entity.id,
+            title = entity.title,
+            topic = entity.topic,
+            level = entity.level,
+            passage = entity.passage,
+            createdAt = entity.createdAt,
+            quizBonusClaimed = entity.quizBonusClaimed,
+            isSample = entity.id == TopikSeedData.SAMPLE_READING_ID
+        )
+    }
+}
+
+@Serializable
+data class QuestionBackupDto(
+    val id: String,
+    val readingId: String,
+    val type: String,
+    val text: String,
+    val options: List<String>,
+    val correctAnswer: Int,
+    val explanation: String = "",
+    val evidence: String = ""
+) {
+    fun toEntity(): QuestionEntity = QuestionEntity(
+        id = id,
+        readingId = readingId,
+        type = type,
+        text = text,
+        options = options,
+        correctAnswer = correctAnswer,
+        explanation = explanation,
+        evidence = evidence
+    )
+
+    companion object {
+        fun fromEntity(entity: QuestionEntity): QuestionBackupDto = QuestionBackupDto(
+            id = entity.id,
+            readingId = entity.readingId,
+            type = entity.type,
+            text = entity.text,
+            options = entity.options,
+            correctAnswer = entity.correctAnswer,
+            explanation = entity.explanation,
+            evidence = entity.evidence
+        )
+    }
+}
+
+@Serializable
+data class UserProgressBackupDto(
+    val readingId: String,
+    val answers: Map<String, Int> = emptyMap(),
+    val score: Int = 0,
+    val completedAt: Long = 0L
+) {
+    fun toEntity(): UserProgressEntity = UserProgressEntity(
+        readingId = readingId,
+        answers = answers,
+        score = score,
+        completedAt = completedAt
+    )
+
+    companion object {
+        fun fromEntity(entity: UserProgressEntity): UserProgressBackupDto = UserProgressBackupDto(
+            readingId = entity.readingId,
+            answers = entity.answers,
+            score = entity.score,
+            completedAt = entity.completedAt
+        )
+    }
+}
+
+@Serializable
+data class VocabularyBackupDto(
+    val id: String,
+    val word: String,
+    val translation: String = "",
+    val transcription: String = "",
+    val example: String = "",
+    val exampleTranslation: String = "",
+    val translationStatus: String,
+    val learningStatus: String,
+    val exportStatus: String,
+    val sourceReadingId: String? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+) {
+    fun toEntity(): VocabularyEntity = VocabularyEntity(
+        id = id,
+        word = word,
+        translation = translation,
+        transcription = transcription,
+        example = example,
+        exampleTranslation = exampleTranslation,
+        translationStatus = translationStatus,
+        learningStatus = learningStatus,
+        exportStatus = exportStatus,
+        sourceReadingId = sourceReadingId,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+    companion object {
+        fun fromEntity(entity: VocabularyEntity): VocabularyBackupDto = VocabularyBackupDto(
+            id = entity.id,
+            word = entity.word,
+            translation = entity.translation,
+            transcription = entity.transcription,
+            example = entity.example,
+            exampleTranslation = entity.exampleTranslation,
+            translationStatus = entity.translationStatus,
+            learningStatus = entity.learningStatus,
+            exportStatus = entity.exportStatus,
+            sourceReadingId = entity.sourceReadingId,
+            createdAt = entity.createdAt,
+            updatedAt = entity.updatedAt
+        )
+    }
+}
+
+@Serializable
+data class StudyStatsBackupDto(
+    val totalStudySeconds: Long = 0L,
+    val totalCookies: Int = 0,
+    val pendingSeconds: Long = 0L,
+    val weeklyCookies: Int = 0,
+    val articlesReadCount: Int = 0,
+    val currentStreakDays: Int = 0,
+    val bestStreakDays: Int = 0,
+    val todayActiveSeconds: Long = 0L,
+    val lastStreakDate: String = "",
+    val lastQualifiedStreakDate: String = "",
+    val lastResetWeekId: String = "",
+    val updatedAt: Long = 0L
+) {
+    fun toEntity(): StudyStatsEntity = StudyStatsEntity(
+        id = StudyStatsEntity.SINGLETON_ID,
+        totalStudySeconds = totalStudySeconds.coerceAtLeast(0L),
+        totalCookies = totalCookies.coerceAtLeast(0),
+        pendingSeconds = pendingSeconds.coerceAtLeast(0L),
+        weeklyCookies = weeklyCookies.coerceAtLeast(0),
+        articlesReadCount = articlesReadCount.coerceAtLeast(0),
+        currentStreakDays = currentStreakDays.coerceAtLeast(0),
+        bestStreakDays = bestStreakDays.coerceAtLeast(0),
+        todayActiveSeconds = todayActiveSeconds.coerceAtLeast(0L),
+        lastStreakDate = lastStreakDate,
+        lastQualifiedStreakDate = lastQualifiedStreakDate,
+        lastResetWeekId = lastResetWeekId,
+        updatedAt = updatedAt.coerceAtLeast(0L)
+    )
+
+    companion object {
+        fun fromEntity(entity: StudyStatsEntity): StudyStatsBackupDto = StudyStatsBackupDto(
+            totalStudySeconds = entity.totalStudySeconds,
+            totalCookies = entity.totalCookies,
+            pendingSeconds = entity.pendingSeconds,
+            weeklyCookies = entity.weeklyCookies,
+            articlesReadCount = entity.articlesReadCount,
+            currentStreakDays = entity.currentStreakDays,
+            bestStreakDays = entity.bestStreakDays,
+            todayActiveSeconds = entity.todayActiveSeconds,
+            lastStreakDate = entity.lastStreakDate,
+            lastQualifiedStreakDate = entity.lastQualifiedStreakDate,
+            lastResetWeekId = entity.lastResetWeekId,
+            updatedAt = entity.updatedAt
+        )
+    }
+}
+
+/**
+ * Strictly non-sensitive application preferences included in local JSON backups.
+ * NEVER includes `gemini_api_key` or any secret credential.
+ */
+@Serializable
+data class BackupPreferencesDto(
+    val appTheme: String,
+    val language: String,
+    val reducedMotion: Boolean? = null,
+    val winterSnowEnabled: Boolean = true,
+    val notificationsEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
+    val reminderIgnoredCount: Int = 0,
+    val reminderPaused: Boolean = false,
+    val lastReadingActivityAt: Long = 0L,
+    val lastReminderSentAt: Long = 0L,
+    val nextReminderTriggerAt: Long = 0L
+)
+
+class BackupManager(
+    private val database: TopikDatabase,
+    private val dataStore: ApiKeyDataStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
+    private val backupJson = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+        prettyPrint = false
+    }
+
+    suspend fun exportBackupPayload(nowMillis: Long = System.currentTimeMillis()): BackupPayload =
+        withContext(ioDispatcher) {
+            val readings = database.readingDao().getAllReadingsOnce().map(ReadingBackupDto::fromEntity)
+            val questions = database.questionDao().getAllQuestionsOnce().map(QuestionBackupDto::fromEntity)
+            val progress = database.userProgressDao().getAllProgressOnce().map(UserProgressBackupDto::fromEntity)
+            val vocabulary = database.vocabularyDao().getAllVocabularyOnce().map(VocabularyBackupDto::fromEntity)
+            val studyStats = database.studyStatsDao().getStats()?.let(StudyStatsBackupDto::fromEntity)
+            val qualifiedDates = database.studyStatsDao().getAllQualifiedDatesOnce()
+            val preferences = dataStore.exportNonSensitivePreferences()
+
+            BackupPayload(
+                backupVersion = CURRENT_BACKUP_VERSION,
+                exportedAt = nowMillis,
+                readings = readings,
+                questions = questions,
+                userProgress = progress,
+                vocabulary = vocabulary,
+                studyStats = studyStats,
+                qualifiedStudyDates = qualifiedDates,
+                preferences = preferences
+            )
+        }
+
+    suspend fun exportToJson(nowMillis: Long = System.currentTimeMillis()): Result<String> =
+        withContext(ioDispatcher) {
+            runCatching {
+                val payload = exportBackupPayload(nowMillis)
+                backupJson.encodeToString(payload)
+            }
+        }
+
+    suspend fun parseAndValidate(rawJson: String): Result<BackupPayload> =
+        withContext(ioDispatcher) {
+            parseAndValidateSync(rawJson, backupJson)
+        }
+
+    suspend fun restoreFromPayload(payload: BackupPayload): Result<Unit> =
+        withContext(ioDispatcher) {
+            runCatching {
+                validatePayload(payload)
+                val readingEntities = payload.readings.map(ReadingBackupDto::toEntity)
+                val questionEntities = payload.questions.map(QuestionBackupDto::toEntity)
+                val progressEntities = payload.userProgress.map(UserProgressBackupDto::toEntity)
+                val vocabularyEntities = payload.vocabulary.map(VocabularyBackupDto::toEntity)
+                val statsEntity = payload.studyStats?.toEntity()
+                val qualifiedDatesSet = LinkedHashSet<String>()
+                for (date in payload.qualifiedStudyDates) {
+                    val trimmed = date.trim()
+                    if (trimmed.isNotEmpty() && LocalDayUtil.epochDayFromDateString(trimmed) != null) {
+                        qualifiedDatesSet.add(trimmed)
+                    }
+                }
+                statsEntity?.lastQualifiedStreakDate?.trim()?.let { lastDate ->
+                    if (lastDate.isNotEmpty() && LocalDayUtil.epochDayFromDateString(lastDate) != null) {
+                        qualifiedDatesSet.add(lastDate)
+                    }
+                }
+                val qualifiedEntities = qualifiedDatesSet.map { QualifiedStudyDayEntity(date = it) }
+
+                database.withTransaction {
+                    database.userProgressDao().deleteAllProgress()
+                    database.questionDao().deleteAllQuestions()
+                    database.vocabularyDao().deleteAllVocabulary()
+                    database.readingDao().deleteAllReadings()
+                    database.studyStatsDao().deleteAllStats()
+                    database.studyStatsDao().deleteAllQualifiedDates()
+
+                    if (readingEntities.isNotEmpty()) {
+                        database.readingDao().insertReadings(readingEntities)
+                    }
+                    if (questionEntities.isNotEmpty()) {
+                        database.questionDao().insertQuestions(questionEntities)
+                    }
+                    if (progressEntities.isNotEmpty()) {
+                        database.userProgressDao().insertAllProgress(progressEntities)
+                    }
+                    if (vocabularyEntities.isNotEmpty()) {
+                        database.vocabularyDao().insertAll(vocabularyEntities)
+                    }
+                    if (statsEntity != null) {
+                        database.studyStatsDao().upsert(statsEntity)
+                    }
+                    if (qualifiedEntities.isNotEmpty()) {
+                        database.studyStatsDao().insertQualifiedDays(qualifiedEntities)
+                    }
+                }
+
+                val prefs = payload.preferences
+                if (prefs != null) {
+                    dataStore.restoreNonSensitivePreferences(prefs)
+                }
+            }
+        }
+
+    companion object {
+        const val CURRENT_BACKUP_VERSION = 1
+
+        private val defaultValidatorJson = Json {
+            ignoreUnknownKeys = true
+        }
+
+        fun defaultBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
+            val dateStr = LocalDayUtil.localDateString(nowMillis)
+            return "read_to_feed_backup_$dateStr.json"
+        }
+
+        fun parseAndValidateSync(
+            rawJson: String,
+            json: Json = defaultValidatorJson
+        ): Result<BackupPayload> = runCatching {
+            val trimmed = rawJson.trim().removePrefix("\uFEFF")
+            require(trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                "Backup file must be a valid JSON object"
+            }
+            val payload = json.decodeFromString<BackupPayload>(trimmed)
+            validatePayload(payload)
+            payload
+        }
+
+        fun validatePayload(payload: BackupPayload) {
+            require(payload.backupVersion == CURRENT_BACKUP_VERSION) {
+                "Unsupported backup version: ${payload.backupVersion}"
+            }
+            require(payload.exportedAt > 0L) {
+                "Invalid exportedAt timestamp"
+            }
+            val readingIds = HashSet<String>(payload.readings.size)
+            for (reading in payload.readings) {
+                require(reading.id.isNotBlank()) { "Reading ID must not be blank" }
+                require(readingIds.add(reading.id)) { "Duplicate reading ID: ${reading.id}" }
+            }
+            val questionIds = HashSet<String>(payload.questions.size)
+            for (question in payload.questions) {
+                require(question.id.isNotBlank()) { "Question ID must not be blank" }
+                require(questionIds.add(question.id)) { "Duplicate question ID: ${question.id}" }
+                require(question.readingId in readingIds) {
+                    "Question ${question.id} references unknown readingId ${question.readingId}"
+                }
+            }
+            for (progress in payload.userProgress) {
+                require(progress.readingId in readingIds) {
+                    "UserProgress references unknown readingId ${progress.readingId}"
+                }
+            }
+            for (vocab in payload.vocabulary) {
+                require(vocab.id.isNotBlank()) { "Vocabulary ID must not be blank" }
+                require(vocab.word.isNotBlank()) { "Vocabulary word must not be blank" }
+            }
+            for (dateStr in payload.qualifiedStudyDates) {
+                require(LocalDayUtil.epochDayFromDateString(dateStr.trim()) != null) {
+                    "Invalid qualified study date: $dateStr"
+                }
+            }
+        }
+    }
+}

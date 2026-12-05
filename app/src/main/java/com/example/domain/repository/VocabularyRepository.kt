@@ -46,6 +46,11 @@ interface VocabularyRepository {
     suspend fun updateExportStatus(id: String, status: ExportStatus)
 
     /**
+     * Batch updates sync/export status for multiple vocabulary entries in a single query.
+     */
+    suspend fun updateExportStatusBatch(ids: List<String>, status: ExportStatus)
+
+    /**
      * Updates translation and transcription, updating translationStatus independently.
      */
     suspend fun updateTranslation(
@@ -54,6 +59,20 @@ interface VocabularyRepository {
         transcription: String = "",
         status: TranslationStatus = TranslationStatus.Translated
     )
+
+    /**
+     * Updates only the user-editable translation/meaning for [id], keeping Korean word and context untouched.
+     */
+    suspend fun updateMeaning(
+        id: String,
+        translation: String,
+        status: TranslationStatus = TranslationStatus.Translated
+    )
+
+    /**
+     * Returns true if [word] (trimmed) is already saved for [readingId].
+     */
+    suspend fun existsForReading(readingId: String, word: String): Boolean
 
     /**
      * Inserts or updates a single vocabulary item.

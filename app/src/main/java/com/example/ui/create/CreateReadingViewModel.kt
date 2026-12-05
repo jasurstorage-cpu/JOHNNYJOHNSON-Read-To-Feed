@@ -72,7 +72,6 @@ class CreateReadingViewModel(
                 )
                 if (result.isSuccess) {
                     val createdReadingId = result.getOrThrow().reading.id
-                    onReadingActivity()
                     _uiState.update { it.copy(isGenerating = false, isMissingApiKey = false, topic = "") }
                     onSuccess(createdReadingId)
                 } else {

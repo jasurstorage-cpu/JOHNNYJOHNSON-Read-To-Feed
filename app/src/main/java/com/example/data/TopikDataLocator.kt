@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.example.data.backup.BackupManager
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
 import com.example.data.local.StudyTimeRecorder
@@ -42,6 +43,9 @@ object TopikDataLocator {
 
     @Volatile
     private var studyTimeRecorder: StudyTimeRecorder? = null
+
+    @Volatile
+    private var backupManager: BackupManager? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -114,6 +118,16 @@ object TopikDataLocator {
             vocabularyRepository ?: VocabularyRepositoryImpl(
                 vocabularyDao = db.vocabularyDao()
             ).also { vocabularyRepository = it }
+        }
+    }
+
+    fun provideBackupManager(context: Context): BackupManager {
+        return backupManager ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            backupManager ?: BackupManager(
+                database = provideDatabase(appCtx),
+                dataStore = provideSettingsDataStore(appCtx)
+            ).also { backupManager = it }
         }
     }
 }

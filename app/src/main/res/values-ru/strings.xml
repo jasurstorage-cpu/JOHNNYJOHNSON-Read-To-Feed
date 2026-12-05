@@ -89,6 +89,7 @@
     <string name="settings_winter_snow_on">Вкл · Деликатные снежинки на фоне</string>
     <string name="settings_winter_snow_off">Выкл · Фоновые частицы отключены</string>
     <string name="settings_winter_snow_paused_motion">На паузе при уменьшении анимаций</string>
+    <string name="settings_winter_snow_charcoal_only">Доступно только в теме «Тёплый уголь»</string>
     <string name="settings_language_section">ЯЗЫКИ</string>
     <string name="settings_language_title">Язык приложения</string>
     <string name="settings_language_subtitle">Выберите язык интерфейса</string>
@@ -134,13 +135,13 @@
     <!-- Уведомления -->
     <string name="notif_channel_name">Ежедневные напоминания</string>
     <string name="notif_channel_description">Умные напоминания о чтении, которые подстраиваются под ваш ритм.</string>
-    <string name="notif_title_friendly">Reed to Feed</string>
+    <string name="notif_title_friendly">Read To Feed</string>
     <string name="notif_body_friendly_start">Почитайте 10 минут сегодня 📖</string>
-    <string name="notif_title_gentle">Reed to Feed</string>
+    <string name="notif_title_gentle">Read To Feed</string>
     <string name="notif_body_gentle_nudge">Короткий текст на корейском ждёт вас, когда появится пара минут.</string>
-    <string name="notif_title_soft">Reed to Feed</string>
+    <string name="notif_title_soft">Read To Feed</string>
     <string name="notif_body_soft_checkin">Продолжаете учить корейский? Даже 5 минут чтения имеют значение.</string>
-    <string name="notif_title_paused">Reed to Feed</string>
+    <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">Мы пока перестанем напоминать. Возвращайтесь, когда будете готовы.</string>
 
     <!-- Создание текста -->
@@ -167,7 +168,7 @@
     <!-- Чтение и тест -->
     <string name="reader_not_found">Текст не найден</string>
     <string name="reader_action_highlight">Выделить</string>
-    <string name="reader_action_unhighlight">Снять</string>
+    <string name="reader_action_unhighlight">Убрать</string>
     <string name="reader_action_save">В словарь</string>
     <string name="reader_action_copy">Копировать</string>
     <string name="reader_questions_progress">Вопросы (%1$d/%2$d)</string>
@@ -185,7 +186,7 @@
     <string name="history_detail_sheet_title">Результаты и пояснения</string>
 
     <!-- Сохранённые тексты и словарь -->
-    <string name="saved_articles_title">Сохранённые тексты</string>
+    <string name="saved_articles_title">Словарь</string>
     <string name="saved_articles_empty">Сохранённых слов пока нет.\nНажмите на любое слово при чтении, чтобы сохранить его.</string>
     <plurals name="saved_words_count">
         <item quantity="one">%d слово сохранено</item>
@@ -239,4 +240,39 @@
     <string name="onboarding_apikey_save_cta">Сохранить и продолжить</string>
     <string name="onboarding_apikey_skip_cta">Настроить позже</string>
     <string name="onboarding_apikey_empty_hint">Вставьте ключ в поле выше или нажмите «Настроить позже».</string>
+
+    <!-- Общие / Редактирование словаря / Экспорт CSV -->
+    <string name="common_save">Сохранить</string>
+    <string name="vocab_edit_meaning_title">РЕДАКТИРОВАТЬ ЗНАЧЕНИЕ</string>
+    <string name="vocab_edit_meaning_placeholder">Введите перевод или значение</string>
+    <string name="article_vocab_export_success">Словарь экспортирован в CSV.</string>
+    <string name="article_vocab_export_error">Не удалось сохранить CSV-файл. Попробуйте снова.</string>
+    <string name="reader_word_saved_feedback">Сохранено в словарь</string>
+    <string name="reader_word_already_saved_feedback">Уже сохранено</string>
+
+    <!-- Резервная копия -->
+    <string name="settings_backup_section">РЕЗЕРВНАЯ КОПИЯ</string>
+    <string name="settings_backup_description">Сохраните локальную копию истории, печенек и словаря или восстановите данные из JSON-файла. API-ключ никогда не экспортируется.</string>
+    <string name="settings_backup_export">Экспорт резервной копии</string>
+    <string name="settings_backup_restore">Восстановить из копии</string>
+    <string name="settings_backup_export_success">Резервная копия успешно сохранена.</string>
+    <string name="settings_backup_export_error">Не удалось сохранить резервную копию. Попробуйте снова.</string>
+    <string name="settings_backup_invalid_file">Неверный формат файла копии</string>
+    <string name="settings_backup_restore_success">Данные восстановлены. Ваш API-ключ остался без изменений.</string>
+    <string name="settings_backup_restore_error">Не удалось восстановить данные. Попробуйте снова.</string>
+    <string name="settings_backup_restore_confirm_title">ВОССТАНОВЛЕНИЕ ИЗ КОПИИ</string>
+    <string name="settings_backup_restore_confirm_message">Текущие история, печеньки и словарь будут заменены данными из резервной копии. Ваш API-ключ останется без изменений.</string>
+    <string name="settings_backup_restore_action">Восстановить</string>
+
+    <!-- Категории вопросов TOPIK -->
+    <string name="question_type_main_idea">Главная мысль</string>
+    <string name="question_type_detail_match">Поиск информации</string>
+    <string name="question_type_sentence_ordering">Порядок предложений</string>
+    <string name="question_type_sentence_insertion">Вставка предложения</string>
+    <string name="question_type_grammar_and_expression">Грамматика и выражения</string>
+    <string name="question_type_blank_inference">Заполнение пропусков</string>
+    <string name="question_type_mood_and_attitude">Настроение и отношение</string>
+    <string name="question_type_writer_purpose">Цель написания</string>
+    <string name="question_type_underlined_meaning">Смысл фрагмента</string>
+    <string name="question_type_logical_reasoning">Логический вывод</string>
 </resources>

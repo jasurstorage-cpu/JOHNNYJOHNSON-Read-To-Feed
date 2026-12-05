@@ -1,8 +1,11 @@
 package com.example.ui.settings
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.backup.BackupManager
+import com.example.data.backup.BackupPayload
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
 import com.example.data.local.ThemeMode
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class OnboardingGateState {
@@ -23,10 +27,26 @@ enum class OnboardingGateState {
     COMPLETED
 }
 
+enum class BackupFeedback {
+    EXPORT_SUCCESS,
+    EXPORT_ERROR,
+    INVALID_BACKUP_FILE,
+    RESTORE_SUCCESS,
+    RESTORE_ERROR
+}
+
+@Immutable
+data class BackupUiState(
+    val isBusy: Boolean = false,
+    val pendingRestorePayload: BackupPayload? = null,
+    val feedback: BackupFeedback? = null
+)
+
 class SettingsViewModel(
     private val dataStore: ApiKeyDataStore,
     private val defaultReducedMotion: Boolean = false,
-    private val reminderScheduler: ReminderScheduler? = null
+    private val reminderScheduler: ReminderScheduler? = null,
+    private val backupManager: BackupManager? = null
 ) : ViewModel() {
 
     val onboardingGateState: StateFlow<OnboardingGateState> = dataStore.onboardingCompletedFlow
@@ -85,6 +105,9 @@ class SettingsViewModel(
 
     private val _showSavedFeedback = MutableStateFlow(false)
     val showSavedFeedback: StateFlow<Boolean> = _showSavedFeedback.asStateFlow()
+
+    private val _backupUiState = MutableStateFlow(BackupUiState())
+    val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
 
     fun saveApiKey(apiKey: String) {
         viewModelScope.launch {
@@ -153,14 +176,103 @@ class SettingsViewModel(
         }
     }
 
+    suspend fun buildBackupJson(): Result<String> {
+        val manager = backupManager ?: return Result.failure(IllegalStateException("Backup unavailable"))
+        _backupUiState.update { it.copy(isBusy = true, feedback = null) }
+        return manager.exportToJson()
+    }
+
+    fun reportExportResult(success: Boolean) {
+        _backupUiState.update {
+            it.copy(
+                isBusy = false,
+                feedback = if (success) BackupFeedback.EXPORT_SUCCESS else BackupFeedback.EXPORT_ERROR
+            )
+        }
+    }
+
+    fun prepareRestoreFromJson(rawJson: String) {
+        val manager = backupManager ?: run {
+            _backupUiState.update { it.copy(isBusy = false, feedback = BackupFeedback.RESTORE_ERROR) }
+            return
+        }
+        viewModelScope.launch {
+            _backupUiState.update { it.copy(isBusy = true, feedback = null, pendingRestorePayload = null) }
+            val parsed = manager.parseAndValidate(rawJson)
+            if (parsed.isSuccess) {
+                _backupUiState.update {
+                    it.copy(
+                        isBusy = false,
+                        pendingRestorePayload = parsed.getOrThrow(),
+                        feedback = null
+                    )
+                }
+            } else {
+                _backupUiState.update {
+                    it.copy(
+                        isBusy = false,
+                        pendingRestorePayload = null,
+                        feedback = BackupFeedback.INVALID_BACKUP_FILE
+                    )
+                }
+            }
+        }
+    }
+
+    fun reportRestoreReadError() {
+        _backupUiState.update {
+            it.copy(
+                isBusy = false,
+                pendingRestorePayload = null,
+                feedback = BackupFeedback.INVALID_BACKUP_FILE
+            )
+        }
+    }
+
+    fun cancelPendingRestore() {
+        _backupUiState.update { it.copy(pendingRestorePayload = null) }
+    }
+
+    fun confirmPendingRestore() {
+        val manager = backupManager ?: return
+        val payload = _backupUiState.value.pendingRestorePayload ?: return
+        viewModelScope.launch {
+            _backupUiState.update { it.copy(isBusy = true, pendingRestorePayload = null, feedback = null) }
+            val result = manager.restoreFromPayload(payload)
+            if (result.isSuccess) {
+                runCatching {
+                    reminderScheduler?.syncLanguageChannel(dataStore.getLanguage())
+                    reminderScheduler?.syncScheduleAfterSystemEvent()
+                }
+            }
+            _backupUiState.update {
+                it.copy(
+                    isBusy = false,
+                    pendingRestorePayload = null,
+                    feedback = if (result.isSuccess) BackupFeedback.RESTORE_SUCCESS else BackupFeedback.RESTORE_ERROR
+                )
+            }
+        }
+    }
+
+    fun clearBackupFeedback() {
+        _backupUiState.update { it.copy(feedback = null) }
+    }
+
     class Factory(
         private val dataStore: ApiKeyDataStore,
         private val defaultReducedMotion: Boolean = false,
-        private val reminderScheduler: ReminderScheduler? = null
+        private val reminderScheduler: ReminderScheduler? = null,
+        private val backupManager: BackupManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SettingsViewModel(dataStore, defaultReducedMotion, reminderScheduler) as T
+            return SettingsViewModel(
+                dataStore = dataStore,
+                defaultReducedMotion = defaultReducedMotion,
+                reminderScheduler = reminderScheduler,
+                backupManager = backupManager
+            ) as T
         }
     }
 }

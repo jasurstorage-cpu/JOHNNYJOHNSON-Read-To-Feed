@@ -105,12 +105,12 @@ import com.example.ui.theme.ReedTheme
 
 private object ReaderEditorialColors {
     val Background: Color @Composable get() = ReedTheme.colors.background
-    val CardWhite: Color @Composable get() = ReedTheme.colors.surface
-    val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
-    val CharcoalSurface: Color @Composable get() = ReedTheme.colors.sheetOptionSurface
-    val PureWhite: Color @Composable get() = ReedTheme.colors.onAccentDark
-    val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
+    val Surface: Color @Composable get() = ReedTheme.colors.surface
+    val Accent: Color @Composable get() = ReedTheme.colors.accentDark
+    val SheetOptionSurface: Color @Composable get() = ReedTheme.colors.sheetOptionSurface
+    val OnAccent: Color @Composable get() = ReedTheme.colors.onAccentDark
+    val SecondaryText: Color @Composable get() = ReedTheme.colors.textSecondary
+    val BorderStrong: Color @Composable get() = ReedTheme.colors.borderStrong
 }
 
 @Composable
@@ -124,12 +124,19 @@ fun ReaderQuizScreen(
     onExitSession: (readingId: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
     val selectionState = remember(currentReadingId) { ReaderSelectionState() }
     val studyTracker = rememberStudySessionTracker(
-        sessionKey = Unit,
+        sessionKey = currentReadingId,
         onFlushSeconds = onFlushStudySeconds
     )
+
+    LaunchedEffect(wordSaveFeedback?.eventId) {
+        val current = wordSaveFeedback ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(2_000L)
+        viewModel.clearWordSaveFeedback(current.eventId)
+    }
 
     BackHandler {
         studyTracker.onUserInteraction()
@@ -137,7 +144,6 @@ fun ReaderQuizScreen(
             selectionState.clearSelection()
         } else {
             studyTracker.flush()
-            currentReadingId?.let(onExitSession)
             onBackClick()
         }
     }
@@ -170,7 +176,7 @@ fun ReaderQuizScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     ReedCircularProgressIndicator(
-                        color = ReaderEditorialColors.CharcoalBlack,
+                        color = ReaderEditorialColors.Accent,
                         strokeWidth = 2.dp
                     )
                 }
@@ -184,7 +190,7 @@ fun ReaderQuizScreen(
                     ReedText(
                         text = stringResource(R.string.reader_not_found),
                         style = ReedTheme.typography.bodyLarge,
-                        color = ReaderEditorialColors.MutedGray
+                        color = ReaderEditorialColors.SecondaryText
                     )
                 }
             }
@@ -248,7 +254,6 @@ fun ReaderQuizScreen(
                             onClick = {
                                 studyTracker.onUserInteraction()
                                 studyTracker.flush()
-                                onExitSession(state.reading.id)
                                 onBackClick()
                             },
                             modifier = Modifier
@@ -258,7 +263,7 @@ fun ReaderQuizScreen(
                             ReedIcon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.common_back),
-                                tint = ReaderEditorialColors.CharcoalBlack
+                                tint = ReaderEditorialColors.Accent
                             )
                         }
 
@@ -278,7 +283,7 @@ fun ReaderQuizScreen(
                                         style = ReedTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        color = ReaderEditorialColors.CharcoalBlack,
+                                        color = ReaderEditorialColors.Accent,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
@@ -286,15 +291,15 @@ fun ReaderQuizScreen(
 
                             ReedSurface(
                                 shape = CircleShape,
-                                color = ReaderEditorialColors.CardWhite,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.GraphiteBorder)
+                                color = ReaderEditorialColors.Surface,
+                                border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong)
                             ) {
                                 ReedText(
                                     text = state.reading.level.displayName,
                                     style = ReedTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = ReaderEditorialColors.CharcoalBlack,
+                                    color = ReaderEditorialColors.Accent,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
@@ -302,7 +307,7 @@ fun ReaderQuizScreen(
                     }
 
                     if (isScrolled) {
-                        ReedDivider(color = ReaderEditorialColors.GraphiteBorder)
+                        ReedDivider(color = ReaderEditorialColors.BorderStrong)
                     }
 
                     LazyColumn(
@@ -319,8 +324,8 @@ fun ReaderQuizScreen(
                         item(key = "reading_header", contentType = "reading_header") {
                             ReedSurface(
                                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                color = ReaderEditorialColors.CardWhite,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.GraphiteBorder),
+                                color = ReaderEditorialColors.Surface,
+                                border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("reader_passage_card")
@@ -336,13 +341,13 @@ fun ReaderQuizScreen(
                                             fontWeight = FontWeight.Bold,
                                             lineHeight = 30.sp
                                         ),
-                                        color = ReaderEditorialColors.CharcoalBlack
+                                        color = ReaderEditorialColors.Accent
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     ReedText(
                                         text = state.reading.topic,
                                         style = ReedTheme.typography.bodySmall,
-                                        color = ReaderEditorialColors.MutedGray
+                                        color = ReaderEditorialColors.SecondaryText
                                     )
                                 }
                             }
@@ -386,6 +391,7 @@ fun ReaderQuizScreen(
                 QuizBottomSheet(
                     state = state,
                     expandedHeight = expandedSheetHeight,
+                    shouldComposeBody = state.isSheetExpanded || sheetProgress > 0.01f,
                     translationYProvider = { (1f - sheetProgress) * maxTranslationPx },
                     onToggleSheet = {
                         studyTracker.onUserInteraction()
@@ -415,6 +421,32 @@ fun ReaderQuizScreen(
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+
+                val feedback = wordSaveFeedback
+                if (feedback != null) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = ReaderEditorialColors.Accent,
+                        border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 64.dp)
+                            .testTag("reader_word_save_feedback")
+                    ) {
+                        ReedText(
+                            text = when (feedback.type) {
+                                WordSaveFeedbackType.SAVED -> stringResource(R.string.reader_word_saved_feedback)
+                                WordSaveFeedbackType.ALREADY_SAVED -> stringResource(R.string.reader_word_already_saved_feedback)
+                            },
+                            style = ReedTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReaderEditorialColors.OnAccent,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -447,8 +479,8 @@ private fun SelectableParagraphCard(
         } else {
             RoundedCornerShape(16.dp)
         },
-        color = ReaderEditorialColors.CardWhite,
-        border = BorderStroke(1.dp, ReaderEditorialColors.GraphiteBorder),
+        color = ReaderEditorialColors.Surface,
+        border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong),
         modifier = Modifier.fillMaxWidth()
     ) {
         TappableAnnotatedParagraph(
@@ -567,8 +599,8 @@ private fun TappableAnnotatedParagraph(
     val currentOnRangeSelected by rememberUpdatedState(onRangeSelected)
     val currentOnEmptyTap by rememberUpdatedState(onEmptyTap)
 
-    val pinnedBg = ReaderEditorialColors.CharcoalBlack
-    val pinnedFg = ReaderEditorialColors.PureWhite
+    val pinnedBg = ReaderEditorialColors.Accent
+    val pinnedFg = ReaderEditorialColors.OnAccent
     val activeBg = ReedTheme.colors.surfaceSoft
     val activeFg = ReedTheme.colors.textPrimary
 
@@ -608,7 +640,7 @@ private fun TappableAnnotatedParagraph(
                 fontSize = 17.sp,
                 lineHeight = 28.sp
             ),
-            color = ReaderEditorialColors.CharcoalBlack,
+            color = ReaderEditorialColors.Accent,
             onTextLayout = { textLayoutResult = it },
             modifier = Modifier
                 .fillMaxWidth()
@@ -820,8 +852,8 @@ private fun ContextualActionBubble(
 ) {
     ReedSurface(
         shape = CircleShape,
-        color = ReaderEditorialColors.CharcoalBlack,
-        border = BorderStroke(1.dp, ReaderEditorialColors.PureWhite.copy(alpha = 0.22f)),
+        color = ReaderEditorialColors.Accent,
+        border = BorderStroke(1.dp, ReaderEditorialColors.OnAccent.copy(alpha = 0.22f)),
         modifier = Modifier
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -880,7 +912,7 @@ private fun BubbleActionButton(
         ReedIcon(
             imageVector = icon,
             contentDescription = label,
-            tint = ReaderEditorialColors.PureWhite,
+            tint = ReaderEditorialColors.OnAccent,
             modifier = Modifier.size(16.dp)
         )
         ReedText(
@@ -888,7 +920,7 @@ private fun BubbleActionButton(
             style = ReedTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.SemiBold
             ),
-            color = ReaderEditorialColors.PureWhite
+            color = ReaderEditorialColors.OnAccent
         )
     }
 }
@@ -899,7 +931,7 @@ private fun BubbleDivider() {
         modifier = Modifier
             .width(1.dp)
             .height(16.dp)
-            .background(ReaderEditorialColors.PureWhite.copy(alpha = 0.2f))
+            .background(ReaderEditorialColors.OnAccent.copy(alpha = 0.2f))
     )
 }
 
@@ -907,6 +939,7 @@ private fun BubbleDivider() {
 private fun QuizBottomSheet(
     state: ReaderUiState.Success,
     expandedHeight: Dp,
+    shouldComposeBody: Boolean,
     translationYProvider: () -> Float,
     onToggleSheet: () -> Unit,
     onSelectOption: (questionId: String, optionIndex: Int) -> Unit,
@@ -923,7 +956,7 @@ private fun QuizBottomSheet(
 
     ReedSurface(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = ReaderEditorialColors.CharcoalBlack,
+        color = ReaderEditorialColors.Accent,
         modifier = modifier
             .fillMaxWidth()
             .height(expandedHeight)
@@ -946,23 +979,25 @@ private fun QuizBottomSheet(
 
             if (question != null) {
                 QuestionNavigationRow(
-                    categoryLabel = question.type.categoryNameKo,
+                    categoryLabel = stringResource(questionTypeLabelRes(question.type)),
                     canGoPrevious = canGoPrevious,
                     canGoNext = canGoNext,
                     onPrevious = onPrevious,
                     onNext = onNext
                 )
 
-                ExpandedQuestionBody(
-                    question = question,
-                    selectedOption = state.selectedAnswers[question.id],
-                    canGoNext = canGoNext,
-                    onSelectOption = { idx -> onSelectOption(question.id, idx) },
-                    onCompleteSession = onCompleteSession,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                )
+                if (shouldComposeBody) {
+                    ExpandedQuestionBody(
+                        question = question,
+                        selectedOption = state.selectedAnswers[question.id],
+                        canGoNext = canGoNext,
+                        onSelectOption = { idx -> onSelectOption(question.id, idx) },
+                        onCompleteSession = onCompleteSession,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -996,7 +1031,7 @@ private fun QuizSheetHeader(
             style = ReedTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.Bold
             ),
-            color = ReaderEditorialColors.PureWhite,
+            color = ReaderEditorialColors.OnAccent,
             modifier = Modifier.testTag("quiz_question_counter")
         )
 
@@ -1011,7 +1046,7 @@ private fun QuizSheetHeader(
             } else {
                 stringResource(R.string.reader_expand_questions)
             },
-            tint = ReaderEditorialColors.PureWhite
+            tint = ReaderEditorialColors.OnAccent
         )
     }
 }
@@ -1024,12 +1059,14 @@ private fun QuestionNavigationRow(
     onPrevious: () -> Unit,
     onNext: () -> Unit
 ) {
-    val activeBg = ReaderEditorialColors.PureWhite
-    val activeFg = ReaderEditorialColors.CharcoalBlack
-    val prevSurfaceBg = ReaderEditorialColors.CharcoalSurface
+    val activeBg = ReaderEditorialColors.OnAccent
+    val activeFg = ReaderEditorialColors.Accent
+    val prevSurfaceBg = ReaderEditorialColors.SheetOptionSurface
     val disabledBg = remember(prevSurfaceBg) { prevSurfaceBg.copy(alpha = 0.55f) }
     val disabledContent = remember(activeBg) { activeBg.copy(alpha = 0.35f) }
     val badgeBg = remember(activeBg) { activeBg.copy(alpha = 0.14f) }
+    val subtleBorder = remember(activeBg) { BorderStroke(1.dp, activeBg.copy(alpha = 0.28f)) }
+    val disabledBorder = remember(activeBg) { BorderStroke(1.dp, activeBg.copy(alpha = 0.14f)) }
 
     Row(
         modifier = Modifier
@@ -1043,6 +1080,7 @@ private fun QuestionNavigationRow(
             enabled = canGoPrevious,
             shape = CircleShape,
             color = if (canGoPrevious) prevSurfaceBg else disabledBg,
+            border = if (canGoPrevious) subtleBorder else disabledBorder,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("quiz_prev_btn")
@@ -1091,6 +1129,7 @@ private fun QuestionNavigationRow(
             enabled = canGoNext,
             shape = CircleShape,
             color = if (canGoNext) activeBg else disabledBg,
+            border = if (canGoNext) null else disabledBorder,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("quiz_next_btn")
@@ -1133,9 +1172,9 @@ private fun ExpandedQuestionBody(
         scrollState.scrollTo(0)
     }
 
-    val selectedBg = ReaderEditorialColors.PureWhite
-    val selectedFg = ReaderEditorialColors.CharcoalBlack
-    val unselectedBg = ReaderEditorialColors.CharcoalSurface
+    val selectedBg = ReaderEditorialColors.OnAccent
+    val selectedFg = ReaderEditorialColors.Accent
+    val unselectedBg = ReaderEditorialColors.SheetOptionSurface
     val unselectedIndexFg = remember(selectedBg) { selectedBg.copy(alpha = 0.65f) }
     val selectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg) }
     val unselectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg.copy(alpha = 0.2f)) }
@@ -1246,4 +1285,17 @@ private fun QuizOptionItem(
             )
         }
     }
+}
+
+private fun questionTypeLabelRes(type: com.example.domain.model.TopikQuestionType): Int = when (type) {
+    com.example.domain.model.TopikQuestionType.MAIN_IDEA -> R.string.question_type_main_idea
+    com.example.domain.model.TopikQuestionType.DETAIL_MATCH -> R.string.question_type_detail_match
+    com.example.domain.model.TopikQuestionType.SENTENCE_ORDERING -> R.string.question_type_sentence_ordering
+    com.example.domain.model.TopikQuestionType.SENTENCE_INSERTION -> R.string.question_type_sentence_insertion
+    com.example.domain.model.TopikQuestionType.GRAMMAR_AND_EXPRESSION -> R.string.question_type_grammar_and_expression
+    com.example.domain.model.TopikQuestionType.BLANK_INFERENCE -> R.string.question_type_blank_inference
+    com.example.domain.model.TopikQuestionType.MOOD_AND_ATTITUDE -> R.string.question_type_mood_and_attitude
+    com.example.domain.model.TopikQuestionType.WRITER_PURPOSE -> R.string.question_type_writer_purpose
+    com.example.domain.model.TopikQuestionType.UNDERLINED_MEANING -> R.string.question_type_underlined_meaning
+    com.example.domain.model.TopikQuestionType.LOGICAL_REASONING -> R.string.question_type_logical_reasoning
 }

@@ -22,6 +22,15 @@ interface UserProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProgress(progress: UserProgressEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllProgress(items: List<UserProgressEntity>)
+
     @Query("DELETE FROM user_progress WHERE readingId = :readingId")
     suspend fun deleteProgressByReadingId(readingId: String)
+
+    @Query("SELECT * FROM user_progress ORDER BY completedAt ASC")
+    suspend fun getAllProgressOnce(): List<UserProgressEntity>
+
+    @Query("DELETE FROM user_progress")
+    suspend fun deleteAllProgress()
 }

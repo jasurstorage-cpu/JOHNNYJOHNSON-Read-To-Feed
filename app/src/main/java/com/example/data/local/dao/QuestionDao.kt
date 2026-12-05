@@ -30,4 +30,10 @@ interface QuestionDao {
 
     @Query("DELETE FROM questions WHERE readingId = :readingId")
     suspend fun deleteQuestionsByReadingId(readingId: String)
+
+    @Query("SELECT * FROM questions ORDER BY id ASC")
+    suspend fun getAllQuestionsOnce(): List<QuestionEntity>
+
+    @Query("DELETE FROM questions")
+    suspend fun deleteAllQuestions()
 }

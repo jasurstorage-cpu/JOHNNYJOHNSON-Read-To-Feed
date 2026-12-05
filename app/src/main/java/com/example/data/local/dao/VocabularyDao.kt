@@ -97,6 +97,29 @@ interface VocabularyDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    @Query("SELECT EXISTS(SELECT 1 FROM vocabulary WHERE sourceReadingId = :readingId AND TRIM(word) = TRIM(:word))")
+    suspend fun existsForReading(readingId: String, word: String): Boolean
+
+    @Query("""
+        UPDATE vocabulary
+        SET translation = :translation,
+            translationStatus = :status,
+            updatedAt = :updatedAt
+        WHERE id = :id
+    """)
+    suspend fun updateMeaning(
+        id: String,
+        translation: String,
+        status: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query("SELECT * FROM vocabulary ORDER BY createdAt ASC")
+    suspend fun getAllVocabularyOnce(): List<VocabularyEntity>
+
+    @Query("DELETE FROM vocabulary")
+    suspend fun deleteAllVocabulary()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVocabulary(item: VocabularyEntity)
 
