@@ -120,6 +120,19 @@ class SavedVocabularyViewModel(
         }
     }
 
+    fun updateWordAndMeaning(vocabId: String, newWord: String, newMeaning: String) {
+        val trimmedWord = newWord.trim()
+        val trimmedMeaning = newMeaning.trim()
+        if (vocabId.isBlank() || trimmedWord.isBlank() || trimmedMeaning.isBlank()) return
+        viewModelScope.launch {
+            vocabularyRepository.updateWordAndMeaning(
+                id = vocabId,
+                word = trimmedWord,
+                translation = trimmedMeaning
+            )
+        }
+    }
+
     fun markWordsExported(words: List<Vocabulary>) {
         val idsToMark = words
             .asSequence()

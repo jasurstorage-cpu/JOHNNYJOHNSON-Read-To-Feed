@@ -1232,7 +1232,7 @@ private fun EditorialHistoryCard(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = WarmEditorialColors.CardWhite,
-        border = BorderStroke(1.dp, WarmEditorialColors.BorderStrong),
+        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(if (isFeatured) "hero_reading_card" else "recent_reading_card_${reading.id}")

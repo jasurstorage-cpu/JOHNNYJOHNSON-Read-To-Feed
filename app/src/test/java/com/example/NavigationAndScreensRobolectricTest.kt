@@ -423,13 +423,11 @@ class NavigationAndScreensRobolectricTest {
         composeRule.onNodeWithTag("menu_option_create").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("create_screen_title").assertIsDisplayed()
-        composeRule.onNodeWithTag("topik_formats_accordion_toggle").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("topik_formats_accordion_content").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("generate_reading_cta").performScrollTo().performClick()
         composeRule.waitUntil(5_000L) {
-            composeRule.onAllNodesWithTag("go_to_settings_button").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("create_missing_api_key_card").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("create_missing_api_key_card").assertIsDisplayed()
+        org.junit.Assert.assertEquals(0, composeRule.onAllNodesWithTag("generate_reading_cta").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("go_to_settings_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_screen_title").assertIsDisplayed()

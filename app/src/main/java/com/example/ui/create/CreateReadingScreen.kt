@@ -69,7 +69,7 @@ private object CreateEditorialColors {
     val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
     val PureWhite: Color @Composable get() = ReedTheme.colors.onAccentDark
     val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
+    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.cardBorder
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -139,6 +139,59 @@ fun CreateReadingScreen(
             color = CreateEditorialColors.CharcoalBlack,
             modifier = Modifier.testTag("create_screen_title")
         )
+
+        if (!uiState.hasApiKey) {
+            Spacer(modifier = Modifier.height(20.dp))
+            ReedSurface(
+                shape = RoundedCornerShape(16.dp),
+                color = CreateEditorialColors.CardWhite,
+                border = BorderStroke(1.dp, CreateEditorialColors.GraphiteBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("create_missing_api_key_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.create_missing_key_title),
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = CreateEditorialColors.CharcoalBlack
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ReedText(
+                        text = stringResource(R.string.create_missing_key_message),
+                        style = ReedTheme.typography.bodyMedium.copy(
+                            lineHeight = 22.sp
+                        ),
+                        color = CreateEditorialColors.MutedGray
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    ReedButton(
+                        onClick = onNavigateToSettings,
+                        shape = CircleShape,
+                        containerColor = CreateEditorialColors.CharcoalBlack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("go_to_settings_button")
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.create_open_settings),
+                            style = ReedTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = CreateEditorialColors.PureWhite
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 

@@ -93,6 +93,20 @@ class VocabularyRepositoryImpl(
         )
     }
 
+    override suspend fun updateWordAndMeaning(
+        id: String,
+        word: String,
+        translation: String,
+        status: TranslationStatus
+    ) {
+        vocabularyDao.updateWordAndMeaning(
+            id = id,
+            word = word.trim(),
+            translation = translation.trim(),
+            status = status.name
+        )
+    }
+
     override suspend fun existsForReading(readingId: String, word: String): Boolean {
         val clean = word.trim()
         if (readingId.isBlank() || clean.isBlank()) return false

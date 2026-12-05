@@ -8,6 +8,7 @@ import com.example.data.backup.BackupManager
 import com.example.data.backup.BackupPayload
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
+import com.example.data.local.ReaderTextSize
 import com.example.data.local.ThemeMode
 import com.example.notifications.ReminderPreferences
 import com.example.notifications.ReminderScheduler
@@ -32,6 +33,7 @@ enum class BackupFeedback {
     EXPORT_ERROR,
     INVALID_BACKUP_FILE,
     RESTORE_SUCCESS,
+    RESTORE_ALREADY_IMPORTED,
     RESTORE_ERROR
 }
 
@@ -95,6 +97,12 @@ class SettingsViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppLanguage.ENGLISH
+    )
+
+    val readerTextSize: StateFlow<ReaderTextSize> = dataStore.readerTextSizeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ReaderTextSize.MEDIUM
     )
 
     val reminderPreferences: StateFlow<ReminderPreferences> = dataStore.reminderPreferencesFlow.stateIn(
@@ -161,6 +169,12 @@ class SettingsViewModel(
         viewModelScope.launch {
             dataStore.saveLanguage(language)
             reminderScheduler?.syncLanguageChannel(language)
+        }
+    }
+
+    fun setReaderTextSize(size: ReaderTextSize) {
+        viewModelScope.launch {
+            dataStore.saveReaderTextSize(size)
         }
     }
 
@@ -245,11 +259,20 @@ class SettingsViewModel(
                     reminderScheduler?.syncScheduleAfterSystemEvent()
                 }
             }
+            val feedback = if (result.isSuccess) {
+                if (result.getOrThrow().alreadyImported) {
+                    BackupFeedback.RESTORE_ALREADY_IMPORTED
+                } else {
+                    BackupFeedback.RESTORE_SUCCESS
+                }
+            } else {
+                BackupFeedback.RESTORE_ERROR
+            }
             _backupUiState.update {
                 it.copy(
                     isBusy = false,
                     pendingRestorePayload = null,
-                    feedback = if (result.isSuccess) BackupFeedback.RESTORE_SUCCESS else BackupFeedback.RESTORE_ERROR
+                    feedback = feedback
                 )
             }
         }

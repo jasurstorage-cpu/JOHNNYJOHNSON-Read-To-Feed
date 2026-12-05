@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.Question
+import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -45,7 +46,7 @@ private object ExplanationEditorialColors {
     val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
     val PureWhite: Color @Composable get() = ReedTheme.colors.onAccentDark
     val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
+    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.cardBorder
 }
 
 @Composable
@@ -115,7 +116,7 @@ fun ExplanationScreen(
 
             // 2. The Core Question Card
             ReedSurface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = ExplanationEditorialColors.CardWhite,
                 border = BorderStroke(1.dp, ExplanationEditorialColors.GraphiteBorder),
                 modifier = Modifier
@@ -125,10 +126,10 @@ fun ExplanationScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .padding(16.dp)
                 ) {
                     ReedText(
-                        text = question.type.categoryNameKo,
+                        text = stringResource(questionTypeLabelRes(question.type)),
                         style = ReedTheme.typography.labelSmall.copy(
                             letterSpacing = 0.8.sp,
                             fontWeight = FontWeight.SemiBold
@@ -153,7 +154,7 @@ fun ExplanationScreen(
 
             // 3. The Verdict Banner (Strict Monochrome Inverted Block)
             ReedSurface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = ExplanationEditorialColors.CharcoalBlack,
                 modifier = Modifier
                     .fillMaxWidth()

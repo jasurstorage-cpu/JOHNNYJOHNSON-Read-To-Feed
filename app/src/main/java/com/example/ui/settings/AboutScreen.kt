@@ -123,7 +123,7 @@ fun AboutScreen(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-                ReedDivider(color = ReedTheme.colors.borderStrong)
+                ReedDivider(color = ReedTheme.colors.cardBorder)
 
                 Column(
                     modifier = Modifier
@@ -132,9 +132,9 @@ fun AboutScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     ReedSurface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = ReedTheme.colors.surface,
-                        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("about_identity_card")
@@ -184,9 +184,9 @@ fun AboutScreen(
                     }
 
                     ReedSurface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = ReedTheme.colors.surface,
-                        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -211,9 +211,9 @@ fun AboutScreen(
                     }
 
                     ReedSurface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = ReedTheme.colors.surface,
-                        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(

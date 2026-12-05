@@ -117,13 +117,19 @@ class Stage2FixesRobolectricTest {
         composeRule.onNodeWithTag("edit_meaning_modal").assertIsDisplayed()
         composeRule.onNodeWithTag("edit_meaning_word").assertTextEquals("집중력")
 
-        // Clearing input disables Save
+        // Clearing meaning disables Save
         composeRule.onNodeWithTag("edit_meaning_input").performTextClearance()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_meaning_save_btn").assertIsNotEnabled()
 
-        // Entering new meaning enables Save and updates ONLY translation
+        // Entering new meaning, then clearing Korean word also disables Save
         composeRule.onNodeWithTag("edit_meaning_input").performTextInput("concentration, focus")
+        composeRule.onNodeWithTag("edit_meaning_word").performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_meaning_save_btn").assertIsNotEnabled()
+
+        // Restoring/editing Korean word enables Save and updates both word & translation
+        composeRule.onNodeWithTag("edit_meaning_word").performTextInput("집중")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_meaning_save_btn").assertIsEnabled().performClick()
 
@@ -135,12 +141,12 @@ class Stage2FixesRobolectricTest {
         composeRule.waitUntil(5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
             val saved = runBlocking(Dispatchers.IO) { db.vocabularyDao().getById(vocabId).first() }
-            saved?.translation == "concentration, focus"
+            saved?.word == "집중" && saved.translation == "concentration, focus"
         }
 
         runBlocking(Dispatchers.IO) {
             val saved = db.vocabularyDao().getById(vocabId).first()!!
-            assertEquals("집중력", saved.word)
+            assertEquals("집중", saved.word)
             assertEquals("concentration, focus", saved.translation)
             assertEquals("[집쭝녁]", saved.transcription)
             assertEquals("집중력이 높다.", saved.example)
@@ -327,9 +333,10 @@ class Stage2FixesRobolectricTest {
             db.studyStatsDao().deleteAllQualifiedDates()
 
             val payload = manager.parseAndValidate(exportedJson).getOrThrow()
-            assertTrue(manager.restoreFromPayload(payload).isSuccess)
+            val firstOutcome = manager.restoreFromPayload(payload, nowMillis = now).getOrThrow()
+            assertFalse(firstOutcome.alreadyImported)
 
-            // 4. Verify all Room tables and non-sensitive prefs restored, API key preserved!
+            // 4. Verify all Room tables and non-sensitive prefs merged, API key preserved!
             assertEquals(1, db.readingDao().getAllReadingsOnce().size)
             assertEquals(true, db.readingDao().isQuizBonusClaimed(readingId))
             assertEquals("Agent 2 explanation", db.questionDao().getAllQuestionsOnce().single().explanation)
@@ -340,6 +347,12 @@ class Stage2FixesRobolectricTest {
             assertEquals(AppTheme.WARM_CHARCOAL, dataStore.appThemeFlow.first())
             assertEquals(AppLanguage.RUSSIAN, dataStore.languageFlow.first())
             assertEquals(newSecretKey, dataStore.apiKeyFlow.first())
+
+            // 5. Re-importing the exact same backup must NOT double-count cookies or duplicate vocab
+            val duplicateOutcome = manager.restoreFromPayload(payload, nowMillis = now).getOrThrow()
+            assertTrue(duplicateOutcome.alreadyImported)
+            assertEquals(6, db.studyStatsDao().getStats()!!.totalCookies)
+            assertEquals(1, db.vocabularyDao().getAllVocabularyOnce().size)
         }
     }
 

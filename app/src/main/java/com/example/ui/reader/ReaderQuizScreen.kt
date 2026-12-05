@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import com.example.R
+import com.example.data.local.ReaderTextSize
 import com.example.domain.model.Question
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
@@ -110,6 +111,7 @@ private object ReaderEditorialColors {
     val SheetOptionSurface: Color @Composable get() = ReedTheme.colors.sheetOptionSurface
     val OnAccent: Color @Composable get() = ReedTheme.colors.onAccentDark
     val SecondaryText: Color @Composable get() = ReedTheme.colors.textSecondary
+    val CardBorder: Color @Composable get() = ReedTheme.colors.cardBorder
     val BorderStrong: Color @Composable get() = ReedTheme.colors.borderStrong
 }
 
@@ -121,7 +123,9 @@ fun ReaderQuizScreen(
     onWordTap: (word: String, contextSentence: String) -> Unit = { _, _ -> },
     onFlushStudySeconds: (Long) -> Unit = {},
     onQuizSubmitted: (readingId: String, correctCount: Int, totalQuestions: Int) -> Unit = { _, _, _ -> },
-    onExitSession: (readingId: String) -> Unit = {}
+    onExitSession: (readingId: String) -> Unit = {},
+    readerTextSize: ReaderTextSize = ReaderTextSize.MEDIUM,
+    onReaderTextSizeChange: (ReaderTextSize) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
@@ -162,7 +166,8 @@ fun ReaderQuizScreen(
     ) {
         val density = LocalDensity.current
         val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val handleHeight = 56.dp
+        val hasActiveQuestion = (uiState as? ReaderUiState.Success)?.currentQuestion != null
+        val handleHeight = if (hasActiveQuestion) 120.dp else 56.dp
         val collapsedSheetHeight = handleHeight + navBarBottomPadding
         val expandedSheetHeight = (maxHeight * 0.60f).coerceAtLeast(collapsedSheetHeight + 240.dp)
         val maxTranslationPx = with(density) {
@@ -292,7 +297,49 @@ fun ReaderQuizScreen(
                             ReedSurface(
                                 shape = CircleShape,
                                 color = ReaderEditorialColors.Surface,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong)
+                                border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
+                                modifier = Modifier.testTag("reader_text_size_selector")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(2.dp)
+                                ) {
+                                    ReaderTextSize.entries.forEach { sizeOption ->
+                                        val isSelected = readerTextSize == sizeOption
+                                        ReedSurface(
+                                            onClick = {
+                                                studyTracker.onUserInteraction()
+                                                onReaderTextSizeChange(sizeOption)
+                                            },
+                                            shape = CircleShape,
+                                            color = if (isSelected) {
+                                                ReaderEditorialColors.Accent
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            modifier = Modifier.testTag("reader_text_size_${sizeOption.shortLabel}")
+                                        ) {
+                                            ReedText(
+                                                text = sizeOption.shortLabel,
+                                                style = ReedTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isSelected) {
+                                                    ReaderEditorialColors.OnAccent
+                                                } else {
+                                                    ReaderEditorialColors.SecondaryText
+                                                },
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = ReaderEditorialColors.Surface,
+                                border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder)
                             ) {
                                 ReedText(
                                     text = state.reading.level.displayName,
@@ -307,7 +354,7 @@ fun ReaderQuizScreen(
                     }
 
                     if (isScrolled) {
-                        ReedDivider(color = ReaderEditorialColors.BorderStrong)
+                        ReedDivider(color = ReaderEditorialColors.CardBorder)
                     }
 
                     LazyColumn(
@@ -325,7 +372,7 @@ fun ReaderQuizScreen(
                             ReedSurface(
                                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                                 color = ReaderEditorialColors.Surface,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong),
+                                border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("reader_passage_card")
@@ -362,6 +409,7 @@ fun ReaderQuizScreen(
                                 paragraph = paragraph,
                                 paragraphIndex = index,
                                 isLast = index == paragraphs.lastIndex,
+                                readerTextSize = readerTextSize,
                                 selectionState = selectionState,
                                 onFragmentSelected = { fragment, contextSentence ->
                                     studyTracker.onUserInteraction()
@@ -457,6 +505,7 @@ private fun SelectableParagraphCard(
     paragraph: String,
     paragraphIndex: Int,
     isLast: Boolean,
+    readerTextSize: ReaderTextSize,
     selectionState: ReaderSelectionState,
     onFragmentSelected: (fragment: String, contextSentence: String) -> Unit
 ) {
@@ -480,10 +529,11 @@ private fun SelectableParagraphCard(
             RoundedCornerShape(16.dp)
         },
         color = ReaderEditorialColors.Surface,
-        border = BorderStroke(1.dp, ReaderEditorialColors.BorderStrong),
+        border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         TappableAnnotatedParagraph(
+            readerTextSize = readerTextSize,
             paragraph = paragraph,
             paragraphIndex = paragraphIndex,
             activeRange = activeRange,
@@ -585,6 +635,7 @@ private fun SelectionBubbleOverlay(
 
 @Composable
 private fun TappableAnnotatedParagraph(
+    readerTextSize: ReaderTextSize,
     paragraph: String,
     paragraphIndex: Int,
     activeRange: IntRange?,
@@ -637,8 +688,8 @@ private fun TappableAnnotatedParagraph(
         ReedText(
             text = annotatedText,
             style = ReedTheme.typography.bodyLarge.copy(
-                fontSize = 17.sp,
-                lineHeight = 28.sp
+                fontSize = readerTextSize.fontSizeSp.sp,
+                lineHeight = readerTextSize.lineHeightSp.sp
             ),
             color = ReaderEditorialColors.Accent,
             onTextLayout = { textLayoutResult = it },
@@ -979,7 +1030,7 @@ private fun QuizBottomSheet(
 
             if (question != null) {
                 QuestionNavigationRow(
-                    categoryLabel = stringResource(questionTypeLabelRes(question.type)),
+                    categoryLabel = stringResource(com.example.ui.common.questionTypeLabelRes(question.type)),
                     canGoPrevious = canGoPrevious,
                     canGoNext = canGoNext,
                     onPrevious = onPrevious,
@@ -1071,7 +1122,7 @@ private fun QuestionNavigationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1285,17 +1336,4 @@ private fun QuizOptionItem(
             )
         }
     }
-}
-
-private fun questionTypeLabelRes(type: com.example.domain.model.TopikQuestionType): Int = when (type) {
-    com.example.domain.model.TopikQuestionType.MAIN_IDEA -> R.string.question_type_main_idea
-    com.example.domain.model.TopikQuestionType.DETAIL_MATCH -> R.string.question_type_detail_match
-    com.example.domain.model.TopikQuestionType.SENTENCE_ORDERING -> R.string.question_type_sentence_ordering
-    com.example.domain.model.TopikQuestionType.SENTENCE_INSERTION -> R.string.question_type_sentence_insertion
-    com.example.domain.model.TopikQuestionType.GRAMMAR_AND_EXPRESSION -> R.string.question_type_grammar_and_expression
-    com.example.domain.model.TopikQuestionType.BLANK_INFERENCE -> R.string.question_type_blank_inference
-    com.example.domain.model.TopikQuestionType.MOOD_AND_ATTITUDE -> R.string.question_type_mood_and_attitude
-    com.example.domain.model.TopikQuestionType.WRITER_PURPOSE -> R.string.question_type_writer_purpose
-    com.example.domain.model.TopikQuestionType.UNDERLINED_MEANING -> R.string.question_type_underlined_meaning
-    com.example.domain.model.TopikQuestionType.LOGICAL_REASONING -> R.string.question_type_logical_reasoning
 }

@@ -5,8 +5,8 @@
     <string name="common_back">Назад</string>
     <string name="common_close">Закрыть</string>
     <string name="common_cancel">Отмена</string>
-    <string name="common_correct_badge">ВЕРНО</string>
-    <string name="common_incorrect_badge">ОШИБКА</string>
+    <string name="common_correct_badge">Верно</string>
+    <string name="common_incorrect_badge">Ошибка</string>
     <string name="common_explanation_header">ПОЯСНЕНИЕ</string>
     <string name="common_evidence_header">ОПОРА В ТЕКСТЕ</string>
     <string name="common_question_number">Вопрос %1$d</string>
@@ -78,6 +78,7 @@
     <string name="settings_back">Назад</string>
     <string name="settings_title">Настройки</string>
     <string name="settings_appearance_section">ОФОРМЛЕНИЕ</string>
+    <string name="settings_appearance_language_section">ВНЕШНИЙ ВИД И ЯЗЫК</string>
     <string name="settings_theme_title">Тема оформления</string>
     <string name="settings_theme_subtitle">Выберите стиль бумаги</string>
     <string name="settings_theme_crisp_cream">Кремовая бумага</string>
@@ -119,6 +120,7 @@
     <string name="settings_hide_api_key">Скрыть ключ API</string>
     <string name="settings_save_api_key">Сохранить ключ API</string>
     <string name="settings_api_key_saved">Ключ API сохранён</string>
+    <string name="settings_api_key_saved_short">Сохранено</string>
     <string name="settings_about_section">О ПРИЛОЖЕНИИ</string>
     <string name="settings_about_title">О приложении</string>
     <string name="settings_about_subtitle">Read To Feed · Версия, правила и приватность</string>
@@ -149,7 +151,9 @@
     <string name="create_subtitle">О чём вы хотите почитать на корейском сегодня?</string>
     <string name="create_topic_placeholder">напр., История кофе или биография интересного человека</string>
     <string name="create_level_label">УРОВЕНЬ TOPIK</string>
-    <string name="create_open_settings">Открыть настройки</string>
+    <string name="create_open_settings">Добавить API-ключ в Настройках</string>
+    <string name="create_missing_key_title">Нужен ключ Gemini API</string>
+    <string name="create_missing_key_message">Чтобы создавать новые тексты TOPIK и вопросы к ним, добавьте ваш ключ Gemini API в Настройках. Ключ хранится только на этом устройстве.</string>
     <string name="create_generating">Генерация...</string>
     <string name="create_generating_helper_note">Это займёт немного времени — составляем статью и 10 вопросов...</string>
     <string name="create_generate_cta">Создать текст</string>
@@ -199,7 +203,7 @@
     <!-- Разбор и обработка -->
     <string name="review_title">Разбор</string>
     <string name="review_back_to_home">На главную</string>
-    <string name="review_session_title">Итоги сессии</string>
+    <string name="review_session_title">Разбор сессии</string>
     <string name="review_open_vocab_desc">Открыть словарь сессии</string>
     <string name="review_close_vocab_desc">Закрыть словарь</string>
     <string name="review_vocab_sheet_title">Словарь (%1$d)</string>
@@ -208,6 +212,18 @@
     <string name="review_offline_analysis_hint">Результат сохранён локально. Пояснения и переводы пока не загружены.</string>
     <string name="review_retry_analysis_cta">Получить пояснения и переводы онлайн</string>
     <string name="review_explanation_pending">Пояснение появится после онлайн-разбора.</string>
+    <string name="review_summary_score_label">РЕЗУЛЬТАТ</string>
+    <string name="review_summary_ratio">%1$d / %2$d</string>
+    <string name="review_your_answer">Ваш ответ: %1$s</string>
+    <string name="review_correct_answer">Правильный ответ: %1$s</string>
+    <string name="review_answer">Ответ: %1$s</string>
+    <string name="review_unanswered">Нет ответа</string>
+    <plurals name="review_cookies_earned">
+        <item quantity="one">+%1$d печенька</item>
+        <item quantity="few">+%1$d печеньки</item>
+        <item quantity="many">+%1$d печенек</item>
+        <item quantity="other">+%1$d печенек</item>
+    </plurals>
     <string name="explanation_back_to_review">К списку вопросов</string>
     <string name="explanation_next_question">Следующий вопрос</string>
     <string name="explanation_answer_label">Ответ: %1$d</string>
@@ -243,7 +259,10 @@
 
     <!-- Общие / Редактирование словаря / Экспорт CSV -->
     <string name="common_save">Сохранить</string>
-    <string name="vocab_edit_meaning_title">РЕДАКТИРОВАТЬ ЗНАЧЕНИЕ</string>
+    <string name="vocab_edit_meaning_title">РЕДАКТИРОВАТЬ СЛОВО</string>
+    <string name="vocab_edit_word_label">Корейское слово</string>
+    <string name="vocab_edit_word_placeholder">Введите корейское слово</string>
+    <string name="vocab_edit_meaning_label">Перевод / значение</string>
     <string name="vocab_edit_meaning_placeholder">Введите перевод или значение</string>
     <string name="article_vocab_export_success">Словарь экспортирован в CSV.</string>
     <string name="article_vocab_export_error">Не удалось сохранить CSV-файл. Попробуйте снова.</string>
@@ -251,18 +270,23 @@
     <string name="reader_word_already_saved_feedback">Уже сохранено</string>
 
     <!-- Резервная копия -->
-    <string name="settings_backup_section">РЕЗЕРВНАЯ КОПИЯ</string>
+    <string name="settings_backup_section">ДАННЫЕ И КОПИЯ</string>
     <string name="settings_backup_description">Сохраните локальную копию истории, печенек и словаря или восстановите данные из JSON-файла. API-ключ никогда не экспортируется.</string>
     <string name="settings_backup_export">Экспорт резервной копии</string>
+    <string name="settings_backup_export_short">Экспорт</string>
     <string name="settings_backup_restore">Восстановить из копии</string>
     <string name="settings_backup_export_success">Резервная копия успешно сохранена.</string>
     <string name="settings_backup_export_error">Не удалось сохранить резервную копию. Попробуйте снова.</string>
     <string name="settings_backup_invalid_file">Неверный формат файла копии</string>
-    <string name="settings_backup_restore_success">Данные восстановлены. Ваш API-ключ остался без изменений.</string>
-    <string name="settings_backup_restore_error">Не удалось восстановить данные. Попробуйте снова.</string>
-    <string name="settings_backup_restore_confirm_title">ВОССТАНОВЛЕНИЕ ИЗ КОПИИ</string>
-    <string name="settings_backup_restore_confirm_message">Текущие история, печеньки и словарь будут заменены данными из резервной копии. Ваш API-ключ останется без изменений.</string>
-    <string name="settings_backup_restore_action">Восстановить</string>
+    <string name="settings_backup_restore_success">Резервная копия объединена. Текущие данные и API-ключ сохранены.</string>
+    <string name="settings_backup_restore_already_imported">Эта копия уже была импортирована. Статистика не продублирована.</string>
+    <string name="settings_backup_restore_error">Не удалось объединить данные. Попробуйте снова.</string>
+    <string name="settings_backup_restore_confirm_title">ОБЪЕДИНЕНИЕ С КОПИЕЙ</string>
+    <string name="settings_backup_restore_confirm_message">Добавить историю, печеньки и словарь из этой резервной копии в приложение? Существующие данные и ваш API-ключ будут сохранены.</string>
+    <string name="settings_backup_restore_action">Добавить</string>
+    <string name="settings_reader_text_size_title">Размер текста при чтении</string>
+    <string name="settings_reader_text_size_subtitle">Размер шрифта корейских статей</string>
+    <string name="reader_text_size_desc">Размер шрифта текста</string>
 
     <!-- Категории вопросов TOPIK -->
     <string name="question_type_main_idea">Главная мысль</string>

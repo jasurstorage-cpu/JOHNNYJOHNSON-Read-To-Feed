@@ -25,6 +25,9 @@ interface UserProgressDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllProgress(items: List<UserProgressEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllProgressIfAbsent(items: List<UserProgressEntity>)
+
     @Query("DELETE FROM user_progress WHERE readingId = :readingId")
     suspend fun deleteProgressByReadingId(readingId: String)
 

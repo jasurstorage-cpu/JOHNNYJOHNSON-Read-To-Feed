@@ -1,11 +1,53 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import com.example.Routes
+
+val FastOutSmoothEasing: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/**
+ * Lightweight, 60fps-friendly Compose navigation transitions.
+ * Avoids scaleIn/scaleOut and full-width slides for low-end GPUs.
+ */
+object ReedNavTransitions {
+    fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(180, easing = FastOutSmoothEasing)) +
+            slideInHorizontally(tween(200, easing = FastOutSmoothEasing)) { fullWidth -> fullWidth / 20 }
+    }
+
+    fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(140, easing = FastOutSmoothEasing))
+    }
+
+    fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(180, easing = FastOutSmoothEasing)) +
+            slideInHorizontally(tween(200, easing = FastOutSmoothEasing)) { fullWidth -> -fullWidth / 20 }
+    }
+
+    fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(140, easing = FastOutSmoothEasing))
+    }
+}
 
 /**
  * Lightweight, zero-delay navigation coordinator for low-end devices.

@@ -114,6 +114,22 @@ interface VocabularyDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    @Query("""
+        UPDATE vocabulary
+        SET word = :word,
+            translation = :translation,
+            translationStatus = :status,
+            updatedAt = :updatedAt
+        WHERE id = :id
+    """)
+    suspend fun updateWordAndMeaning(
+        id: String,
+        word: String,
+        translation: String,
+        status: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
     @Query("SELECT * FROM vocabulary ORDER BY createdAt ASC")
     suspend fun getAllVocabularyOnce(): List<VocabularyEntity>
 

@@ -50,18 +50,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.local.AppLanguage
 import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
+import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
-import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -75,18 +76,19 @@ import com.example.ui.theme.ReedTheme
 
 private object FinalReviewColors {
     val Background: Color @Composable get() = ReedTheme.colors.background
-    val CardWhite: Color @Composable get() = ReedTheme.colors.surface
-    val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
-    val PureWhite: Color @Composable get() = ReedTheme.colors.onAccentDark
-    val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
+    val Surface: Color @Composable get() = ReedTheme.colors.surface
+    val Accent: Color @Composable get() = ReedTheme.colors.accentDark
+    val OnAccent: Color @Composable get() = ReedTheme.colors.onAccentDark
+    val SecondaryText: Color @Composable get() = ReedTheme.colors.textSecondary
+    val CardBorder: Color @Composable get() = ReedTheme.colors.cardBorder
 }
 
 @Composable
 fun FinalExplanationScreen(
     viewModel: SessionReviewViewModel,
     onDoneClick: () -> Unit,
-    onFlushStudySeconds: (Long) -> Unit = {}
+    onFlushStudySeconds: (Long) -> Unit = {},
+    earnedCookies: Int? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
@@ -117,7 +119,7 @@ fun FinalExplanationScreen(
             contentAlignment = Alignment.Center
         ) {
             ReedCircularProgressIndicator(
-                color = FinalReviewColors.CharcoalBlack,
+                color = FinalReviewColors.Accent,
                 strokeWidth = 2.dp
             )
         }
@@ -147,7 +149,6 @@ fun FinalExplanationScreen(
                 animated
             }
 
-            // Main Zone (Top & Center)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -158,7 +159,7 @@ fun FinalExplanationScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ReedIconButton(
@@ -174,22 +175,9 @@ fun FinalExplanationScreen(
                         ReedIcon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.review_back_to_home),
-                            tint = FinalReviewColors.CharcoalBlack
+                            tint = FinalReviewColors.Accent
                         )
                     }
-
-                    ReedText(
-                        text = stringResource(
-                            R.string.common_score_correct,
-                            uiState.correctCount,
-                            uiState.questions.size
-                        ),
-                        style = ReedTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = FinalReviewColors.MutedGray,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
                 }
 
                 LazyColumn(
@@ -197,7 +185,7 @@ fun FinalExplanationScreen(
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,
-                        top = 8.dp,
+                        top = 4.dp,
                         bottom = 104.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -205,32 +193,35 @@ fun FinalExplanationScreen(
                     item(key = "session_review_header", contentType = "header") {
                         ReedText(
                             text = stringResource(R.string.review_session_title),
-                            style = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) {
-                                ReedTheme.typography.headlineLarge
-                            } else {
-                                ReedTheme.typography.headlineLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 32.sp,
-                                    letterSpacing = (-0.8).sp
-                                )
-                            },
-                            color = FinalReviewColors.CharcoalBlack
+                            style = ReedTheme.typography.headlineLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 30.sp,
+                                letterSpacing = (-0.6).sp
+                            ),
+                            color = FinalReviewColors.Accent
                         )
                         if (uiState.readingTitle.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             ReedText(
                                 text = uiState.readingTitle,
                                 style = ReedTheme.typography.bodyMedium,
-                                color = FinalReviewColors.MutedGray
+                                color = FinalReviewColors.SecondaryText
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        ReedDivider(color = FinalReviewColors.GraphiteBorder)
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        SessionSummaryCard(
+                            correctCount = uiState.correctCount,
+                            totalCount = uiState.questions.size,
+                            earnedCookies = earnedCookies
+                        )
+
                         if (uiState.isAnalyzingSession) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             ReedLinearProgressIndicator(
-                                color = FinalReviewColors.CharcoalBlack,
-                                trackColor = FinalReviewColors.GraphiteBorder,
+                                color = FinalReviewColors.Accent,
+                                trackColor = FinalReviewColors.CardBorder,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(2.dp)
@@ -240,14 +231,14 @@ fun FinalExplanationScreen(
                             ReedText(
                                 text = stringResource(R.string.review_analyzing_session),
                                 style = ReedTheme.typography.bodySmall,
-                                color = FinalReviewColors.MutedGray
+                                color = FinalReviewColors.SecondaryText
                             )
                         } else if (uiState.canRetryAnalysis) {
                             Spacer(modifier = Modifier.height(12.dp))
                             ReedSurface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = FinalReviewColors.CardWhite,
-                                border = BorderStroke(1.dp, FinalReviewColors.GraphiteBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                color = FinalReviewColors.Surface,
+                                border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("retry_session_analysis_card")
@@ -256,7 +247,7 @@ fun FinalExplanationScreen(
                                     ReedText(
                                         text = stringResource(R.string.review_offline_analysis_hint),
                                         style = ReedTheme.typography.bodySmall,
-                                        color = FinalReviewColors.MutedGray
+                                        color = FinalReviewColors.SecondaryText
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
                                     ReedButton(
@@ -266,13 +257,15 @@ fun FinalExplanationScreen(
                                         },
                                         shape = CircleShape,
                                         containerColor = Color.Transparent,
-                                        border = BorderStroke(1.dp, FinalReviewColors.CharcoalBlack),
+                                        border = BorderStroke(1.dp, FinalReviewColors.Accent),
                                         modifier = Modifier.testTag("retry_session_analysis_btn")
                                     ) {
                                         ReedText(
                                             text = stringResource(R.string.review_retry_analysis_cta),
-                                            style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = FinalReviewColors.CharcoalBlack
+                                            style = ReedTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = FinalReviewColors.Accent
                                         )
                                     }
                                 }
@@ -286,12 +279,14 @@ fun FinalExplanationScreen(
                         key = { _, q -> "q_${q.id}" },
                         contentType = { _, _ -> "question_card" }
                     ) { index, question ->
-                        val isCorrect = uiState.selectedAnswers[question.id] == question.correctAnswer
+                        val selectedOptionIndex = uiState.selectedAnswers[question.id]
+                        val isCorrect = selectedOptionIndex == question.correctAnswer
                         val isExpanded = expandedQuestionIds.contains(question.id)
 
                         ExpandableQuestionCard(
                             questionNumber = index + 1,
                             question = question,
+                            selectedOptionIndex = selectedOptionIndex,
                             isCorrect = isCorrect,
                             isExpanded = isExpanded,
                             onToggleExpand = {
@@ -315,7 +310,7 @@ fun FinalExplanationScreen(
                         isVocabSheetOpen = true
                     },
                     shape = CircleShape,
-                    color = FinalReviewColors.CharcoalBlack,
+                    color = FinalReviewColors.Accent,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -330,7 +325,7 @@ fun FinalExplanationScreen(
                         ReedIcon(
                             imageVector = Icons.AutoMirrored.Filled.MenuBook,
                             contentDescription = stringResource(R.string.review_open_vocab_desc),
-                            tint = FinalReviewColors.PureWhite,
+                            tint = FinalReviewColors.OnAccent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -353,9 +348,9 @@ fun FinalExplanationScreen(
             // Half-Screen Vocabulary Bottom Sheet (50% screen height)
             if (sheetProgress > 0.001f) {
                 ReedSurface(
-                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-                    color = FinalReviewColors.CardWhite,
-                    border = BorderStroke(1.dp, FinalReviewColors.GraphiteBorder),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = FinalReviewColors.Surface,
+                    border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -378,14 +373,13 @@ fun FinalExplanationScreen(
                             .navigationBarsPadding()
                             .padding(horizontal = 24.dp, vertical = 16.dp)
                     ) {
-                        // Drag Handle
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
                                 .width(36.dp)
                                 .height(4.dp)
                                 .background(
-                                    color = FinalReviewColors.GraphiteBorder,
+                                    color = FinalReviewColors.CardBorder,
                                     shape = CircleShape
                                 )
                         )
@@ -405,7 +399,7 @@ fun FinalExplanationScreen(
                                 style = ReedTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = FinalReviewColors.CharcoalBlack
+                                color = FinalReviewColors.Accent
                             )
 
                             ReedIconButton(
@@ -415,18 +409,18 @@ fun FinalExplanationScreen(
                                 ReedIcon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = stringResource(R.string.review_close_vocab_desc),
-                                    tint = FinalReviewColors.CharcoalBlack
+                                    tint = FinalReviewColors.Accent
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        ReedDivider(color = FinalReviewColors.GraphiteBorder)
+                        ReedDivider(color = FinalReviewColors.CardBorder)
                         if (uiState.isEnrichingVocabulary) {
                             Spacer(modifier = Modifier.height(8.dp))
                             ReedLinearProgressIndicator(
-                                color = FinalReviewColors.CharcoalBlack,
-                                trackColor = FinalReviewColors.GraphiteBorder,
+                                color = FinalReviewColors.Accent,
+                                trackColor = FinalReviewColors.CardBorder,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(2.dp)
@@ -442,7 +436,7 @@ fun FinalExplanationScreen(
                                 ReedText(
                                     text = stringResource(R.string.review_vocab_empty),
                                     style = ReedTheme.typography.bodyMedium,
-                                    color = FinalReviewColors.MutedGray
+                                    color = FinalReviewColors.SecondaryText
                                 )
                             }
                         } else {
@@ -466,18 +460,90 @@ fun FinalExplanationScreen(
 }
 
 @Composable
+private fun SessionSummaryCard(
+    correctCount: Int,
+    totalCount: Int,
+    earnedCookies: Int?
+) {
+    ReedSurface(
+        shape = RoundedCornerShape(12.dp),
+        color = FinalReviewColors.Surface,
+        border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("review_summary_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                ReedText(
+                    text = stringResource(R.string.review_summary_score_label),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp
+                    ),
+                    color = FinalReviewColors.SecondaryText
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ReedText(
+                    text = stringResource(R.string.review_summary_ratio, correctCount, totalCount),
+                    style = ReedTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = FinalReviewColors.Accent,
+                    modifier = Modifier.testTag("review_summary_score")
+                )
+            }
+
+            if (earnedCookies != null && earnedCookies > 0) {
+                ReedSurface(
+                    shape = CircleShape,
+                    color = FinalReviewColors.Accent,
+                    modifier = Modifier.testTag("review_summary_cookies")
+                ) {
+                    ReedText(
+                        text = pluralStringResource(
+                            R.plurals.review_cookies_earned,
+                            earnedCookies,
+                            earnedCookies
+                        ),
+                        style = ReedTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = FinalReviewColors.OnAccent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExpandableQuestionCard(
     questionNumber: Int,
     question: Question,
+    selectedOptionIndex: Int?,
     isCorrect: Boolean,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit
 ) {
+    val categoryLabel = stringResource(questionTypeLabelRes(question.type))
+    val selectedOptionText = formatOption(question.options, selectedOptionIndex)
+        ?: stringResource(R.string.review_unanswered)
+    val correctOptionText = formatOption(question.options, question.correctAnswer)
+        ?: "${question.correctAnswer + 1}"
+
     ReedSurface(
         onClick = onToggleExpand,
-        shape = RoundedCornerShape(24.dp),
-        color = FinalReviewColors.CardWhite,
-        border = BorderStroke(1.dp, FinalReviewColors.GraphiteBorder),
+        shape = RoundedCornerShape(12.dp),
+        color = FinalReviewColors.Surface,
+        border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("review_expandable_card_$questionNumber")
@@ -485,24 +551,40 @@ private fun ExpandableQuestionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
+            // 1. Question number + localized TOPIK category + Correct/Incorrect badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                ReedText(
-                    text = stringResource(R.string.common_question_number, questionNumber),
-                    style = ReedTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = FinalReviewColors.CharcoalBlack
-                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.common_question_number, questionNumber),
+                        style = ReedTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = FinalReviewColors.Accent
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = categoryLabel,
+                        style = ReedTheme.typography.labelSmall,
+                        color = FinalReviewColors.SecondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 ReedSurface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isCorrect) FinalReviewColors.CharcoalBlack else FinalReviewColors.Background
+                    shape = CircleShape,
+                    color = if (isCorrect) FinalReviewColors.Accent else FinalReviewColors.Background,
+                    border = if (isCorrect) null else BorderStroke(1.dp, FinalReviewColors.CardBorder)
                 ) {
                     ReedText(
                         text = if (isCorrect) {
@@ -511,10 +593,10 @@ private fun ExpandableQuestionCard(
                             stringResource(R.string.common_incorrect_badge)
                         },
                         style = ReedTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.3.sp
                         ),
-                        color = if (isCorrect) FinalReviewColors.PureWhite else FinalReviewColors.MutedGray,
+                        color = if (isCorrect) FinalReviewColors.OnAccent else FinalReviewColors.SecondaryText,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -522,12 +604,14 @@ private fun ExpandableQuestionCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // 2. Korean question text
             ReedText(
                 text = question.text,
                 style = ReedTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 22.sp
                 ),
-                color = FinalReviewColors.CharcoalBlack
+                color = FinalReviewColors.Accent
             )
 
             AnimatedVisibility(
@@ -536,17 +620,49 @@ private fun ExpandableQuestionCard(
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    ReedDivider(color = FinalReviewColors.GraphiteBorder)
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
+                    // 3. Answer comparison
+                    if (isCorrect) {
+                        ReedText(
+                            text = stringResource(R.string.review_answer, correctOptionText),
+                            style = ReedTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 19.sp
+                            ),
+                            color = FinalReviewColors.Accent
+                        )
+                    } else {
+                        ReedText(
+                            text = stringResource(R.string.review_your_answer, selectedOptionText),
+                            style = ReedTheme.typography.bodySmall.copy(
+                                lineHeight = 19.sp
+                            ),
+                            color = FinalReviewColors.SecondaryText
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ReedText(
+                            text = stringResource(R.string.review_correct_answer, correctOptionText),
+                            style = ReedTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 19.sp
+                            ),
+                            color = FinalReviewColors.Accent
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ReedDivider(color = FinalReviewColors.CardBorder)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // 4. Agent 2 explanation + evidence quote
                     ReedText(
                         text = stringResource(R.string.common_explanation_header),
                         style = ReedTheme.typography.labelSmall.copy(
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = FinalReviewColors.MutedGray
+                        color = FinalReviewColors.SecondaryText
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -559,9 +675,9 @@ private fun ExpandableQuestionCard(
                             lineHeight = 22.sp
                         ),
                         color = if (question.explanation.isNotBlank()) {
-                            FinalReviewColors.CharcoalBlack
+                            FinalReviewColors.Accent
                         } else {
-                            FinalReviewColors.MutedGray
+                            FinalReviewColors.SecondaryText
                         }
                     )
 
@@ -569,8 +685,10 @@ private fun ExpandableQuestionCard(
                         Spacer(modifier = Modifier.height(10.dp))
                         ReedText(
                             text = "“${question.evidence}”",
-                            style = ReedTheme.typography.bodySmall,
-                            color = FinalReviewColors.MutedGray
+                            style = ReedTheme.typography.bodySmall.copy(
+                                lineHeight = 19.sp
+                            ),
+                            color = FinalReviewColors.SecondaryText
                         )
                     }
                 }
@@ -579,18 +697,24 @@ private fun ExpandableQuestionCard(
     }
 }
 
+private fun formatOption(options: List<String>, index: Int?): String? {
+    if (index == null || index !in options.indices) return null
+    val text = options[index].trim()
+    return if (text.isEmpty()) "${index + 1}" else "${index + 1}. $text"
+}
+
 @Composable
 private fun SessionVocabularyCard(vocab: Vocabulary) {
     ReedSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = FinalReviewColors.Background,
-        border = BorderStroke(1.dp, FinalReviewColors.GraphiteBorder),
+        border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -602,13 +726,13 @@ private fun SessionVocabularyCard(vocab: Vocabulary) {
                     style = ReedTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     ),
-                    color = FinalReviewColors.CharcoalBlack
+                    color = FinalReviewColors.Accent
                 )
                 if (vocab.transcription.isNotBlank()) {
                     ReedText(
                         text = vocab.transcription,
                         style = ReedTheme.typography.labelMedium,
-                        color = FinalReviewColors.MutedGray
+                        color = FinalReviewColors.SecondaryText
                     )
                 }
             }
@@ -617,7 +741,7 @@ private fun SessionVocabularyCard(vocab: Vocabulary) {
                 ReedText(
                     text = vocab.translation,
                     style = ReedTheme.typography.bodyMedium,
-                    color = FinalReviewColors.CharcoalBlack
+                    color = FinalReviewColors.Accent
                 )
             }
         }

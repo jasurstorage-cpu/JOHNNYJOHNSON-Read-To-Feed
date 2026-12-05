@@ -51,7 +51,7 @@ private object ReviewEditorialColors {
     val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
     val PureWhite: Color @Composable get() = ReedTheme.colors.onAccentDark
     val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.borderStrong
+    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.cardBorder
 }
 
 @Composable

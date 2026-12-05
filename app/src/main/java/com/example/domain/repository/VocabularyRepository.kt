@@ -70,6 +70,16 @@ interface VocabularyRepository {
     )
 
     /**
+     * Updates both Korean word and translation/meaning for [id] without modifying article passages or highlights.
+     */
+    suspend fun updateWordAndMeaning(
+        id: String,
+        word: String,
+        translation: String,
+        status: TranslationStatus = TranslationStatus.Translated
+    )
+
+    /**
      * Returns true if [word] (trimmed) is already saved for [readingId].
      */
     suspend fun existsForReading(readingId: String, word: String): Boolean

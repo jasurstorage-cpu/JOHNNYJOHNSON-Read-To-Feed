@@ -77,6 +77,7 @@ private object ArticleVocabColors {
     val Accent: Color @Composable get() = ReedTheme.colors.accentDark
     val OnAccent: Color @Composable get() = ReedTheme.colors.onAccentDark
     val SecondaryText: Color @Composable get() = ReedTheme.colors.textSecondary
+    val CardBorder: Color @Composable get() = ReedTheme.colors.cardBorder
     val BorderStrong: Color @Composable get() = ReedTheme.colors.borderStrong
 }
 
@@ -247,7 +248,7 @@ fun ArticleVocabularyScreen(
                 }
             }
 
-            ReedDivider(color = ArticleVocabColors.BorderStrong)
+            ReedDivider(color = ArticleVocabColors.CardBorder)
 
             val feedback = exportFeedback
             if (feedback != null) {
@@ -258,7 +259,7 @@ fun ArticleVocabularyScreen(
                     } else {
                         ArticleVocabColors.Surface
                     },
-                    border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+                    border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 10.dp)
@@ -321,8 +322,8 @@ fun ArticleVocabularyScreen(
             EditMeaningModal(
                 vocab = currentEditing,
                 onDismiss = { editingVocab = null },
-                onSave = { newMeaning ->
-                    viewModel.updateWordMeaning(currentEditing.id, newMeaning)
+                onSave = { newWord, newMeaning ->
+                    viewModel.updateWordAndMeaning(currentEditing.id, newWord, newMeaning)
                     editingVocab = null
                 }
             )
@@ -339,7 +340,7 @@ private fun ArticleWordRow(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = ArticleVocabColors.Surface,
-        border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+        border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("article_vocab_row_${vocab.id}")
@@ -398,10 +399,11 @@ private fun ArticleWordRow(
 private fun EditMeaningModal(
     vocab: Vocabulary,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit
+    onSave: (word: String, meaning: String) -> Unit
 ) {
+    var wordInput by remember(vocab.id) { mutableStateOf(vocab.word) }
     var meaningInput by remember(vocab.id) { mutableStateOf(vocab.translation) }
-    val canSave = meaningInput.trim().isNotBlank()
+    val canSave = wordInput.trim().isNotBlank() && meaningInput.trim().isNotBlank()
 
     Box(
         contentAlignment = Alignment.Center,
@@ -414,9 +416,9 @@ private fun EditMeaningModal(
             .testTag("edit_meaning_backdrop")
     ) {
         ReedSurface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = ArticleVocabColors.Surface,
-            border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+            border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
@@ -437,21 +439,66 @@ private fun EditMeaningModal(
                     color = ArticleVocabColors.SecondaryText
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 ReedText(
-                    text = vocab.word,
-                    style = ReedTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
+                    text = stringResource(R.string.vocab_edit_word_label),
+                    style = ReedTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold
                     ),
-                    color = ArticleVocabColors.Accent,
-                    modifier = Modifier.testTag("edit_meaning_word")
+                    color = ArticleVocabColors.SecondaryText
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 ReedSurface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = ArticleVocabColors.Background,
+                    border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        if (wordInput.isEmpty()) {
+                            ReedText(
+                                text = stringResource(R.string.vocab_edit_word_placeholder),
+                                style = ReedTheme.typography.bodyMedium,
+                                color = ArticleVocabColors.SecondaryText
+                            )
+                        }
+                        BasicTextField(
+                            value = wordInput,
+                            onValueChange = { wordInput = it },
+                            textStyle = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = ArticleVocabColors.Accent
+                            ),
+                            cursorBrush = SolidColor(ArticleVocabColors.Accent),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("edit_meaning_word")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                ReedText(
+                    text = stringResource(R.string.vocab_edit_meaning_label),
+                    style = ReedTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = ArticleVocabColors.SecondaryText
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                ReedSurface(
+                    shape = RoundedCornerShape(12.dp),
                     color = ArticleVocabColors.Background,
                     border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
                     modifier = Modifier.fillMaxWidth()
@@ -494,7 +541,7 @@ private fun EditMeaningModal(
                         onClick = onDismiss,
                         shape = CircleShape,
                         color = ArticleVocabColors.Background,
-                        border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+                        border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .reedMinTouchTarget()
@@ -517,7 +564,7 @@ private fun EditMeaningModal(
                     }
 
                     ReedButton(
-                        onClick = { if (canSave) onSave(meaningInput.trim()) },
+                        onClick = { if (canSave) onSave(wordInput.trim(), meaningInput.trim()) },
                         enabled = canSave,
                         shape = CircleShape,
                         containerColor = if (canSave) {

@@ -9,9 +9,11 @@ import com.example.domain.model.TopikLevel
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -29,19 +31,44 @@ data class CreateReadingUiState(
     val topic: String = "",
     val selectedLevel: TopikLevel = TopikLevel.LEVEL_4,
     val isGenerating: Boolean = false,
+    val hasApiKey: Boolean = true,
     val isMissingApiKey: Boolean = false,
     val error: CreateReadingError? = null
 )
 
 class CreateReadingViewModel(
     private val readingRepository: ReadingRepository,
-    private val onReadingActivity: suspend () -> Unit = {}
+    private val onReadingActivity: suspend () -> Unit = {},
+    apiKeyFlow: Flow<String>? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CreateReadingUiState())
+    private val _uiState = MutableStateFlow(
+        CreateReadingUiState(hasApiKey = apiKeyFlow == null)
+    )
     val uiState: StateFlow<CreateReadingUiState> = _uiState.asStateFlow()
 
     private var generationJob: Job? = null
+
+    init {
+        if (apiKeyFlow != null) {
+            viewModelScope.launch {
+                apiKeyFlow.collect { key ->
+                    val configured = key.trim().isNotEmpty()
+                    _uiState.update { current ->
+                        current.copy(
+                            hasApiKey = configured,
+                            isMissingApiKey = if (configured) false else current.isMissingApiKey,
+                            error = if (configured && current.error is CreateReadingError.MissingApiKey) {
+                                null
+                            } else {
+                                current.error
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun onTopicChange(newTopic: String) {
         _uiState.update { it.copy(topic = newTopic, error = null) }
@@ -118,11 +145,12 @@ class CreateReadingViewModel(
 
     class Factory(
         private val readingRepository: ReadingRepository,
-        private val onReadingActivity: suspend () -> Unit = {}
+        private val onReadingActivity: suspend () -> Unit = {},
+        private val apiKeyFlow: Flow<String>? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CreateReadingViewModel(readingRepository, onReadingActivity) as T
+            return CreateReadingViewModel(readingRepository, onReadingActivity, apiKeyFlow) as T
         }
     }
 }

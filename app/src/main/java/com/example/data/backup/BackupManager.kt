@@ -17,10 +17,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
+
+data class RestoreOutcome(
+    val alreadyImported: Boolean
+)
 
 @Serializable
 data class BackupPayload(
     val backupVersion: Int = BackupManager.CURRENT_BACKUP_VERSION,
+    val backupId: String = "",
     val exportedAt: Long,
     val readings: List<ReadingBackupDto> = emptyList(),
     val questions: List<QuestionBackupDto> = emptyList(),
@@ -29,7 +35,9 @@ data class BackupPayload(
     val studyStats: StudyStatsBackupDto? = null,
     val qualifiedStudyDates: List<String> = emptyList(),
     val preferences: BackupPreferencesDto? = null
-)
+) {
+    fun effectiveBackupKey(): String = backupId.trim().ifBlank { "exported_$exportedAt" }
+}
 
 @Serializable
 data class ReadingBackupDto(
@@ -231,6 +239,7 @@ data class StudyStatsBackupDto(
 data class BackupPreferencesDto(
     val appTheme: String,
     val language: String,
+    val readerTextSize: String = "medium",
     val reducedMotion: Boolean? = null,
     val winterSnowEnabled: Boolean = true,
     val notificationsEnabled: Boolean = false,
@@ -266,6 +275,7 @@ class BackupManager(
 
             BackupPayload(
                 backupVersion = CURRENT_BACKUP_VERSION,
+                backupId = UUID.randomUUID().toString(),
                 exportedAt = nowMillis,
                 readings = readings,
                 questions = questions,
@@ -290,15 +300,31 @@ class BackupManager(
             parseAndValidateSync(rawJson, backupJson)
         }
 
-    suspend fun restoreFromPayload(payload: BackupPayload): Result<Unit> =
+    /**
+     * Merges [payload] into the existing local database and non-sensitive preferences.
+     * Existing readings, questions, progress, and vocabulary are preserved (`IGNORE` on conflict,
+     * with vocabulary additionally deduplicated by `(sourceReadingId, trimmed word)`).
+     * Study stats are added to existing totals unless this backup's [BackupPayload.effectiveBackupKey]
+     * was already imported, preventing accidental double-counting.
+     * `gemini_api_key` is never touched.
+     */
+    suspend fun restoreFromPayload(
+        payload: BackupPayload,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<RestoreOutcome> =
         withContext(ioDispatcher) {
             runCatching {
                 validatePayload(payload)
+                val backupKey = payload.effectiveBackupKey()
+                val alreadyImported = dataStore.isBackupAlreadyImported(backupKey)
+
                 val readingEntities = payload.readings.map(ReadingBackupDto::toEntity)
                 val questionEntities = payload.questions.map(QuestionBackupDto::toEntity)
                 val progressEntities = payload.userProgress.map(UserProgressBackupDto::toEntity)
-                val vocabularyEntities = payload.vocabulary.map(VocabularyBackupDto::toEntity)
-                val statsEntity = payload.studyStats?.toEntity()
+                val incomingVocab = payload.vocabulary.map(VocabularyBackupDto::toEntity)
+                val backupStats = payload.studyStats?.toEntity()
+                val currentWeekId = LocalDayUtil.localIsoWeekId(nowMillis)
+
                 val qualifiedDatesSet = LinkedHashSet<String>()
                 for (date in payload.qualifiedStudyDates) {
                     val trimmed = date.trim()
@@ -306,7 +332,7 @@ class BackupManager(
                         qualifiedDatesSet.add(trimmed)
                     }
                 }
-                statsEntity?.lastQualifiedStreakDate?.trim()?.let { lastDate ->
+                backupStats?.lastQualifiedStreakDate?.trim()?.let { lastDate ->
                     if (lastDate.isNotEmpty() && LocalDayUtil.epochDayFromDateString(lastDate) != null) {
                         qualifiedDatesSet.add(lastDate)
                     }
@@ -314,39 +340,123 @@ class BackupManager(
                 val qualifiedEntities = qualifiedDatesSet.map { QualifiedStudyDayEntity(date = it) }
 
                 database.withTransaction {
-                    database.userProgressDao().deleteAllProgress()
-                    database.questionDao().deleteAllQuestions()
-                    database.vocabularyDao().deleteAllVocabulary()
-                    database.readingDao().deleteAllReadings()
-                    database.studyStatsDao().deleteAllStats()
-                    database.studyStatsDao().deleteAllQualifiedDates()
-
                     if (readingEntities.isNotEmpty()) {
-                        database.readingDao().insertReadings(readingEntities)
+                        database.readingDao().insertReadingsIfAbsent(readingEntities)
                     }
                     if (questionEntities.isNotEmpty()) {
-                        database.questionDao().insertQuestions(questionEntities)
+                        database.questionDao().insertQuestionsIfAbsent(questionEntities)
                     }
                     if (progressEntities.isNotEmpty()) {
-                        database.userProgressDao().insertAllProgress(progressEntities)
+                        database.userProgressDao().insertAllProgressIfAbsent(progressEntities)
                     }
-                    if (vocabularyEntities.isNotEmpty()) {
-                        database.vocabularyDao().insertAll(vocabularyEntities)
-                    }
-                    if (statsEntity != null) {
-                        database.studyStatsDao().upsert(statsEntity)
+                    if (incomingVocab.isNotEmpty()) {
+                        val existingVocab = database.vocabularyDao().getAllVocabularyOnce()
+                        val seenKeys = HashSet<Pair<String?, String>>(existingVocab.size + incomingVocab.size)
+                        for (item in existingVocab) {
+                            seenKeys.add(item.sourceReadingId to item.word.trim())
+                        }
+                        val deduplicated = ArrayList<VocabularyEntity>(incomingVocab.size)
+                        for (item in incomingVocab) {
+                            val key = item.sourceReadingId to item.word.trim()
+                            if (seenKeys.add(key)) {
+                                deduplicated.add(item)
+                            }
+                        }
+                        if (deduplicated.isNotEmpty()) {
+                            database.vocabularyDao().insertAllIfAbsent(deduplicated)
+                        }
                     }
                     if (qualifiedEntities.isNotEmpty()) {
-                        database.studyStatsDao().insertQualifiedDays(qualifiedEntities)
+                        database.studyStatsDao().insertQualifiedDaysIfAbsent(qualifiedEntities)
+                    }
+                    if (!alreadyImported && backupStats != null) {
+                        val current = database.studyStatsDao().getStats()
+                        val merged = mergeStudyStats(
+                            current = current,
+                            backup = backupStats,
+                            currentWeekId = currentWeekId,
+                            nowMillis = nowMillis
+                        )
+                        database.studyStatsDao().upsert(merged)
                     }
                 }
 
-                val prefs = payload.preferences
-                if (prefs != null) {
-                    dataStore.restoreNonSensitivePreferences(prefs)
+                if (!alreadyImported) {
+                    dataStore.markBackupImported(backupKey)
+                    val prefs = payload.preferences
+                    if (prefs != null) {
+                        dataStore.restoreNonSensitivePreferences(prefs)
+                    }
                 }
+
+                RestoreOutcome(alreadyImported = alreadyImported)
             }
         }
+
+    private fun mergeStudyStats(
+        current: StudyStatsEntity?,
+        backup: StudyStatsEntity,
+        currentWeekId: String,
+        nowMillis: Long
+    ): StudyStatsEntity {
+        val backupWeeklyForCurrentWeek = if (backup.lastResetWeekId == currentWeekId) {
+            backup.weeklyCookies.coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (current == null) {
+            return backup.copy(
+                id = StudyStatsEntity.SINGLETON_ID,
+                weeklyCookies = backupWeeklyForCurrentWeek,
+                lastResetWeekId = currentWeekId,
+                updatedAt = maxOf(backup.updatedAt, nowMillis)
+            )
+        }
+        val currentWeeklyForCurrentWeek = if (
+            current.lastResetWeekId.isEmpty() || current.lastResetWeekId == currentWeekId
+        ) {
+            current.weeklyCookies.coerceAtLeast(0)
+        } else {
+            0
+        }
+        val latestStreakDate = maxIsoDate(current.lastStreakDate, backup.lastStreakDate)
+        val latestQualifiedDate = maxIsoDate(current.lastQualifiedStreakDate, backup.lastQualifiedStreakDate)
+        return StudyStatsEntity(
+            id = StudyStatsEntity.SINGLETON_ID,
+            totalStudySeconds = current.totalStudySeconds.coerceAtLeast(0L) +
+                backup.totalStudySeconds.coerceAtLeast(0L),
+            totalCookies = current.totalCookies.coerceAtLeast(0) +
+                backup.totalCookies.coerceAtLeast(0),
+            pendingSeconds = current.pendingSeconds.coerceAtLeast(0L),
+            weeklyCookies = currentWeeklyForCurrentWeek + backupWeeklyForCurrentWeek,
+            articlesReadCount = current.articlesReadCount.coerceAtLeast(0) +
+                backup.articlesReadCount.coerceAtLeast(0),
+            currentStreakDays = maxOf(
+                current.currentStreakDays.coerceAtLeast(0),
+                backup.currentStreakDays.coerceAtLeast(0)
+            ),
+            bestStreakDays = maxOf(
+                current.bestStreakDays.coerceAtLeast(0),
+                backup.bestStreakDays.coerceAtLeast(0)
+            ),
+            todayActiveSeconds = maxOf(
+                current.todayActiveSeconds.coerceAtLeast(0L),
+                backup.todayActiveSeconds.coerceAtLeast(0L)
+            ),
+            lastStreakDate = latestStreakDate,
+            lastQualifiedStreakDate = latestQualifiedDate,
+            lastResetWeekId = currentWeekId,
+            updatedAt = maxOf(current.updatedAt, backup.updatedAt, nowMillis)
+        )
+    }
+
+    private fun maxIsoDate(a: String, b: String): String {
+        val ta = a.trim()
+        val tb = b.trim()
+        if (ta.isEmpty()) return tb
+        if (tb.isEmpty()) return ta
+        return if (ta >= tb) ta else tb
+    }
 
     companion object {
         const val CURRENT_BACKUP_VERSION = 1

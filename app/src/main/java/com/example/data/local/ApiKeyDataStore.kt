@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
@@ -34,6 +35,23 @@ enum class AppLanguage(val tag: String, val nativeDisplayName: String) {
     }
 }
 
+enum class ReaderTextSize(
+    val storageKey: String,
+    val shortLabel: String,
+    val fontSizeSp: Float,
+    val lineHeightSp: Float
+) {
+    SMALL("small", "S", 16f, 26f),
+    MEDIUM("medium", "M", 19f, 30f),
+    LARGE("large", "L", 22f, 35f);
+
+    companion object {
+        fun fromStorageKey(key: String?): ReaderTextSize {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MEDIUM
+        }
+    }
+}
+
 class ApiKeyDataStore(private val context: Context) {
 
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
@@ -42,6 +60,8 @@ class ApiKeyDataStore(private val context: Context) {
     private val reducedMotionPref = booleanPreferencesKey("reduced_motion")
     private val winterSnowEnabledPref = booleanPreferencesKey("winter_snow_enabled")
     private val languagePref = stringPreferencesKey("app_language")
+    private val readerTextSizePref = stringPreferencesKey("reader_text_size")
+    private val importedBackupIdsPref = stringSetPreferencesKey("imported_backup_ids")
     private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
     private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
 
@@ -85,6 +105,10 @@ class ApiKeyDataStore(private val context: Context) {
 
     val languageFlow: Flow<AppLanguage> = context.settingsDataStore.data.map { prefs ->
         AppLanguage.fromTag(prefs[languagePref])
+    }
+
+    val readerTextSizeFlow: Flow<ReaderTextSize> = context.settingsDataStore.data.map { prefs ->
+        ReaderTextSize.fromStorageKey(prefs[readerTextSizePref])
     }
 
     val onboardingCompletedFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
@@ -170,6 +194,26 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    suspend fun saveReaderTextSize(size: ReaderTextSize) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[readerTextSizePref] = size.storageKey
+        }
+    }
+
+    suspend fun isBackupAlreadyImported(backupKey: String): Boolean {
+        if (backupKey.isBlank()) return false
+        val prefs = context.settingsDataStore.data.first()
+        return backupKey in (prefs[importedBackupIdsPref] ?: emptySet())
+    }
+
+    suspend fun markBackupImported(backupKey: String) {
+        if (backupKey.isBlank()) return
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[importedBackupIdsPref] ?: emptySet()
+            prefs[importedBackupIdsPref] = current + backupKey
+        }
+    }
+
     suspend fun updateReminderPreferences(
         transform: (ReminderPreferences) -> ReminderPreferences
     ): ReminderPreferences {
@@ -209,6 +253,7 @@ class ApiKeyDataStore(private val context: Context) {
         return com.example.data.backup.BackupPreferencesDto(
             appTheme = resolvedTheme.storageKey,
             language = AppLanguage.fromTag(prefs[languagePref]).tag,
+            readerTextSize = ReaderTextSize.fromStorageKey(prefs[readerTextSizePref]).storageKey,
             reducedMotion = prefs[reducedMotionPref],
             winterSnowEnabled = prefs[winterSnowEnabledPref] ?: true,
             notificationsEnabled = reminder.enabled,
@@ -229,10 +274,12 @@ class ApiKeyDataStore(private val context: Context) {
     suspend fun restoreNonSensitivePreferences(snapshot: com.example.data.backup.BackupPreferencesDto) {
         val resolvedTheme = AppTheme.fromStorageKey(snapshot.appTheme)
         val resolvedLanguage = AppLanguage.fromTag(snapshot.language)
+        val resolvedTextSize = ReaderTextSize.fromStorageKey(snapshot.readerTextSize)
         context.settingsDataStore.edit { prefs ->
             prefs[appThemePref] = resolvedTheme.storageKey
             prefs[themeModePref] = if (resolvedTheme.isDark) ThemeMode.DARK.name else ThemeMode.LIGHT.name
             prefs[languagePref] = resolvedLanguage.tag
+            prefs[readerTextSizePref] = resolvedTextSize.storageKey
             if (snapshot.reducedMotion != null) {
                 prefs[reducedMotionPref] = snapshot.reducedMotion
             } else {

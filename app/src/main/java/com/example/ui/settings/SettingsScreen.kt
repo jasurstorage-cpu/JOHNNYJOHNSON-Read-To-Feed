@@ -119,6 +119,7 @@ fun SettingsScreen(
     val isReducedMotion by viewModel.reducedMotion.collectAsStateWithLifecycle()
     val isWinterSnowEnabled by viewModel.winterSnowEnabled.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val readerTextSize by viewModel.readerTextSize.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
@@ -306,36 +307,26 @@ fun SettingsScreen(
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-        ReedDivider(color = ReedTheme.colors.borderStrong)
+        ReedDivider(color = ReedTheme.colors.cardBorder)
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .widthIn(max = 600.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            ReedText(
-                text = stringResource(R.string.settings_appearance_section),
-                style = ReedTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = ReedTheme.colors.textSecondary
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_selector_card")
+            // 1) APPEARANCE & LANGUAGE
+            SettingsSectionGroup(
+                title = stringResource(R.string.settings_appearance_language_section)
             ) {
+                // Theme selector
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("theme_selector_card")
                 ) {
                     ReedText(
                         text = stringResource(R.string.settings_theme_title),
@@ -351,7 +342,7 @@ fun SettingsScreen(
                         color = ReedTheme.colors.textSecondary
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +353,7 @@ fun SettingsScreen(
                             val label = stringResource(themeLabelRes(preset))
                             ReedSurface(
                                 onClick = { viewModel.setAppTheme(preset) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (isSelected) {
                                     ReedTheme.colors.background
                                 } else {
@@ -371,9 +362,9 @@ fun SettingsScreen(
                                 border = BorderStroke(
                                     width = if (isSelected) 1.5.dp else 1.dp,
                                     color = if (isSelected) {
-                                        ReedTheme.colors.accentDark
+                                        ReedTheme.colors.borderStrong
                                     } else {
-                                        ReedTheme.colors.borderSubtle
+                                        ReedTheme.colors.cardBorder
                                     }
                                 ),
                                 modifier = Modifier
@@ -387,16 +378,20 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                        .padding(horizontal = 12.dp, vertical = 11.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(26.dp)
+                                            .size(24.dp)
                                             .clip(CircleShape)
                                             .background(preset.swatchColor, CircleShape)
                                             .border(
                                                 width = 1.dp,
-                                                color = ReedTheme.colors.borderStrong,
+                                                color = if (isSelected) {
+                                                    ReedTheme.colors.borderStrong
+                                                } else {
+                                                    ReedTheme.colors.cardBorder
+                                                },
                                                 shape = CircleShape
                                             )
                                     )
@@ -421,33 +416,114 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
 
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                // Language selector
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("languages_section")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.settings_language_title),
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = ReedTheme.colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = stringResource(R.string.settings_language_subtitle),
+                        style = ReedTheme.typography.bodySmall,
+                        color = ReedTheme.colors.textSecondary
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppLanguage.entries.forEach { language ->
+                            val isSelected = appLanguage == language
+                            ReedSurface(
+                                onClick = { viewModel.setLanguage(language) },
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    ReedTheme.colors.accentDark
+                                } else {
+                                    ReedTheme.colors.background
+                                },
+                                border = if (isSelected) {
+                                    BorderStroke(1.dp, ReedTheme.colors.borderStrong)
+                                } else {
+                                    BorderStroke(1.dp, ReedTheme.colors.cardBorder)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .reedMinTouchTarget()
+                                    .testTag("language_option_${language.tag}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isSelected) {
+                                        ReedIcon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = ReedTheme.colors.onAccentDark,
+                                            modifier = Modifier
+                                                .padding(end = 6.dp)
+                                                .size(16.dp)
+                                        )
+                                    }
+                                    ReedText(
+                                        text = language.nativeDisplayName,
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = if (isSelected) {
+                                            ReedTheme.colors.onAccentDark
+                                        } else {
+                                            ReedTheme.colors.textPrimary
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                // Reader Text Size selector (S / M / L)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .reedMinTouchTarget()
-                        .clickable { viewModel.setReducedMotion(!isReducedMotion) }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                        .testTag("reduced_motion_row"),
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("settings_reader_text_size_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 16.dp)
+                            .padding(end = 12.dp)
                     ) {
                         ReedText(
-                            text = stringResource(R.string.settings_reduced_motion),
+                            text = stringResource(R.string.settings_reader_text_size_title),
                             style = ReedTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.SemiBold
                             ),
@@ -455,44 +531,60 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         ReedText(
-                            text = if (isReducedMotion) {
-                                stringResource(R.string.settings_reduced_motion_on)
-                            } else {
-                                stringResource(R.string.settings_reduced_motion_off)
-                            },
+                            text = stringResource(R.string.settings_reader_text_size_subtitle),
                             style = ReedTheme.typography.bodySmall,
                             color = ReedTheme.colors.textSecondary
                         )
                     }
 
-                    ReedSwitch(
-                        checked = isReducedMotion,
-                        onCheckedChange = { enabled ->
-                            viewModel.setReducedMotion(enabled)
-                        },
-                        checkedThumbColor = ReedTheme.colors.onAccentDark,
-                        checkedTrackColor = ReedTheme.colors.accentDark,
-                        checkedBorderColor = ReedTheme.colors.accentDark,
-                        uncheckedThumbColor = ReedTheme.colors.textSecondary,
-                        uncheckedTrackColor = ReedTheme.colors.background,
-                        uncheckedBorderColor = ReedTheme.colors.textSecondary,
-                        modifier = Modifier.testTag("reduced_motion_switch")
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.example.data.local.ReaderTextSize.entries.forEach { sizeOption ->
+                            val isSelected = readerTextSize == sizeOption
+                            ReedSurface(
+                                onClick = { viewModel.setReaderTextSize(sizeOption) },
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    ReedTheme.colors.accentDark
+                                } else {
+                                    ReedTheme.colors.background
+                                },
+                                border = if (isSelected) {
+                                    null
+                                } else {
+                                    BorderStroke(1.dp, ReedTheme.colors.cardBorder)
+                                },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("settings_text_size_${sizeOption.shortLabel}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    ReedText(
+                                        text = sizeOption.shortLabel,
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = if (isSelected) {
+                                            ReedTheme.colors.onAccentDark
+                                        } else {
+                                            ReedTheme.colors.textPrimary
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
 
-            val isSnowToggleInteractive = appTheme == AppTheme.WARM_CHARCOAL
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(
-                    1.dp,
-                    if (isSnowToggleInteractive) ReedTheme.colors.borderStrong else ReedTheme.colors.borderSubtle
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                // Winter Snow toggle
+                val isSnowToggleInteractive = appTheme == AppTheme.WARM_CHARCOAL
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -500,7 +592,7 @@ fun SettingsScreen(
                         .clickable(enabled = isSnowToggleInteractive) {
                             viewModel.setWinterSnowEnabled(!isWinterSnowEnabled)
                         }
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("winter_snow_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -555,45 +647,266 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("winter_snow_switch")
                     )
                 }
+
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                // Reduced Motion toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .reedMinTouchTarget()
+                        .clickable { viewModel.setReducedMotion(!isReducedMotion) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("reduced_motion_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp)
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.settings_reduced_motion),
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ReedText(
+                            text = if (isReducedMotion) {
+                                stringResource(R.string.settings_reduced_motion_on)
+                            } else {
+                                stringResource(R.string.settings_reduced_motion_off)
+                            },
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textSecondary
+                        )
+                    }
+
+                    ReedSwitch(
+                        checked = isReducedMotion,
+                        onCheckedChange = { enabled ->
+                            viewModel.setReducedMotion(enabled)
+                        },
+                        checkedThumbColor = ReedTheme.colors.onAccentDark,
+                        checkedTrackColor = ReedTheme.colors.accentDark,
+                        checkedBorderColor = ReedTheme.colors.accentDark,
+                        uncheckedThumbColor = ReedTheme.colors.textSecondary,
+                        uncheckedTrackColor = ReedTheme.colors.background,
+                        uncheckedBorderColor = ReedTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("reduced_motion_switch")
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-            ReedDivider(color = ReedTheme.colors.borderStrong)
-            Spacer(modifier = Modifier.height(24.dp))
+            // 2) NOTIFICATIONS
+            SettingsSectionGroup(
+                title = stringResource(R.string.settings_notifications_section),
+                headerTestTag = "notifications_section"
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .reedMinTouchTarget()
+                        .clickable { toggleNotifications(!reminderPrefs.enabled) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("daily_notifications_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp)
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.settings_daily_reminders_title),
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val reminderStatusText = when {
+                            !reminderPrefs.enabled && !showPermissionDeniedHint ->
+                                stringResource(R.string.settings_daily_reminders_off)
+                            !hasNotificationPermission ->
+                                stringResource(R.string.settings_daily_reminders_permission_required)
+                            reminderPrefs.isPausedDueToInactivity ->
+                                stringResource(R.string.settings_daily_reminders_paused)
+                            reminderPrefs.ignoredCount > 0 -> {
+                                val intervalDays = ReminderPolicy.currentIntervalDays(reminderPrefs.ignoredCount)
+                                pluralStringResource(
+                                    R.plurals.settings_daily_reminders_backoff,
+                                    intervalDays,
+                                    intervalDays,
+                                    formattedReminderTime
+                                )
+                            }
+                            else ->
+                                stringResource(R.string.settings_daily_reminders_active, formattedReminderTime)
+                        }
+                        ReedText(
+                            text = reminderStatusText,
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textSecondary,
+                            modifier = Modifier.testTag("daily_notifications_status")
+                        )
+                    }
 
-            ReedText(
-                text = stringResource(R.string.settings_language_section),
-                style = ReedTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = ReedTheme.colors.textSecondary,
-                modifier = Modifier.testTag("languages_section")
+                    ReedSwitch(
+                        checked = reminderPrefs.enabled && hasNotificationPermission,
+                        onCheckedChange = toggleNotifications,
+                        checkedThumbColor = ReedTheme.colors.onAccentDark,
+                        checkedTrackColor = ReedTheme.colors.accentDark,
+                        checkedBorderColor = ReedTheme.colors.accentDark,
+                        uncheckedThumbColor = ReedTheme.colors.textSecondary,
+                        uncheckedTrackColor = ReedTheme.colors.background,
+                        uncheckedBorderColor = ReedTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("daily_notifications_switch")
+                    )
+                }
+
+                if (showPermissionDeniedHint || (reminderPrefs.enabled && !hasNotificationPermission)) {
+                    ReedDivider(
+                        color = ReedTheme.colors.cardBorder,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.settings_permission_denied_hint),
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textSecondary
+                        )
+                        ReedTextButton(
+                            onClick = {
+                                val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                } else {
+                                    detailsIntent
+                                }
+                                runCatching {
+                                    context.startActivity(notificationIntent)
+                                }.onFailure {
+                                    runCatching { context.startActivity(detailsIntent) }
+                                }
+                            },
+                            modifier = Modifier
+                                .reedMinTouchTarget()
+                                .testTag("open_notification_settings_btn")
+                        ) {
+                            ReedText(
+                                text = stringResource(R.string.settings_open_app_settings),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.accentDark
+                            )
+                        }
+                    }
+                }
+
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .reedMinTouchTarget()
+                        .clickable { showTimePickerDialog = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("notification_time_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ReedIcon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = ReedTheme.colors.textSecondary,
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .size(20.dp)
+                        )
+                        Column {
+                            ReedText(
+                                text = stringResource(R.string.settings_reminder_time_title),
+                                style = ReedTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            ReedText(
+                                text = stringResource(R.string.settings_reminder_time_subtitle),
+                                style = ReedTheme.typography.bodySmall,
+                                color = ReedTheme.colors.textSecondary
+                            )
+                        }
+                    }
+
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = ReedTheme.colors.background,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder)
+                    ) {
+                        ReedText(
+                            text = formattedReminderTime,
+                            style = ReedTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary,
+                            modifier = Modifier
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("notification_time_value")
+                        )
+                    }
+                }
+            }
+
+            // 3) AI CONFIGURATION
+            ApiKeySection(
+                savedKey = savedKey,
+                showSavedFeedback = showSavedFeedback,
+                onClearSavedFeedback = viewModel::clearSavedFeedback,
+                onSaveApiKey = viewModel::saveApiKey
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier.fillMaxWidth()
+            // 4) DATA & BACKUP
+            SettingsSectionGroup(
+                title = stringResource(R.string.settings_backup_section),
+                headerTestTag = "settings_backup_section"
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     ReedText(
-                        text = stringResource(R.string.settings_language_title),
-                        style = ReedTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = ReedTheme.colors.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    ReedText(
-                        text = stringResource(R.string.settings_language_subtitle),
+                        text = stringResource(R.string.settings_backup_description),
                         style = ReedTheme.typography.bodySmall,
                         color = ReedTheme.colors.textSecondary
                     )
@@ -604,380 +917,88 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AppLanguage.entries.forEach { language ->
-                            val isSelected = appLanguage == language
-                            ReedSurface(
-                                onClick = { viewModel.setLanguage(language) },
-                                shape = CircleShape,
-                                color = if (isSelected) {
-                                    ReedTheme.colors.accentDark
-                                } else {
-                                    ReedTheme.colors.background
-                                },
-                                border = if (isSelected) {
-                                    null
-                                } else {
-                                    BorderStroke(1.dp, ReedTheme.colors.borderStrong)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .reedMinTouchTarget()
-                                    .testTag("language_option_${language.tag}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (isSelected) {
-                                        ReedIcon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = ReedTheme.colors.onAccentDark,
-                                            modifier = Modifier
-                                                .padding(end = 6.dp)
-                                                .size(16.dp)
-                                        )
-                                    }
-                                    ReedText(
-                                        text = language.nativeDisplayName,
-                                        style = ReedTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = if (isSelected) {
-                                            ReedTheme.colors.onAccentDark
-                                        } else {
-                                            ReedTheme.colors.textPrimary
-                                        }
-                                    )
+                        ReedButton(
+                            onClick = {
+                                viewModel.clearBackupFeedback()
+                                val launched = runCatching {
+                                    exportBackupLauncher.launch(BackupManager.defaultBackupFileName())
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            ReedDivider(color = ReedTheme.colors.borderStrong)
-            Spacer(modifier = Modifier.height(24.dp))
-
-            ReedText(
-                text = stringResource(R.string.settings_notifications_section),
-                style = ReedTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = ReedTheme.colors.textSecondary,
-                modifier = Modifier.testTag("notifications_section")
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .reedMinTouchTarget()
-                            .clickable { toggleNotifications(!reminderPrefs.enabled) }
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                            .testTag("daily_notifications_row"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
+                                if (launched.isFailure) {
+                                    viewModel.reportExportResult(success = false)
+                                }
+                            },
+                            enabled = !backupUiState.isBusy,
+                            shape = CircleShape,
+                            containerColor = ReedTheme.colors.accentDark,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(end = 16.dp)
+                                .height(48.dp)
+                                .testTag("backup_export_btn")
                         ) {
-                            ReedText(
-                                text = stringResource(R.string.settings_daily_reminders_title),
-                                style = ReedTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = ReedTheme.colors.textPrimary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            val reminderStatusText = when {
-                                !reminderPrefs.enabled && !showPermissionDeniedHint ->
-                                    stringResource(R.string.settings_daily_reminders_off)
-                                !hasNotificationPermission ->
-                                    stringResource(R.string.settings_daily_reminders_permission_required)
-                                reminderPrefs.isPausedDueToInactivity ->
-                                    stringResource(R.string.settings_daily_reminders_paused)
-                                reminderPrefs.ignoredCount > 0 -> {
-                                    val intervalDays = ReminderPolicy.currentIntervalDays(reminderPrefs.ignoredCount)
-                                    pluralStringResource(
-                                        R.plurals.settings_daily_reminders_backoff,
-                                        intervalDays,
-                                        intervalDays,
-                                        formattedReminderTime
-                                    )
-                                }
-                                else ->
-                                    stringResource(R.string.settings_daily_reminders_active, formattedReminderTime)
-                            }
-                            ReedText(
-                                text = reminderStatusText,
-                                style = ReedTheme.typography.bodySmall,
-                                color = ReedTheme.colors.textSecondary,
-                                modifier = Modifier.testTag("daily_notifications_status")
-                            )
-                        }
-
-                        ReedSwitch(
-                            checked = reminderPrefs.enabled && hasNotificationPermission,
-                            onCheckedChange = toggleNotifications,
-                            checkedThumbColor = ReedTheme.colors.onAccentDark,
-                            checkedTrackColor = ReedTheme.colors.accentDark,
-                            checkedBorderColor = ReedTheme.colors.accentDark,
-                            uncheckedThumbColor = ReedTheme.colors.textSecondary,
-                            uncheckedTrackColor = ReedTheme.colors.background,
-                            uncheckedBorderColor = ReedTheme.colors.textSecondary,
-                            modifier = Modifier.testTag("daily_notifications_switch")
-                        )
-                    }
-
-                    if (showPermissionDeniedHint || (reminderPrefs.enabled && !hasNotificationPermission)) {
-                        ReedDivider(color = ReedTheme.colors.borderStrong)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 12.dp)
-                        ) {
-                            ReedText(
-                                text = stringResource(R.string.settings_permission_denied_hint),
-                                style = ReedTheme.typography.bodySmall,
-                                color = ReedTheme.colors.textSecondary
-                            )
-                            ReedTextButton(
-                                onClick = {
-                                    val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = Uri.fromParts("package", context.packageName, null)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                    } else {
-                                        detailsIntent
-                                    }
-                                    runCatching {
-                                        context.startActivity(notificationIntent)
-                                    }.onFailure {
-                                        runCatching { context.startActivity(detailsIntent) }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .reedMinTouchTarget()
-                                    .testTag("open_notification_settings_btn")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                ReedIcon(
+                                    imageVector = Icons.Default.FileDownload,
+                                    contentDescription = null,
+                                    tint = ReedTheme.colors.onAccentDark,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 ReedText(
-                                    text = stringResource(R.string.settings_open_app_settings),
+                                    text = stringResource(R.string.settings_backup_export_short),
                                     style = ReedTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = ReedTheme.colors.accentDark
-                                )
-                            }
-                        }
-                    }
-
-                    ReedDivider(color = ReedTheme.colors.borderStrong)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .reedMinTouchTarget()
-                            .clickable { showTimePickerDialog = true }
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                            .testTag("notification_time_row"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ReedIcon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = null,
-                                tint = ReedTheme.colors.textSecondary,
-                                modifier = Modifier
-                                    .padding(end = 12.dp)
-                                    .size(20.dp)
-                            )
-                            Column {
-                                ReedText(
-                                    text = stringResource(R.string.settings_reminder_time_title),
-                                    style = ReedTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = ReedTheme.colors.textPrimary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                ReedText(
-                                    text = stringResource(R.string.settings_reminder_time_subtitle),
-                                    style = ReedTheme.typography.bodySmall,
-                                    color = ReedTheme.colors.textSecondary
+                                    color = ReedTheme.colors.onAccentDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         ReedSurface(
+                            onClick = {
+                                viewModel.clearBackupFeedback()
+                                val launched = runCatching {
+                                    restoreBackupLauncher.launch(arrayOf("application/json"))
+                                }
+                                if (launched.isFailure) {
+                                    viewModel.reportRestoreReadError()
+                                }
+                            },
+                            enabled = !backupUiState.isBusy,
                             shape = CircleShape,
                             color = ReedTheme.colors.background,
-                            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong)
+                            border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("backup_restore_btn")
                         ) {
-                            ReedText(
-                                text = formattedReminderTime,
-                                style = ReedTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = ReedTheme.colors.textPrimary,
+                            Row(
                                 modifier = Modifier
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                                    .testTag("notification_time_value")
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            ReedDivider(color = ReedTheme.colors.borderStrong)
-            Spacer(modifier = Modifier.height(24.dp))
-
-            ApiKeySection(
-                savedKey = savedKey,
-                showSavedFeedback = showSavedFeedback,
-                onClearSavedFeedback = viewModel::clearSavedFeedback,
-                onSaveApiKey = viewModel::saveApiKey
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-            ReedDivider(color = ReedTheme.colors.borderStrong)
-            Spacer(modifier = Modifier.height(24.dp))
-
-            ReedText(
-                text = stringResource(R.string.settings_backup_section),
-                style = ReedTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = ReedTheme.colors.textSecondary,
-                modifier = Modifier.testTag("settings_backup_section")
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ReedSurface(
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                ) {
-                    ReedText(
-                        text = stringResource(R.string.settings_backup_description),
-                        style = ReedTheme.typography.bodySmall,
-                        color = ReedTheme.colors.textSecondary
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    ReedButton(
-                        onClick = {
-                            viewModel.clearBackupFeedback()
-                            val launched = runCatching {
-                                exportBackupLauncher.launch(BackupManager.defaultBackupFileName())
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                ReedIcon(
+                                    imageVector = Icons.Default.FileUpload,
+                                    contentDescription = null,
+                                    tint = ReedTheme.colors.textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                ReedText(
+                                    text = stringResource(R.string.settings_backup_restore_action),
+                                    style = ReedTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = ReedTheme.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            if (launched.isFailure) {
-                                viewModel.reportExportResult(success = false)
-                            }
-                        },
-                        enabled = !backupUiState.isBusy,
-                        shape = CircleShape,
-                        containerColor = ReedTheme.colors.accentDark,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("backup_export_btn")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ReedIcon(
-                                imageVector = Icons.Default.FileDownload,
-                                contentDescription = null,
-                                tint = ReedTheme.colors.onAccentDark,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            ReedText(
-                                text = stringResource(R.string.settings_backup_export),
-                                style = ReedTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = ReedTheme.colors.onAccentDark
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    ReedSurface(
-                        onClick = {
-                            viewModel.clearBackupFeedback()
-                            val launched = runCatching {
-                                restoreBackupLauncher.launch(arrayOf("application/json"))
-                            }
-                            if (launched.isFailure) {
-                                viewModel.reportRestoreReadError()
-                            }
-                        },
-                        enabled = !backupUiState.isBusy,
-                        shape = CircleShape,
-                        color = ReedTheme.colors.background,
-                        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("backup_restore_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                        ) {
-                            ReedIcon(
-                                imageVector = Icons.Default.FileUpload,
-                                contentDescription = null,
-                                tint = ReedTheme.colors.textPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            ReedText(
-                                text = stringResource(R.string.settings_backup_restore),
-                                style = ReedTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = ReedTheme.colors.textPrimary
-                            )
                         }
                     }
 
@@ -987,7 +1008,7 @@ fun SettingsScreen(
                         ReedSurface(
                             shape = RoundedCornerShape(12.dp),
                             color = ReedTheme.colors.background,
-                            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                            border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("backup_feedback_banner")
@@ -998,6 +1019,7 @@ fun SettingsScreen(
                                     BackupFeedback.EXPORT_ERROR -> stringResource(R.string.settings_backup_export_error)
                                     BackupFeedback.INVALID_BACKUP_FILE -> stringResource(R.string.settings_backup_invalid_file)
                                     BackupFeedback.RESTORE_SUCCESS -> stringResource(R.string.settings_backup_restore_success)
+                                    BackupFeedback.RESTORE_ALREADY_IMPORTED -> stringResource(R.string.settings_backup_restore_already_imported)
                                     BackupFeedback.RESTORE_ERROR -> stringResource(R.string.settings_backup_restore_error)
                                 },
                                 style = ReedTheme.typography.bodySmall.copy(
@@ -1011,35 +1033,17 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-            ReedDivider(color = ReedTheme.colors.borderStrong)
-            Spacer(modifier = Modifier.height(24.dp))
-
-            ReedText(
-                text = stringResource(R.string.settings_about_section),
-                style = ReedTheme.typography.labelMedium.copy(
-                    letterSpacing = 1.4.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = ReedTheme.colors.textSecondary
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ReedSurface(
-                onClick = onAboutClick,
-                shape = RoundedCornerShape(20.dp),
-                color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .reedMinTouchTarget()
-                    .testTag("settings_about_row")
+            // 5) ABOUT
+            SettingsSectionGroup(
+                title = stringResource(R.string.settings_about_section)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .reedMinTouchTarget()
+                        .clickable(onClick = onAboutClick)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("settings_about_row"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1096,9 +1100,9 @@ fun SettingsScreen(
                 .testTag("restore_confirm_backdrop")
         ) {
             ReedSurface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 400.dp)
@@ -1137,7 +1141,7 @@ fun SettingsScreen(
                             onClick = { viewModel.cancelPendingRestore() },
                             shape = CircleShape,
                             color = ReedTheme.colors.background,
-                            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                            border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .reedMinTouchTarget()
@@ -1202,7 +1206,7 @@ fun SettingsScreen(
             ReedSurface(
                 shape = RoundedCornerShape(28.dp),
                 color = ReedTheme.colors.surface,
-                border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                 modifier = Modifier
                     .widthIn(max = 360.dp)
                     .padding(horizontal = 16.dp)
@@ -1370,7 +1374,7 @@ private fun TimeUnitStepper(
         ReedSurface(
             shape = RoundedCornerShape(14.dp),
             color = ReedTheme.colors.background,
-            border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+            border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
             modifier = Modifier.width(72.dp)
         ) {
             ReedText(
@@ -1397,6 +1401,39 @@ private fun TimeUnitStepper(
 }
 
 @Composable
+private fun SettingsSectionGroup(
+    title: String,
+    headerTestTag: String? = null,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ReedText(
+            text = title,
+            style = ReedTheme.typography.labelMedium.copy(
+                letterSpacing = 1.4.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = ReedTheme.colors.textSecondary,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier)
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ReedSurface(
+            shape = RoundedCornerShape(16.dp),
+            color = ReedTheme.colors.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 private fun ApiKeySection(
     savedKey: String,
     showSavedFeedback: Boolean,
@@ -1412,94 +1449,100 @@ private fun ApiKeySection(
         }
     }
 
-    ReedText(
-        text = stringResource(R.string.settings_ai_section),
-        style = ReedTheme.typography.labelMedium.copy(
-            letterSpacing = 1.4.sp,
-            fontWeight = FontWeight.SemiBold
-        ),
-        color = ReedTheme.colors.textSecondary
-    )
-
-    Spacer(modifier = Modifier.height(8.dp))
-
-    ReedText(
-        text = stringResource(R.string.settings_ai_description),
-        style = ReedTheme.typography.bodyMedium,
-        color = ReedTheme.colors.textPrimary
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    ReedTextField(
-        value = apiKeyInput,
-        onValueChange = {
-            apiKeyInput = it
-            onClearSavedFeedback()
-        },
-        placeholder = {
+    SettingsSectionGroup(
+        title = stringResource(R.string.settings_ai_section)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
             ReedText(
-                text = stringResource(R.string.settings_api_key_placeholder),
-                style = ReedTheme.typography.bodyLarge,
+                text = stringResource(R.string.settings_ai_description),
+                style = ReedTheme.typography.bodySmall,
                 color = ReedTheme.colors.textSecondary
             )
-        },
-        singleLine = true,
-        visualTransformation = if (isKeyVisible) {
-            VisualTransformation.None
-        } else {
-            PasswordVisualTransformation()
-        },
-        trailingIcon = {
-            ReedIconButton(onClick = { isKeyVisible = !isKeyVisible }) {
-                ReedIcon(
-                    imageVector = if (isKeyVisible) {
-                        Icons.Default.VisibilityOff
-                    } else {
-                        Icons.Default.Visibility
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReedTextField(
+                    value = apiKeyInput,
+                    onValueChange = {
+                        apiKeyInput = it
+                        onClearSavedFeedback()
                     },
-                    contentDescription = if (isKeyVisible) {
-                        stringResource(R.string.settings_hide_api_key)
-                    } else {
-                        stringResource(R.string.settings_show_api_key)
+                    placeholder = {
+                        ReedText(
+                            text = stringResource(R.string.settings_api_key_placeholder),
+                            style = ReedTheme.typography.bodyMedium,
+                            color = ReedTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
-                    tint = ReedTheme.colors.textSecondary
+                    singleLine = true,
+                    visualTransformation = if (isKeyVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        ReedIconButton(onClick = { isKeyVisible = !isKeyVisible }) {
+                            ReedIcon(
+                                imageVector = if (isKeyVisible) {
+                                    Icons.Default.VisibilityOff
+                                } else {
+                                    Icons.Default.Visibility
+                                },
+                                contentDescription = if (isKeyVisible) {
+                                    stringResource(R.string.settings_hide_api_key)
+                                } else {
+                                    stringResource(R.string.settings_show_api_key)
+                                },
+                                tint = ReedTheme.colors.textSecondary
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = ReedTheme.colors.background,
+                    focusedBorderColor = ReedTheme.colors.borderStrong,
+                    unfocusedBorderColor = ReedTheme.colors.borderStrong,
+                    textColor = ReedTheme.colors.textPrimary,
+                    cursorColor = ReedTheme.colors.accentDark,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_api_key_input")
                 )
+
+                ReedButton(
+                    onClick = { onSaveApiKey(apiKeyInput) },
+                    shape = CircleShape,
+                    containerColor = ReedTheme.colors.accentDark,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("save_api_key_btn")
+                ) {
+                    ReedText(
+                        text = if (showSavedFeedback) {
+                            stringResource(R.string.settings_api_key_saved_short)
+                        } else {
+                            stringResource(R.string.common_save)
+                        },
+                        style = ReedTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = ReedTheme.colors.onAccentDark,
+                        maxLines = 1
+                    )
+                }
             }
-        },
-        shape = RoundedCornerShape(20.dp),
-        containerColor = ReedTheme.colors.surface,
-        focusedBorderColor = ReedTheme.colors.accentDark,
-        unfocusedBorderColor = ReedTheme.colors.borderStrong,
-        textColor = ReedTheme.colors.textPrimary,
-        cursorColor = ReedTheme.colors.accentDark,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("settings_api_key_input")
-    )
-
-    Spacer(modifier = Modifier.height(20.dp))
-
-    ReedButton(
-        onClick = { onSaveApiKey(apiKeyInput) },
-        shape = CircleShape,
-        containerColor = ReedTheme.colors.accentDark,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .testTag("save_api_key_btn")
-    ) {
-        ReedText(
-            text = if (showSavedFeedback) {
-                stringResource(R.string.settings_api_key_saved)
-            } else {
-                stringResource(R.string.settings_save_api_key)
-            },
-            style = ReedTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = ReedTheme.colors.onAccentDark
-        )
+        }
     }
 }
 

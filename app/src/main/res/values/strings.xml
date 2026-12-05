@@ -5,8 +5,8 @@
     <string name="common_back">Back</string>
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>
-    <string name="common_correct_badge">CORRECT</string>
-    <string name="common_incorrect_badge">INCORRECT</string>
+    <string name="common_correct_badge">Correct</string>
+    <string name="common_incorrect_badge">Incorrect</string>
     <string name="common_explanation_header">EXPLANATION</string>
     <string name="common_evidence_header">EVIDENCE</string>
     <string name="common_question_number">Question %1$d</string>
@@ -76,6 +76,7 @@
     <string name="settings_back">Back</string>
     <string name="settings_title">Settings</string>
     <string name="settings_appearance_section">APPEARANCE</string>
+    <string name="settings_appearance_language_section">APPEARANCE &amp; LANGUAGE</string>
     <string name="settings_theme_title">Theme</string>
     <string name="settings_theme_subtitle">Choose editorial paper style</string>
     <string name="settings_theme_crisp_cream">Crisp Cream</string>
@@ -115,6 +116,7 @@
     <string name="settings_hide_api_key">Hide API key</string>
     <string name="settings_save_api_key">Save API Key</string>
     <string name="settings_api_key_saved">API Key Saved</string>
+    <string name="settings_api_key_saved_short">Saved</string>
     <string name="settings_about_section">ABOUT</string>
     <string name="settings_about_title">About</string>
     <string name="settings_about_subtitle">Read To Feed · Version, study guide &amp; privacy</string>
@@ -145,7 +147,9 @@
     <string name="create_subtitle">What would you like to read about in Korean today?</string>
     <string name="create_topic_placeholder">e.g., The life of an interesting person or History of coffee</string>
     <string name="create_level_label">TOPIK LEVEL</string>
-    <string name="create_open_settings">Open Settings</string>
+    <string name="create_open_settings">Add API Key in Settings</string>
+    <string name="create_missing_key_title">Gemini API key required</string>
+    <string name="create_missing_key_message">To generate custom TOPIK reading passages and comprehension checks, add your Gemini API key in Settings. Your key stays private on this device.</string>
     <string name="create_generating">Generating...</string>
     <string name="create_generating_helper_note">This may take a little time — crafting your article &amp; 10 questions...</string>
     <string name="create_generate_cta">Generate Reading</string>
@@ -202,6 +206,16 @@
     <string name="review_offline_analysis_hint">Your score is saved locally. Explanations and translations are not ready yet.</string>
     <string name="review_retry_analysis_cta">Get explanations &amp; translations when online</string>
     <string name="review_explanation_pending">Explanation pending online analysis.</string>
+    <string name="review_summary_score_label">SCORE</string>
+    <string name="review_summary_ratio">%1$d / %2$d</string>
+    <string name="review_your_answer">Your answer: %1$s</string>
+    <string name="review_correct_answer">Correct answer: %1$s</string>
+    <string name="review_answer">Answer: %1$s</string>
+    <string name="review_unanswered">Not answered</string>
+    <plurals name="review_cookies_earned">
+        <item quantity="one">+%1$d cookie</item>
+        <item quantity="other">+%1$d cookies</item>
+    </plurals>
     <string name="explanation_back_to_review">Back to Review</string>
     <string name="explanation_next_question">Next Question</string>
     <string name="explanation_answer_label">Answer: %1$d</string>
@@ -237,7 +251,10 @@
 
     <!-- Common / Vocabulary Editing / CSV Export -->
     <string name="common_save">Save</string>
-    <string name="vocab_edit_meaning_title">EDIT MEANING</string>
+    <string name="vocab_edit_meaning_title">EDIT WORD</string>
+    <string name="vocab_edit_word_label">Korean Word</string>
+    <string name="vocab_edit_word_placeholder">Enter Korean word</string>
+    <string name="vocab_edit_meaning_label">Translation / Meaning</string>
     <string name="vocab_edit_meaning_placeholder">Enter translation or meaning</string>
     <string name="article_vocab_export_success">Vocabulary exported to CSV.</string>
     <string name="article_vocab_export_error">Could not export CSV file. Please try again.</string>
@@ -245,18 +262,23 @@
     <string name="reader_word_already_saved_feedback">Already saved</string>
 
     <!-- Backup & Restore -->
-    <string name="settings_backup_section">BACKUP &amp; RESTORE</string>
+    <string name="settings_backup_section">DATA &amp; BACKUP</string>
     <string name="settings_backup_description">Save a local copy of your history, cookies, and vocabulary, or restore from a JSON backup. Your API key is never exported.</string>
     <string name="settings_backup_export">Export Backup</string>
+    <string name="settings_backup_export_short">Export</string>
     <string name="settings_backup_restore">Restore Backup</string>
     <string name="settings_backup_export_success">Backup exported successfully.</string>
     <string name="settings_backup_export_error">Could not export backup file. Please try again.</string>
     <string name="settings_backup_invalid_file">Invalid backup file</string>
-    <string name="settings_backup_restore_success">Backup restored. Your API key was kept unchanged.</string>
-    <string name="settings_backup_restore_error">Could not restore backup. Please try again.</string>
-    <string name="settings_backup_restore_confirm_title">RESTORE BACKUP</string>
-    <string name="settings_backup_restore_confirm_message">This will replace your current history, cookies, and vocabulary with the backup. Your API key will remain unchanged.</string>
-    <string name="settings_backup_restore_action">Restore</string>
+    <string name="settings_backup_restore_success">Backup merged. Existing data and your API key were kept.</string>
+    <string name="settings_backup_restore_already_imported">This backup was already imported. Stats were not double-counted.</string>
+    <string name="settings_backup_restore_error">Could not merge backup. Please try again.</string>
+    <string name="settings_backup_restore_confirm_title">MERGE BACKUP</string>
+    <string name="settings_backup_restore_confirm_message">Merge history, cookies, and vocabulary from this backup into your app? Existing data and your API key will be kept.</string>
+    <string name="settings_backup_restore_action">Merge</string>
+    <string name="settings_reader_text_size_title">Reader Text Size</string>
+    <string name="settings_reader_text_size_subtitle">Adjust Korean passage font size</string>
+    <string name="reader_text_size_desc">Reading text size</string>
 
     <!-- TOPIK Question Category Labels -->
     <string name="question_type_main_idea">Main Idea</string>

@@ -217,7 +217,8 @@ class MainActivity : ComponentActivity() {
 
                         val createReadingViewModel: CreateReadingViewModel = viewModel(
                             factory = CreateReadingViewModel.Factory(
-                                readingRepository = readingRepository
+                                readingRepository = readingRepository,
+                                apiKeyFlow = settingsDataStore.apiKeyFlow
                             )
                         )
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
@@ -226,19 +227,21 @@ class MainActivity : ComponentActivity() {
                         val historyViewModel: HistoryViewModel = viewModel(
                             factory = HistoryViewModel.Factory(readingRepository)
                         )
+                        val readerTextSize by settingsViewModel.readerTextSize.collectAsStateWithLifecycle()
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(ReedTheme.colors.background)
                         ) {
+                            val navReducedMotion = com.example.ui.theme.LocalReducedMotion.current
                             NavHost(
                                 navController = navController,
                                 startDestination = startDestination,
-                                enterTransition = { EnterTransition.None },
-                                exitTransition = { ExitTransition.None },
-                                popEnterTransition = { EnterTransition.None },
-                                popExitTransition = { ExitTransition.None }
+                                enterTransition = { com.example.ui.navigation.ReedNavTransitions.enter(navReducedMotion) },
+                                exitTransition = { com.example.ui.navigation.ReedNavTransitions.exit(navReducedMotion) },
+                                popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.popEnter(navReducedMotion) },
+                                popExitTransition = { com.example.ui.navigation.ReedNavTransitions.popExit(navReducedMotion) }
                             ) {
                             composable(Routes.ONBOARDING_WELCOME) {
                                 OnboardingWelcomeScreen(
@@ -345,7 +348,9 @@ class MainActivity : ComponentActivity() {
                                 onFlushStudySeconds = { seconds ->
                                     studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
                                 },
-                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync
+                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
+                                readerTextSize = readerTextSize,
+                                onReaderTextSizeChange = settingsViewModel::setReaderTextSize
                             )
                         }
 
@@ -367,12 +372,16 @@ class MainActivity : ComponentActivity() {
                                     languageFlow = settingsDataStore.languageFlow
                                 )
                             )
+                            val latestBonusEvent by studyTimeRecorder.latestQuizBonusEvent.collectAsStateWithLifecycle()
                             FinalExplanationScreen(
                                 viewModel = sessionReviewViewModel,
                                 onDoneClick = navigator::popToHome,
                                 onFlushStudySeconds = { seconds ->
                                     studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
-                                }
+                                },
+                                earnedCookies = latestBonusEvent
+                                    ?.takeIf { it.readingId == readingId }
+                                    ?.bonusCookies
                             )
                         }
 

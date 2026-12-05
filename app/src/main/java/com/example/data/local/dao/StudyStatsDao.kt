@@ -37,6 +37,9 @@ interface StudyStatsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertQualifiedDays(days: List<QualifiedStudyDayEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertQualifiedDaysIfAbsent(days: List<QualifiedStudyDayEntity>)
+
     @Query("SELECT date FROM qualified_study_days ORDER BY date ASC")
     fun observeQualifiedDates(): Flow<List<String>>
 

@@ -1,8 +1,8 @@
 package com.example.ui.cookies
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -65,6 +65,7 @@ import com.example.domain.model.RabbitGrowthStage
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import androidx.compose.foundation.layout.offset
+import com.example.ui.navigation.FastOutSmoothEasing
 import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
@@ -90,25 +91,39 @@ fun BunnysCookieJarScreen(
         viewModel.refreshStaleStats()
     }
 
+    var hasSettledEntry by remember { mutableStateOf(reducedMotion) }
     var hasInitializedRing by remember { mutableStateOf(false) }
     var displayedStageIndex by remember { mutableIntStateOf(summary.stage.index) }
-    var ringTargetProgress by remember { mutableFloatStateOf(summary.stageProgress.coerceIn(0f, 1f)) }
+    var ringTargetProgress by remember {
+        mutableFloatStateOf(if (reducedMotion) summary.stageProgress.coerceIn(0f, 1f) else 0f)
+    }
     var ringSnapInstant by remember { mutableStateOf(false) }
 
     LaunchedEffect(summary.stage.index, summary.stageProgress, reducedMotion) {
         try {
+            val targetStageIndex = summary.stage.index
+            val targetProgress = summary.stageProgress.coerceIn(0f, 1f)
+
             if (!hasInitializedRing) {
-                displayedStageIndex = summary.stage.index
-                ringSnapInstant = true
-                ringTargetProgress = summary.stageProgress.coerceIn(0f, 1f)
+                displayedStageIndex = targetStageIndex
                 hasInitializedRing = true
-                delay(16L)
-                ringSnapInstant = false
+                if (reducedMotion) {
+                    hasSettledEntry = true
+                    ringSnapInstant = true
+                    ringTargetProgress = targetProgress
+                    delay(16L)
+                    ringSnapInstant = false
+                } else {
+                    ringSnapInstant = true
+                    ringTargetProgress = 0f
+                    delay(120L)
+                    hasSettledEntry = true
+                    ringSnapInstant = false
+                    ringTargetProgress = targetProgress
+                }
                 return@LaunchedEffect
             }
 
-            val targetStageIndex = summary.stage.index
-            val targetProgress = summary.stageProgress.coerceIn(0f, 1f)
             if (targetStageIndex > displayedStageIndex) {
                 if (reducedMotion) {
                     displayedStageIndex = targetStageIndex
@@ -118,7 +133,7 @@ fun BunnysCookieJarScreen(
                     while (displayedStageIndex < targetStageIndex) {
                         ringSnapInstant = false
                         ringTargetProgress = 1f
-                        delay(720L)
+                        delay(1220L)
                         displayedStageIndex += 1
                         ringSnapInstant = true
                         ringTargetProgress = 0f
@@ -142,9 +157,29 @@ fun BunnysCookieJarScreen(
         animationSpec = if (reducedMotion || ringSnapInstant) {
             snap()
         } else {
-            tween(durationMillis = 700, easing = FastOutSlowInEasing)
+            tween(durationMillis = 1200, easing = FastOutSmoothEasing)
         },
         label = "cookie_jar_hero_ring"
+    )
+
+    val animatedTotalCookies by animateIntAsState(
+        targetValue = if (hasSettledEntry || reducedMotion) summary.totalCookies else 0,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 1200, easing = FastOutSmoothEasing)
+        },
+        label = "cookie_jar_total_cookies"
+    )
+
+    val animatedArticlesRead by animateIntAsState(
+        targetValue = if (hasSettledEntry || reducedMotion) summary.articlesReadCount else 0,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = 1200, easing = FastOutSmoothEasing)
+        },
+        label = "cookie_jar_articles_read"
     )
 
     BackHandler(onBack = onBackClick)
@@ -171,7 +206,7 @@ fun BunnysCookieJarScreen(
                 onBackClick = onBackClick,
                 onSettingsClick = onSettingsClick
             )
-            ReedDivider(color = ReedTheme.colors.borderStrong)
+            ReedDivider(color = ReedTheme.colors.cardBorder)
 
         Column(
             modifier = Modifier
@@ -196,7 +231,9 @@ fun BunnysCookieJarScreen(
 
                 CookieJarStatsGrid(
                     summary = summary,
-                    language = language
+                    language = language,
+                    displayedTotalCookies = animatedTotalCookies,
+                    displayedArticlesRead = animatedArticlesRead
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -495,7 +532,9 @@ private fun EditorialLineArtBunny(
 @Composable
 private fun CookieJarStatsGrid(
     summary: StudyProgressSummary,
-    language: AppLanguage
+    language: AppLanguage,
+    displayedTotalCookies: Int = summary.totalCookies,
+    displayedArticlesRead: Int = summary.articlesReadCount
 ) {
     val studyTimeFormatted = remember(summary.totalStudySeconds, language) {
         StudyProgressCalculator.formatDuration(summary.totalStudySeconds, language)
@@ -516,7 +555,7 @@ private fun CookieJarStatsGrid(
         ) {
             StatTile(
                 label = stringResource(R.string.cookie_jar_stat_total_cookies),
-                value = summary.totalCookies.toString(),
+                value = displayedTotalCookies.toString(),
                 valueTestTag = "stat_total_cookies",
                 modifier = Modifier.weight(1f)
             )
@@ -533,7 +572,7 @@ private fun CookieJarStatsGrid(
         ) {
             StatTile(
                 label = stringResource(R.string.cookie_jar_stat_articles_read),
-                value = summary.articlesReadCount.toString(),
+                value = displayedArticlesRead.toString(),
                 valueTestTag = "stat_articles_read",
                 modifier = Modifier.weight(1f)
             )
@@ -557,7 +596,7 @@ private fun StatTile(
     ReedSurface(
         shape = RoundedCornerShape(16.dp),
         color = ReedTheme.colors.surface,
-        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
         modifier = modifier
     ) {
         Column(
@@ -618,7 +657,7 @@ private fun StageLadderSection(
                 val thresholdText = formatStageThreshold(stage, language)
                 val border = when {
                     isActive -> BorderStroke(1.5.dp, ReedTheme.colors.accentDark)
-                    isCompleted -> BorderStroke(1.dp, ReedTheme.colors.borderStrong)
+                    isCompleted -> BorderStroke(1.dp, ReedTheme.colors.cardBorder)
                     else -> BorderStroke(1.dp, ReedTheme.colors.borderSubtle)
                 }
                 val surfaceColor = when {
@@ -739,7 +778,7 @@ private fun HowItWorksCard() {
     ReedSurface(
         shape = RoundedCornerShape(16.dp),
         color = ReedTheme.colors.surface,
-        border = BorderStroke(1.dp, ReedTheme.colors.borderStrong),
+        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("cookie_jar_how_it_works")
