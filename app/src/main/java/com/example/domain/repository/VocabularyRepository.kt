@@ -51,13 +51,16 @@ interface VocabularyRepository {
     suspend fun updateExportStatusBatch(ids: List<String>, status: ExportStatus)
 
     /**
-     * Updates translation and transcription, updating translationStatus independently.
+     * Updates translation, transcription, and optionally normalized base word and example sentence,
+     * updating translationStatus independently without touching article highlights.
      */
     suspend fun updateTranslation(
         id: String,
         translation: String,
         transcription: String = "",
-        status: TranslationStatus = TranslationStatus.Translated
+        status: TranslationStatus = TranslationStatus.Translated,
+        word: String = "",
+        example: String = ""
     )
 
     /**

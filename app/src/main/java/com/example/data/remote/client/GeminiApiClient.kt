@@ -7,6 +7,7 @@ import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
 import com.example.data.remote.ai.Agent2QuestionInput
 import com.example.data.remote.ai.Agent2SessionAnalysisResponse
+import com.example.data.remote.ai.Agent2VocabularyInput
 import com.example.data.remote.ai.PromptConstants
 import com.example.data.remote.ai.TopikReadingValidator
 import com.example.data.remote.api.GeminiApiService
@@ -181,11 +182,18 @@ class GeminiApiClient(
                 preGradedQuestions
             )
             val vocabText = if (highlightedWords.isEmpty()) {
-                "None"
+                "[]"
             } else {
-                highlightedWords.joinToString("\n") { (word, context) ->
-                    "- Term: \"$word\" | Context: \"$context\""
+                val vocabInputs = highlightedWords.map { (word, contextSentence) ->
+                    Agent2VocabularyInput(
+                        term = word.trim(),
+                        contextSentence = contextSentence.trim()
+                    )
                 }
+                jsonCodec.encodeToString(
+                    ListSerializer(Agent2VocabularyInput.serializer()),
+                    vocabInputs
+                )
             }
 
             val userPrompt = """

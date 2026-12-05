@@ -83,10 +83,10 @@ class VocabularyProcessorServiceImpl(
             Result.success(
                 Vocabulary(
                     id = "vocab-${UUID.randomUUID()}",
-                    word = dto.word.ifBlank { word.trim() },
+                    word = dto.resolvedWord(word),
                     translation = dto.translation.trim(),
                     transcription = dto.transcription.trim(),
-                    example = dto.example.ifBlank { contextSentence.trim() },
+                    example = dto.example.trim().ifBlank { contextSentence.trim() },
                     exampleTranslation = dto.exampleTranslation.trim(),
                     translationStatus = TranslationStatus.Translated,
                     learningStatus = LearningStatus.NotStarted,
@@ -127,19 +127,28 @@ class VocabularyProcessorServiceImpl(
 
     private fun buildLexicalPrompt(word: String, contextSentence: String): String {
         return """
-            You are a Korean-English lexicographer.
-            Analyze the Korean word in the given context sentence and return a single JSON object.
+            You are a Korean-English lexicographer and TOPIK grammar expert.
+            Analyze the highlighted Korean term inside the given contextSentence and return a single JSON object.
 
-            Word: $word
-            Context: $contextSentence
+            Highlighted term: $word
+            contextSentence: $contextSentence
+
+            Rules:
+            1. Detect whether the term is a "word" (noun/verb/adjective/adverb/phrase) or a "grammar" pattern (e.g., -기 때문에, -에도 불구하고, -(으)ㄴ/는데, -(으)며, -기 마련이다).
+            2. If it is a word, strip conjugated endings, tense/politeness markers, and particles to return the clean dictionary base form (infinitive) in `canonicalWord` (e.g., "메모를 남길" -> "메모를 남기다", "먹었어요" -> "먹다", "공책만의" -> "공책").
+            3. If only a partial syllable/fragment was highlighted (e.g., "여" inside "여전히"), reconstruct the full clean base word from `contextSentence`.
+            4. If it is a grammar pattern, keep the clean standard grammar citation form in `canonicalWord` and translate/explain its grammatical meaning accurately in context.
+            5. Keep `word` as the original highlighted term unchanged.
 
             Respond ONLY with valid JSON matching:
             {
               "word": "$word",
-              "translation": "accurate English translation",
-              "transcription": "Revised Romanization of Korean",
-              "example": "$contextSentence",
-              "exampleTranslation": "accurate English translation of the context sentence"
+              "canonicalWord": "clean dictionary base form or standard grammar form",
+              "entryType": "word",
+              "translation": "accurate contextual English translation",
+              "transcription": "Revised Romanization of canonicalWord",
+              "example": "clean Korean example sentence (reuse contextSentence if natural)",
+              "exampleTranslation": "accurate English translation of the example sentence"
             }
         """.trimIndent()
     }

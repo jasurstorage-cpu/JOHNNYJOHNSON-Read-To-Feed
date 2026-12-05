@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.Question
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -208,8 +209,11 @@ private fun QuestionReviewRow(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val formattedQuestionText = remember(question.text) {
+                    parseEditorialMarkup(question.text)
+                }
                 ReedText(
-                    text = question.text,
+                    text = formattedQuestionText,
                     style = ReedTheme.typography.bodyMedium,
                     color = ReviewEditorialColors.CharcoalBlack.copy(alpha = 0.85f),
                     maxLines = 2,

@@ -93,6 +93,7 @@ import kotlin.math.roundToInt
 import com.example.R
 import com.example.data.local.ReaderTextSize
 import com.example.domain.model.Question
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.LocalReducedMotion
@@ -522,6 +523,9 @@ private fun SelectableParagraphCard(
         }
     }
 
+    val parsedParagraph = remember(paragraph) { parseEditorialMarkup(paragraph) }
+    val plainParagraph = parsedParagraph.text
+
     ReedSurface(
         shape = if (isLast) {
             RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
@@ -534,7 +538,7 @@ private fun SelectableParagraphCard(
     ) {
         TappableAnnotatedParagraph(
             readerTextSize = readerTextSize,
-            paragraph = paragraph,
+            parsedParagraph = parsedParagraph,
             paragraphIndex = paragraphIndex,
             activeRange = activeRange,
             pinnedRanges = pinnedRanges,
@@ -543,11 +547,11 @@ private fun SelectableParagraphCard(
                     paragraphIndex = paragraphIndex,
                     start = start,
                     end = end,
-                    paragraph = paragraph
+                    paragraph = plainParagraph
                 )
                 selectionState.activeSelection?.let { current ->
                     if (current.paragraphIndex == paragraphIndex) {
-                        onFragmentSelected(current.text, paragraph)
+                        onFragmentSelected(current.text, plainParagraph)
                     }
                 }
             },
@@ -636,7 +640,7 @@ private fun SelectionBubbleOverlay(
 @Composable
 private fun TappableAnnotatedParagraph(
     readerTextSize: ReaderTextSize,
-    paragraph: String,
+    parsedParagraph: AnnotatedString,
     paragraphIndex: Int,
     activeRange: IntRange?,
     pinnedRanges: List<IntRange>,
@@ -644,6 +648,7 @@ private fun TappableAnnotatedParagraph(
     onEmptyTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val paragraph = parsedParagraph.text
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val currentLayout by rememberUpdatedState(textLayoutResult)
     val currentActiveRange by rememberUpdatedState(activeRange)
@@ -655,9 +660,9 @@ private fun TappableAnnotatedParagraph(
     val activeBg = ReedTheme.colors.surfaceSoft
     val activeFg = ReedTheme.colors.textPrimary
 
-    val annotatedText = remember(paragraph, activeRange, pinnedRanges, pinnedBg, pinnedFg, activeBg, activeFg) {
+    val annotatedText = remember(parsedParagraph, activeRange, pinnedRanges, pinnedBg, pinnedFg, activeBg, activeFg) {
         buildAnnotatedString {
-            append(paragraph)
+            append(parsedParagraph)
             if (pinnedRanges.isNotEmpty()) {
                 val pinnedStyle = SpanStyle(
                     background = pinnedBg,
@@ -1235,8 +1240,11 @@ private fun ExpandedQuestionBody(
             .verticalScroll(scrollState)
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)
     ) {
+        val formattedQuestionText = remember(question.text) {
+            parseEditorialMarkup(question.text)
+        }
         ReedText(
-            text = question.text,
+            text = formattedQuestionText,
             style = ReedTheme.typography.titleMedium.copy(
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 22.sp
@@ -1329,8 +1337,11 @@ private fun QuizOptionItem(
                 color = if (isSelected) selectedFg else unselectedIndexFg
             )
             Spacer(modifier = Modifier.width(10.dp))
+            val formattedOptionText = remember(optionText) {
+                parseEditorialMarkup(optionText)
+            }
             ReedText(
-                text = optionText,
+                text = formattedOptionText,
                 style = ReedTheme.typography.bodyMedium,
                 color = if (isSelected) selectedFg else selectedBg
             )

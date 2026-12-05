@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
@@ -117,14 +118,17 @@ class SessionReviewViewModel(
                 )
             } else if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
                 val pairs = untranslated.map { it.word to it.example }
-                vocabularyProcessorService.processWordsBatch(pairs, readingId).collect { result ->
+                vocabularyProcessorService.processWordsBatch(pairs, readingId).collectIndexed { idx, result ->
                     result.getOrNull()?.let { enriched ->
-                        val original = untranslated.firstOrNull { it.word.trim() == enriched.word.trim() }
+                        val original = untranslated.getOrNull(idx)
+                            ?: untranslated.firstOrNull { it.word.trim() == enriched.word.trim() }
                         if (original != null) {
                             vocabularyRepository.updateTranslation(
                                 id = original.id,
-                                translation = enriched.translation,
-                                transcription = enriched.transcription,
+                                word = enriched.word.trim().ifBlank { original.word },
+                                translation = enriched.translation.trim(),
+                                transcription = enriched.transcription.trim(),
+                                example = enriched.example.trim(),
                                 status = TranslationStatus.Translated
                             )
                         }
@@ -198,14 +202,25 @@ class SessionReviewViewModel(
 
             if (untranslated.isNotEmpty()) {
                 val vocabByTerm = analysisResponse.vocabularyList.associateBy { it.term.trim() }
+                val vocabByCanonical = analysisResponse.vocabularyList
+                    .filter { it.canonicalWord.isNotBlank() }
+                    .associateBy { it.canonicalWord.trim() }
+                val vocabByNormalized = analysisResponse.vocabularyList
+                    .filter { it.normalizedTerm.isNotBlank() }
+                    .associateBy { it.normalizedTerm.trim() }
                 untranslated.forEachIndexed { idx, original ->
-                    val matched = vocabByTerm[original.word.trim()]
+                    val key = original.word.trim()
+                    val matched = vocabByTerm[key]
+                        ?: vocabByCanonical[key]
+                        ?: vocabByNormalized[key]
                         ?: analysisResponse.vocabularyList.getOrNull(idx)
                     if (matched != null && matched.translation.isNotBlank()) {
                         vocabularyRepository.updateTranslation(
                             id = original.id,
+                            word = matched.resolvedWord(original.word),
                             translation = matched.translation.trim(),
                             transcription = matched.transcription.trim(),
+                            example = matched.example.trim(),
                             status = TranslationStatus.Translated
                         )
                     }

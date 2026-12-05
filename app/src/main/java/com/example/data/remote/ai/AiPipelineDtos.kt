@@ -24,11 +24,21 @@ data class GeneratedQuestionPayload(
 @Serializable
 data class GeneratedVocabularyPayload(
     val word: String,
+    val canonicalWord: String = "",
+    val normalizedTerm: String = "",
+    val entryType: String = "",
     val translation: String,
     val transcription: String = "",
     val example: String = "",
     val exampleTranslation: String = ""
-)
+) {
+    fun resolvedWord(fallback: String): String {
+        return canonicalWord.trim()
+            .ifBlank { normalizedTerm.trim() }
+            .ifBlank { word.trim() }
+            .ifBlank { fallback.trim() }
+    }
+}
 
 @Serializable
 data class Agent2QuestionInput(
@@ -37,6 +47,12 @@ data class Agent2QuestionInput(
     val userChoice: String,
     val correctOption: String,
     val isCorrect: Boolean
+)
+
+@Serializable
+data class Agent2VocabularyInput(
+    val term: String,
+    val contextSentence: String
 )
 
 @Serializable
@@ -49,11 +65,21 @@ data class Agent2QuestionAnalysisDto(
 @Serializable
 data class Agent2VocabularyDto(
     val term: String,
+    val canonicalWord: String = "",
+    val normalizedTerm: String = "",
+    val entryType: String = "",
     val partOfSpeech: String = "",
     val translation: String,
     val transcription: String = "",
     val example: String = ""
-)
+) {
+    fun resolvedWord(fallback: String): String {
+        return canonicalWord.trim()
+            .ifBlank { normalizedTerm.trim() }
+            .ifBlank { term.trim() }
+            .ifBlank { fallback.trim() }
+    }
+}
 
 @Serializable
 data class Agent2SessionAnalysisResponse(

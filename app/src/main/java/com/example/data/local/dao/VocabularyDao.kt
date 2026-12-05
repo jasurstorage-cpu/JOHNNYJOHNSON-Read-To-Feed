@@ -83,8 +83,10 @@ interface VocabularyDao {
 
     @Query("""
         UPDATE vocabulary 
-        SET translation = :translation, 
+        SET word = CASE WHEN :word != '' THEN :word ELSE word END,
+            translation = :translation, 
             transcription = CASE WHEN :transcription != '' THEN :transcription ELSE transcription END,
+            example = CASE WHEN :example != '' THEN :example ELSE example END,
             translationStatus = :status, 
             updatedAt = :updatedAt 
         WHERE id = :id
@@ -94,6 +96,8 @@ interface VocabularyDao {
         translation: String,
         transcription: String = "",
         status: String,
+        word: String = "",
+        example: String = "",
         updatedAt: Long = System.currentTimeMillis()
     )
 

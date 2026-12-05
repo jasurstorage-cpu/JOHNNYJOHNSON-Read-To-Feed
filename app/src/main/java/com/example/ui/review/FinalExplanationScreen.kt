@@ -60,6 +60,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
+import androidx.compose.ui.text.buildAnnotatedString
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
@@ -605,8 +607,11 @@ private fun ExpandableQuestionCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 2. Korean question text
+            val formattedQuestionText = remember(question.text) {
+                parseEditorialMarkup(question.text)
+            }
             ReedText(
-                text = question.text,
+                text = formattedQuestionText,
                 style = ReedTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 22.sp
@@ -667,10 +672,12 @@ private fun ExpandableQuestionCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    val explanationPending = stringResource(R.string.review_explanation_pending)
+                    val formattedExplanation = remember(question.explanation, explanationPending) {
+                        parseEditorialMarkup(question.explanation.ifBlank { explanationPending })
+                    }
                     ReedText(
-                        text = question.explanation.ifBlank {
-                            stringResource(R.string.review_explanation_pending)
-                        },
+                        text = formattedExplanation,
                         style = ReedTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp
                         ),
@@ -683,8 +690,15 @@ private fun ExpandableQuestionCard(
 
                     if (question.evidence.isNotBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
+                        val formattedEvidence = remember(question.evidence) {
+                            buildAnnotatedString {
+                                append("“")
+                                append(parseEditorialMarkup(question.evidence))
+                                append("”")
+                            }
+                        }
                         ReedText(
-                            text = "“${question.evidence}”",
+                            text = formattedEvidence,
                             style = ReedTheme.typography.bodySmall.copy(
                                 lineHeight = 19.sp
                             ),

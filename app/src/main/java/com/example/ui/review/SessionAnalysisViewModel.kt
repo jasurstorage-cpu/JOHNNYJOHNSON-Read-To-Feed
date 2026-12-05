@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
@@ -114,14 +115,25 @@ class SessionAnalysisViewModel(
 
                     if (untranslated.isNotEmpty()) {
                         val vocabByTerm = analysisResult.vocabularyList.associateBy { it.term.trim() }
+                        val vocabByCanonical = analysisResult.vocabularyList
+                            .filter { it.canonicalWord.isNotBlank() }
+                            .associateBy { it.canonicalWord.trim() }
+                        val vocabByNormalized = analysisResult.vocabularyList
+                            .filter { it.normalizedTerm.isNotBlank() }
+                            .associateBy { it.normalizedTerm.trim() }
                         untranslated.forEachIndexed { idx, original ->
-                            val matched = vocabByTerm[original.word.trim()]
+                            val key = original.word.trim()
+                            val matched = vocabByTerm[key]
+                                ?: vocabByCanonical[key]
+                                ?: vocabByNormalized[key]
                                 ?: analysisResult.vocabularyList.getOrNull(idx)
                             if (matched != null && matched.translation.isNotBlank()) {
                                 vocabularyRepository.updateTranslation(
                                     id = original.id,
+                                    word = matched.resolvedWord(original.word),
                                     translation = matched.translation.trim(),
                                     transcription = matched.transcription.trim(),
+                                    example = matched.example.trim(),
                                     status = TranslationStatus.Translated
                                 )
                             }
@@ -132,14 +144,17 @@ class SessionAnalysisViewModel(
                 }
             } else if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
                 val pairs = untranslated.map { it.word to it.example }
-                vocabularyProcessorService.processWordsBatch(pairs, readingId).collect { result ->
+                vocabularyProcessorService.processWordsBatch(pairs, readingId).collectIndexed { idx, result ->
                     result.getOrNull()?.let { processed ->
-                        val original = untranslated.firstOrNull { it.word.trim() == processed.word.trim() }
+                        val original = untranslated.getOrNull(idx)
+                            ?: untranslated.firstOrNull { it.word.trim() == processed.word.trim() }
                         if (original != null) {
                             vocabularyRepository.updateTranslation(
                                 id = original.id,
-                                translation = processed.translation,
-                                transcription = processed.transcription,
+                                word = processed.word.trim().ifBlank { original.word },
+                                translation = processed.translation.trim(),
+                                transcription = processed.transcription.trim(),
+                                example = processed.example.trim(),
                                 status = TranslationStatus.Translated
                             )
                         }

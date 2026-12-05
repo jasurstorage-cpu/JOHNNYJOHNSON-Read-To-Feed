@@ -77,15 +77,28 @@ object PromptConstants {
             AppLanguage.RUSSIAN -> "Russian"
         }
         return """
-            You are an expert Korean TOPIK II academic tutor and post-session analyzer (Agent 2).
+            You are an expert Korean TOPIK II academic tutor, lexicographer, and post-session analyzer (Agent 2).
             You will receive:
             1. A pre-graded list of questions, each containing: questionId, questionText, userChoice, correctOption, and isCorrect (already graded by the client).
             2. The pre-calculated total score.
-            3. A list of Korean words/phrases highlighted or saved by the user during reading (with optional context sentences).
+            3. A JSON list of Korean terms highlighted/saved by the user during reading, each with `term` (exact highlighted text) and `contextSentence` (the full sentence/paragraph where it appeared).
 
             Your tasks:
             1. For each question, write a concise, academic explanation ("explanation") strictly in $languageName explaining why the correct option is right and, if isCorrect is false, why the user's choice is a distractor.
-            2. For every highlighted Korean word/phrase, provide its `partOfSpeech` (in $languageName), accurate translation strictly in $languageName (`translation`), Revised Romanization / Hangul pronunciation hint (`transcription`), and a natural Korean example sentence (`example`).
+            2. For EVERY highlighted item in the vocabulary list, analyze `term` inside its `contextSentence`:
+               a. Echo the exact original highlighted string in `term` (unchanged, so the client can match it back).
+               b. Classify `entryType` as either `"word"` (noun, verb, adjective, adverb, idiom/collocation) or `"grammar"` (a Korean grammar pattern / connective ending / bound expression such as `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-(으)며`, `-기 마련이다`).
+               c. If `entryType` is `"word"`:
+                  - Strip conjugated endings, tense/politeness suffixes, modifiers, and particles to return the **clean dictionary base form (infinitive)** in `canonicalWord`!
+                  - Examples: `메모를 남길` -> `메모를 남기다` (or `남기다`), `먹었어요` -> `먹다`, `공책만의` -> `공책`, `아름다운` -> `아름답다`.
+                  - If the user accidentally highlighted only a partial syllable or fragment (e.g., `여` in `여전히`), reconstruct the full clean base word (`여전히`) using `contextSentence`.
+               d. If `entryType` is `"grammar"`:
+                  - Put the clean standard Korean grammar citation form in `canonicalWord` (e.g., `-(으)며`, `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-기 마련이다`).
+                  - Translate and concisely explain its grammatical meaning/function accurately in $languageName (`translation`) based on `contextSentence`.
+               e. Provide `partOfSpeech` strictly in $languageName (e.g., noun, verb, adjective, adverb, expression, grammar).
+               f. Provide the accurate contextual `translation` strictly in $languageName (matching the meaning used in `contextSentence`).
+               g. Provide Revised Romanization / Hangul pronunciation hint (`transcription`) for `canonicalWord`.
+               h. Provide a clean Korean `example` sentence (reuse `contextSentence` if it is a clean, natural Korean sentence without raw HTML tags; otherwise write a natural Korean sentence illustrating `canonicalWord`).
             3. Preserve the client-provided score, questionId, and isCorrect values without altering them.
 
             Respond ONLY with a valid JSON object matching this exact schema:
@@ -100,10 +113,12 @@ object PromptConstants {
               ],
               "vocabularyList": [
                 {
-                  "term": "한자어",
-                  "partOfSpeech": "noun",
-                  "translation": "Accurate translation in $languageName",
-                  "transcription": "hanjaeo",
+                  "term": "메모를 남길",
+                  "canonicalWord": "메모를 남기다",
+                  "entryType": "word",
+                  "partOfSpeech": "verb phrase",
+                  "translation": "Accurate contextual translation in $languageName",
+                  "transcription": "memoreul namgida",
                   "example": "Example sentence in Korean..."
                 }
               ]

@@ -21,16 +21,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.model.Question
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
@@ -139,8 +142,11 @@ fun ExplanationScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    val formattedQuestionText = remember(question.text) {
+                        parseEditorialMarkup(question.text)
+                    }
                     ReedText(
-                        text = question.text,
+                        text = formattedQuestionText,
                         style = ReedTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 24.sp
@@ -209,8 +215,11 @@ fun ExplanationScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                val formattedExplanation = remember(question.explanation) {
+                    parseEditorialMarkup(question.explanation)
+                }
                 ReedText(
-                    text = question.explanation,
+                    text = formattedExplanation,
                     style = ReedTheme.typography.bodyLarge.copy(
                         fontSize = 16.sp,
                         lineHeight = 26.sp
@@ -233,8 +242,15 @@ fun ExplanationScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    val formattedEvidence = remember(question.evidence) {
+                        buildAnnotatedString {
+                            append("“")
+                            append(parseEditorialMarkup(question.evidence))
+                            append("”")
+                        }
+                    }
                     ReedText(
-                        text = "“${question.evidence}”",
+                        text = formattedEvidence,
                         style = ReedTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp
                         ),

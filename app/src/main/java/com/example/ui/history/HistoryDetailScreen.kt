@@ -52,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.model.Question
 import com.example.domain.model.Reading
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
@@ -366,18 +367,21 @@ private fun HighlightedParagraphText(
     val highlightBg = HistoryEditorialColors.HighlightSurface
     val highlightFg = HistoryEditorialColors.Accent
     val annotated = remember(paragraph, highlightedPhrases, highlightBg, highlightFg) {
+        val parsed = parseEditorialMarkup(paragraph)
+        val plain = parsed.text
         buildAnnotatedString {
-            append(paragraph)
+            append(parsed)
             val style = SpanStyle(
                 background = highlightBg,
                 color = highlightFg
             )
-            highlightedPhrases.forEach { phrase ->
+            highlightedPhrases.forEach { rawPhrase ->
+                val phrase = parseEditorialMarkup(rawPhrase).text
                 if (phrase.isNotBlank()) {
-                    var startIndex = paragraph.indexOf(phrase)
+                    var startIndex = plain.indexOf(phrase)
                     while (startIndex >= 0) {
                         addStyle(style, startIndex, startIndex + phrase.length)
-                        startIndex = paragraph.indexOf(phrase, startIndex + phrase.length)
+                        startIndex = plain.indexOf(phrase, startIndex + phrase.length)
                     }
                 }
             }
@@ -475,8 +479,11 @@ private fun HistoryQuestionCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 2. Korean question text
+            val formattedQuestionText = remember(question.text) {
+                parseEditorialMarkup(question.text)
+            }
             ReedText(
-                text = question.text,
+                text = formattedQuestionText,
                 style = ReedTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 22.sp
@@ -537,10 +544,12 @@ private fun HistoryQuestionCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    val explanationPending = stringResource(R.string.review_explanation_pending)
+                    val formattedExplanation = remember(question.explanation, explanationPending) {
+                        parseEditorialMarkup(question.explanation.ifBlank { explanationPending })
+                    }
                     ReedText(
-                        text = question.explanation.ifBlank {
-                            stringResource(R.string.review_explanation_pending)
-                        },
+                        text = formattedExplanation,
                         style = ReedTheme.typography.bodyMedium.copy(
                             lineHeight = 22.sp
                         ),
@@ -553,8 +562,15 @@ private fun HistoryQuestionCard(
 
                     if (question.evidence.isNotBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
+                        val formattedEvidence = remember(question.evidence) {
+                            buildAnnotatedString {
+                                append("“")
+                                append(parseEditorialMarkup(question.evidence))
+                                append("”")
+                            }
+                        }
                         ReedText(
-                            text = "“${question.evidence}”",
+                            text = formattedEvidence,
                             style = ReedTheme.typography.bodySmall.copy(
                                 lineHeight = 19.sp
                             ),

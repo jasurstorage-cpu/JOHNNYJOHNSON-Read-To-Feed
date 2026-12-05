@@ -71,13 +71,17 @@ class VocabularyRepositoryImpl(
         id: String,
         translation: String,
         transcription: String,
-        status: TranslationStatus
+        status: TranslationStatus,
+        word: String,
+        example: String
     ) {
         vocabularyDao.updateTranslation(
             id = id,
-            translation = translation,
-            transcription = transcription,
-            status = status.name
+            translation = translation.trim(),
+            transcription = transcription.trim(),
+            status = status.name,
+            word = word.trim(),
+            example = example.trim()
         )
     }
 
