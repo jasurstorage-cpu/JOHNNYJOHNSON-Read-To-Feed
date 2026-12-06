@@ -61,6 +61,7 @@ import com.example.R
 import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
 import androidx.compose.ui.text.buildAnnotatedString
+import com.example.ui.common.QuestionOptionsReviewList
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
@@ -536,10 +537,6 @@ private fun ExpandableQuestionCard(
     onToggleExpand: () -> Unit
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
-    val selectedOptionText = formatOption(question.options, selectedOptionIndex)
-        ?: stringResource(R.string.review_unanswered)
-    val correctOptionText = formatOption(question.options, question.correctAnswer)
-        ?: "${question.correctAnswer + 1}"
 
     ReedSurface(
         onClick = onToggleExpand,
@@ -619,6 +616,32 @@ private fun ExpandableQuestionCard(
                 color = FinalReviewColors.Accent
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3. All 4 answer options (always visible)
+            QuestionOptionsReviewList(
+                options = question.options,
+                correctAnswer = question.correctAnswer,
+                selectedOptionIndex = selectedOptionIndex,
+                testTagPrefix = "review_q_${questionNumber}_option"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 4. Compact expand/collapse hint
+            ReedText(
+                text = if (isExpanded) {
+                    stringResource(R.string.review_hide_explanation)
+                } else {
+                    stringResource(R.string.review_tap_for_explanation)
+                },
+                style = ReedTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium
+                ),
+                color = FinalReviewColors.SecondaryText,
+                modifier = Modifier.testTag("review_expand_hint_$questionNumber")
+            )
+
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = fadeIn() + expandVertically(),
@@ -626,41 +649,10 @@ private fun ExpandableQuestionCard(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(modifier = Modifier.height(12.dp))
-
-                    // 3. Answer comparison
-                    if (isCorrect) {
-                        ReedText(
-                            text = stringResource(R.string.review_answer, correctOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 19.sp
-                            ),
-                            color = FinalReviewColors.Accent
-                        )
-                    } else {
-                        ReedText(
-                            text = stringResource(R.string.review_your_answer, selectedOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                lineHeight = 19.sp
-                            ),
-                            color = FinalReviewColors.SecondaryText
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        ReedText(
-                            text = stringResource(R.string.review_correct_answer, correctOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 19.sp
-                            ),
-                            color = FinalReviewColors.Accent
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
                     ReedDivider(color = FinalReviewColors.CardBorder)
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 4. Agent 2 explanation + evidence quote
+                    // 5. Agent 2 explanation + evidence quote
                     ReedText(
                         text = stringResource(R.string.common_explanation_header),
                         style = ReedTheme.typography.labelSmall.copy(
@@ -709,12 +701,6 @@ private fun ExpandableQuestionCard(
             }
         }
     }
-}
-
-private fun formatOption(options: List<String>, index: Int?): String? {
-    if (index == null || index !in options.indices) return null
-    val text = options[index].trim()
-    return if (text.isEmpty()) "${index + 1}" else "${index + 1}. $text"
 }
 
 @Composable

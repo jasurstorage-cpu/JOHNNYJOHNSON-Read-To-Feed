@@ -134,11 +134,12 @@ class VocabularyProcessorServiceImpl(
             contextSentence: $contextSentence
 
             Rules:
-            1. Detect whether the term is a "word" (noun/verb/adjective/adverb/phrase) or a "grammar" pattern (e.g., -기 때문에, -에도 불구하고, -(으)ㄴ/는데, -(으)며, -기 마련이다).
-            2. If it is a word, strip conjugated endings, tense/politeness markers, and particles to return the clean dictionary base form (infinitive) in `canonicalWord` (e.g., "메모를 남길" -> "메모를 남기다", "먹었어요" -> "먹다", "공책만의" -> "공책").
-            3. If only a partial syllable/fragment was highlighted (e.g., "여" inside "여전히"), reconstruct the full clean base word from `contextSentence`.
-            4. If it is a grammar pattern, keep the clean standard grammar citation form in `canonicalWord` and translate/explain its grammatical meaning accurately in context.
-            5. Keep `word` as the original highlighted term unchanged.
+            1. STRICT GROUNDING: First locate the exact highlighted term substring inside `contextSentence`. NEVER guess or invent a dictionary word that does not actually appear in `contextSentence` (e.g., if the user highlighted "여" inside "사용하여", do NOT guess "여전히").
+            2. Detect whether the term is a "word" (noun/verb/adjective/adverb/phrase) or a "grammar" pattern (e.g., -아/여, -(이)나, -기 때문에, -에도 불구하고, -(으)ㄴ/는데, -(으)며, -기 마련이다).
+            3. If only a partial syllable or grammatical ending attached to a word in `contextSentence` was highlighted (such as "여" inside "사용하여" or "나" inside "컴퓨터나"), identify whether the user intended the word (e.g., "사용하다") or the grammar pattern (e.g., "-아/여", "-(이)나"), return that exact clean dictionary/grammar form in `canonicalWord`, and translate strictly according to its role in `contextSentence`.
+            4. If it is a word, strip conjugated endings, tense/politeness markers, and particles from the grounded token in `contextSentence` to return the clean dictionary base form (infinitive) in `canonicalWord` (e.g., "메모를 남길" -> "메모를 남기다", "먹었어요" -> "먹다", "공책만의" -> "공책").
+            5. If it is a grammar pattern, keep the clean standard grammar citation form in `canonicalWord` and translate/explain its grammatical meaning accurately in context.
+            6. Keep `word` as the original highlighted term unchanged.
 
             Respond ONLY with valid JSON matching:
             {

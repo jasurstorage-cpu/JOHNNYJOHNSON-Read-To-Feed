@@ -110,7 +110,11 @@ interface ReadingRepository {
      * Atomically increments persisted active study time, converts pending seconds into cookies,
      * handles Monday local ISO-week rollover, and updates the 5-minute daily streak.
      */
-    suspend fun addStudySeconds(deltaSeconds: Long, timestampMillis: Long = System.currentTimeMillis())
+    suspend fun addStudySeconds(
+        deltaSeconds: Long,
+        timestampMillis: Long = System.currentTimeMillis(),
+        readingId: String? = null
+    )
 
     /**
      * Evaluates quiz accuracy bonus on first completion of [readingId] (`!quizBonusClaimed`),

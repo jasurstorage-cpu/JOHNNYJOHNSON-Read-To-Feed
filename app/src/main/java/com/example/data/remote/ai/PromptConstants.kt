@@ -86,17 +86,22 @@ object PromptConstants {
             Your tasks:
             1. For each question, write a concise, academic explanation ("explanation") strictly in $languageName explaining why the correct option is right and, if isCorrect is false, why the user's choice is a distractor.
             2. For EVERY highlighted item in the vocabulary list, analyze `term` inside its `contextSentence`:
+               STRICT GROUNDING RULE (MANDATORY):
+               - First locate the exact `term` substring verbatim inside the provided `contextSentence`.
+               - NEVER guess or invent a dictionary word that does not actually appear in `contextSentence` (for example, if the user highlighted `"여"` inside `"사용하여"`, do NOT guess `"여전히"`).
+               - If `term` is a partial syllable or grammatical ending attached to a word in `contextSentence` (such as `"여"` inside `"사용하여"` or `"나"` inside `"컴퓨터나"`):
+                 * Determine from `contextSentence` whether the user intended the **word** (e.g., `사용하다`) or the **grammar pattern** (e.g., `-아/여`, `-(이)나`).
+                 * Return that exact clean dictionary base form or standard grammar citation form in `canonicalWord`, and translate it strictly according to its role in `contextSentence`.
                a. Echo the exact original highlighted string in `term` (unchanged, so the client can match it back).
-               b. Classify `entryType` as either `"word"` (noun, verb, adjective, adverb, idiom/collocation) or `"grammar"` (a Korean grammar pattern / connective ending / bound expression such as `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-(으)며`, `-기 마련이다`).
+               b. Classify `entryType` as either `"word"` (noun, verb, adjective, adverb, idiom/collocation) or `"grammar"` (a Korean grammar pattern / connective ending / bound particle or expression such as `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-(으)며`, `-아/여`, `-(이)나`, `-기 마련이다`).
                c. If `entryType` is `"word"`:
-                  - Strip conjugated endings, tense/politeness suffixes, modifiers, and particles to return the **clean dictionary base form (infinitive)** in `canonicalWord`!
-                  - Examples: `메모를 남길` -> `메모를 남기다` (or `남기다`), `먹었어요` -> `먹다`, `공책만의` -> `공책`, `아름다운` -> `아름답다`.
-                  - If the user accidentally highlighted only a partial syllable or fragment (e.g., `여` in `여전히`), reconstruct the full clean base word (`여전히`) using `contextSentence`.
+                  - Strip conjugated endings, tense/politeness suffixes, modifiers, and particles from the grounded token in `contextSentence` to return the **clean dictionary base form (infinitive)** in `canonicalWord`.
+                  - Examples: `메모를 남길` -> `메모를 남기다` (or `남기다`), `먹었어요` -> `먹다`, `공책만의` -> `공책`, `아름다운` -> `아름답다`, `여` (inside `사용하여`) -> `사용하다` (if word) or `-아/여` (if grammar).
                d. If `entryType` is `"grammar"`:
-                  - Put the clean standard Korean grammar citation form in `canonicalWord` (e.g., `-(으)며`, `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-기 마련이다`).
-                  - Translate and concisely explain its grammatical meaning/function accurately in $languageName (`translation`) based on `contextSentence`.
+                  - Put the clean standard Korean grammar citation form in `canonicalWord` (e.g., `-아/여`, `-(이)나`, `-(으)며`, `-기 때문에`, `-에도 불구하고`, `-(으)ㄴ/는데`, `-기 마련이다`).
+                  - Translate and concisely explain its grammatical meaning/function accurately in $languageName (`translation`) strictly as used in `contextSentence`.
                e. Provide `partOfSpeech` strictly in $languageName (e.g., noun, verb, adjective, adverb, expression, grammar).
-               f. Provide the accurate contextual `translation` strictly in $languageName (matching the meaning used in `contextSentence`).
+               f. Provide the accurate contextual `translation` strictly in $languageName (matching the exact meaning/role in `contextSentence`).
                g. Provide Revised Romanization / Hangul pronunciation hint (`transcription`) for `canonicalWord`.
                h. Provide a clean Korean `example` sentence (reuse `contextSentence` if it is a clean, natural Korean sentence without raw HTML tags; otherwise write a natural Korean sentence illustrating `canonicalWord`).
             3. Preserve the client-provided score, questionId, and isCorrect values without altering them.

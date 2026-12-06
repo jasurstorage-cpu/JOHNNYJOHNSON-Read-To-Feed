@@ -535,8 +535,8 @@ class ExampleUnitTest {
         val allEntries = seedEntries + complexEntry + emptyTranslationEntry
         val csv = com.example.ui.saved.CsvExporter.formatVocabularyCsv(allEntries)
 
-        // UTF-8 BOM + round-trip check
-        assertTrue(csv.startsWith("\uFEFFWord,Translation,Transcription,Example,ExampleTranslation\n"))
+        // UTF-8 BOM + 2-column English header + round-trip check
+        assertTrue(csv.startsWith("\uFEFFTranslation,Korean\n"))
         val utf8Bytes = csv.toByteArray(java.nio.charset.StandardCharsets.UTF_8)
         assertEquals(0xEF.toByte(), utf8Bytes[0])
         assertEquals(0xBB.toByte(), utf8Bytes[1])
@@ -544,29 +544,32 @@ class ExampleUnitTest {
         val decoded = String(utf8Bytes, java.nio.charset.StandardCharsets.UTF_8)
         assertEquals(csv, decoded)
 
-        // Verify comma delimiter & quoting of synonyms with commas
-        assertTrue(decoded.contains("과부하,\"перегрузка, перегруженность\",[과:부하 / 過負荷],"))
-        assertTrue(decoded.contains("주도권,\"инициатива, ведущая роль, контроль\",[주도꿘 / 主導權],"))
-        assertTrue(decoded.contains("\"표현, 문장\",\"выражение, синоним \"\"фраза\"\", оборот\",[표현 / 表現],\"첫째 줄입니다.\n둘째 \"\"중요한\"\" 줄입니다.\",\"Первая строка.\r\nВторая, важная строка.\""))
-        // Blank translation must remain empty without synthetic dash distortion, whitespace preserved in quotes
-        assertTrue(decoded.contains("공백,,,\"  앞뒤 공백  \",\n"))
+        // Verify strictly 2 columns: Translation first, Korean second (no transcription or example)
+        assertTrue(decoded.contains("\"перегрузка, перегруженность\",과부하\n"))
+        assertTrue(decoded.contains("\"инициатива, ведущая роль, контроль\",주도권\n"))
+        assertTrue(decoded.contains("\"выражение, синоним \"\"фраза\"\", оборот\",\"표현, 문장\"\n"))
+        assertTrue(!decoded.contains("[표현 / 表現]"))
+        assertTrue(!decoded.contains("첫째 줄입니다."))
+        // Blank translation must remain empty without synthetic dash distortion
+        assertTrue(decoded.contains(",공백\n"))
 
         // Full RFC 4180 round-trip parse (stripping leading BOM): header + all data rows preserved
         val parsedRows = parseRfc4180Csv(decoded.removePrefix("\uFEFF"), delimiter = ',')
         assertEquals(allEntries.size + 1, parsedRows.size)
-        assertEquals(
-            listOf("Word", "Translation", "Transcription", "Example", "ExampleTranslation"),
-            parsedRows[0]
-        )
+        assertEquals(listOf("Translation", "Korean"), parsedRows[0])
         allEntries.forEachIndexed { index, expected ->
             val row = parsedRows[index + 1]
-            assertEquals(5, row.size)
-            assertEquals(expected.word, row[0])
-            assertEquals(expected.translation, row[1])
-            assertEquals(expected.transcription, row[2])
-            assertEquals(expected.example, row[3])
-            assertEquals(expected.exampleTranslation, row[4])
+            assertEquals(2, row.size)
+            assertEquals(expected.translation, row[0])
+            assertEquals(expected.word, row[1])
         }
+
+        // Russian localized 2-column header
+        val ruCsv = com.example.ui.saved.CsvExporter.formatVocabularyCsv(
+            words = listOf(complexEntry),
+            language = com.example.data.local.AppLanguage.RUSSIAN
+        )
+        assertTrue(ruCsv.startsWith("\uFEFFПеревод,Корейский\n"))
     }
 
     @Test
@@ -586,13 +589,13 @@ class ExampleUnitTest {
             delimiter = ';'
         )
         assertEquals(
-            "\uFEFFWord;Translation;Transcription;Example;ExampleTranslation\n\"단어;어휘\";слово, термин;daneo;예문;пример\n",
+            "\uFEFFTranslation;Korean\nслово, термин;\"단어;어휘\"\n",
             semicolonCsv
         )
         val parsed = parseRfc4180Csv(semicolonCsv.removePrefix("\uFEFF"), delimiter = ';')
         assertEquals(2, parsed.size)
-        assertEquals(listOf("Word", "Translation", "Transcription", "Example", "ExampleTranslation"), parsed[0])
-        assertEquals(listOf("단어;어휘", "слово, термин", "daneo", "예문", "пример"), parsed[1])
+        assertEquals(listOf("Translation", "Korean"), parsed[0])
+        assertEquals(listOf("слово, термин", "단어;어휘"), parsed[1])
     }
 
     @Test

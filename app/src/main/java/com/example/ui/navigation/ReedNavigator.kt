@@ -14,6 +14,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import com.example.Routes
+import com.example.domain.model.ReadingSummary
 
 val FastOutSmoothEasing: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -96,6 +97,14 @@ class ReedNavigator(
 
     fun openReader(readingId: String) {
         navigateSingleTop(Routes.reader(readingId))
+    }
+
+    fun openArticleSmart(summary: ReadingSummary) {
+        if (summary.isCompleted) {
+            openHistoryDetail(summary.id)
+        } else {
+            openReader(summary.id)
+        }
     }
 
     fun openCreateFromHome() {

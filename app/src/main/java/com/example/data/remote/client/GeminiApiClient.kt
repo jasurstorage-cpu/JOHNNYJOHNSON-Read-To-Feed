@@ -203,7 +203,7 @@ class GeminiApiClient(
                 Pre-graded questions:
                 $questionsJson
 
-                Highlighted vocabulary:
+                Highlighted vocabulary (for each item, locate exact `term` inside its `contextSentence`; never invent words absent from `contextSentence`):
                 $vocabText
             """.trimIndent()
 

@@ -184,6 +184,19 @@
     <string name="history_empty">No reading history yet.</string>
     <string name="history_detail_view_analysis">View Quiz Analysis • %1$d/%2$d Correct</string>
     <string name="history_detail_sheet_title">Session Assessment &amp; Explanations</string>
+    <string name="history_detail_read_again">Read Again</string>
+    <string name="history_detail_vocab_button">Vocabulary (%1$d)</string>
+    <string name="history_detail_vocab_sheet_title">Vocabulary (%1$d)</string>
+    <string name="history_detail_vocab_empty">No saved words for this article yet</string>
+    <string name="article_status_new">New</string>
+    <string name="article_status_in_progress">In progress · %1$d/%2$d</string>
+    <string name="article_status_done">Done · %1$d/%2$d</string>
+    <string name="article_status_done_no_total">Done</string>
+    <string name="article_action_read">Read →</string>
+    <string name="article_action_continue">Continue →</string>
+    <string name="article_action_review">Review →</string>
+    <string name="article_study_time_min">%1$d min</string>
+    <string name="article_study_time_under_min">&lt; 1 min</string>
 
     <!-- Saved Articles & Vocabulary -->
     <string name="saved_articles_title">Saved Articles</string>
@@ -193,6 +206,8 @@
         <item quantity="other">%d words saved</item>
     </plurals>
     <string name="article_vocab_export_csv">Export CSV</string>
+    <string name="csv_header_translation">Translation</string>
+    <string name="csv_header_korean">Korean</string>
 
     <!-- Review & Processing -->
     <string name="review_title">Review</string>
@@ -212,6 +227,10 @@
     <string name="review_correct_answer">Correct answer: %1$s</string>
     <string name="review_answer">Answer: %1$s</string>
     <string name="review_unanswered">Not answered</string>
+    <string name="review_tap_for_explanation">Tap for explanation ▾</string>
+    <string name="review_hide_explanation">Hide explanation ▴</string>
+    <string name="review_option_tag_correct">✓ Correct</string>
+    <string name="review_option_tag_your_choice">✕ Yours</string>
     <plurals name="review_cookies_earned">
         <item quantity="one">+%1$d cookie</item>
         <item quantity="other">+%1$d cookies</item>

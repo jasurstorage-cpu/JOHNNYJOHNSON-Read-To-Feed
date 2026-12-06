@@ -1,58 +1,71 @@
 package com.example.ui.saved
 
+import com.example.data.local.AppLanguage
 import com.example.domain.model.Vocabulary
 
 /**
- * RFC 4180 compliant UTF-8 CSV formatter for vocabulary export.
+ * RFC 4180 compliant UTF-8 CSV formatter for 2-column vocabulary export.
+ *
+ * Strictly exports 2 columns in order:
+ * 1. Translation (`vocabulary.translation`)
+ * 2. Korean (`vocabulary.word`)
  */
 object CsvExporter {
     const val DEFAULT_DELIMITER: Char = ','
     const val UTF8_BOM: Char = '\uFEFF'
-    val HEADER_COLUMNS: List<String> = listOf(
-        "Word",
-        "Translation",
-        "Transcription",
-        "Example",
-        "ExampleTranslation"
-    )
+
+    val HEADER_COLUMNS_EN: List<String> = listOf("Translation", "Korean")
+    val HEADER_COLUMNS_RU: List<String> = listOf("Перевод", "Корейский")
+    val HEADER_COLUMNS: List<String> = HEADER_COLUMNS_EN
+
+    fun headerColumnsFor(language: AppLanguage): List<String> = when (language) {
+        AppLanguage.ENGLISH -> HEADER_COLUMNS_EN
+        AppLanguage.RUSSIAN -> HEADER_COLUMNS_RU
+    }
 
     /**
      * Formats [words] into RFC 4180 CSV rows prefixed with a UTF-8 BOM (`\uFEFF`)
-     * and header row using [delimiter] (comma `,` by default) for Excel/Anki compatibility.
+     * and a localized 2-column header row using [delimiter] (comma `,` by default).
      *
-     * Columns per row:
-     * Word, Translation, Transcription, Example, ExampleTranslation
-     *
-     * Preserves all words, translations, comma-separated synonyms, line breaks,
-     * quotes, and whitespace without truncation or distortion.
+     * Columns per row (strictly 2 columns):
+     * Translation, Korean
      */
     fun formatVocabularyCsv(
         words: List<Vocabulary>,
-        delimiter: Char = DEFAULT_DELIMITER
+        delimiter: Char = DEFAULT_DELIMITER,
+        headerColumns: List<String> = HEADER_COLUMNS
     ): String {
         if (words.isEmpty()) return ""
-        val sb = StringBuilder(words.size * 64 + 64)
+        val effectiveHeader = if (headerColumns.size == 2) headerColumns else HEADER_COLUMNS
+        val sb = StringBuilder(words.size * 48 + 32)
         sb.append(UTF8_BOM)
         appendRow(
             sb = sb,
-            cells = HEADER_COLUMNS,
+            cells = effectiveHeader,
             delimiter = delimiter
         )
         for (item in words) {
             appendRow(
                 sb = sb,
                 cells = listOf(
-                    item.word,
                     item.translation,
-                    item.transcription,
-                    item.example,
-                    item.exampleTranslation
+                    item.word
                 ),
                 delimiter = delimiter
             )
         }
         return sb.toString()
     }
+
+    fun formatVocabularyCsv(
+        words: List<Vocabulary>,
+        language: AppLanguage,
+        delimiter: Char = DEFAULT_DELIMITER
+    ): String = formatVocabularyCsv(
+        words = words,
+        delimiter = delimiter,
+        headerColumns = headerColumnsFor(language)
+    )
 
     fun formatCell(
         value: String,

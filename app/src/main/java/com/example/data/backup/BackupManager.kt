@@ -48,6 +48,7 @@ data class ReadingBackupDto(
     val passage: String,
     val createdAt: Long,
     val quizBonusClaimed: Boolean = false,
+    val studySeconds: Long = 0L,
     val isSample: Boolean = false
 ) {
     fun toEntity(): ReadingEntity = ReadingEntity(
@@ -57,7 +58,8 @@ data class ReadingBackupDto(
         level = level,
         passage = passage,
         createdAt = createdAt,
-        quizBonusClaimed = quizBonusClaimed
+        quizBonusClaimed = quizBonusClaimed,
+        studySeconds = studySeconds.coerceAtLeast(0L)
     )
 
     companion object {
@@ -69,6 +71,7 @@ data class ReadingBackupDto(
             passage = entity.passage,
             createdAt = entity.createdAt,
             quizBonusClaimed = entity.quizBonusClaimed,
+            studySeconds = entity.studySeconds,
             isSample = entity.id == TopikSeedData.SAMPLE_READING_ID
         )
     }

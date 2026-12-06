@@ -100,7 +100,10 @@ import com.example.domain.model.ReadingSummary
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.WeeklyGoalStatus
+import com.example.ui.common.ArticleStatusPill
 import com.example.ui.common.DateFormatUtil
+import com.example.ui.common.articleActionText
+import com.example.ui.common.formatArticleStudyTime
 import androidx.compose.foundation.layout.offset
 import com.example.ui.theme.FestivePineSprig
 import com.example.ui.theme.FestiveSparkleCluster
@@ -1249,7 +1252,10 @@ private fun EditorialHistoryCard(
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp)
                 ) {
                     ReedSurface(
                         shape = CircleShape,
@@ -1274,6 +1280,7 @@ private fun EditorialHistoryCard(
                             } else {
                                 WarmEditorialColors.TextOnSheet
                             },
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -1291,19 +1298,32 @@ private fun EditorialHistoryCard(
                                     fontWeight = FontWeight.SemiBold
                                 ),
                                 color = WarmEditorialColors.TextOnSheet,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
+
+                    ArticleStatusPill(reading = reading)
                 }
 
                 val locale = LocalConfiguration.current.locales.let {
                     if (it.isEmpty) Locale.getDefault() else it[0]
                 }
+                val dateLabel = remember(reading.createdAt, locale) {
+                    DateFormatUtil.formatEditorialDate(reading.createdAt, locale)
+                }
+                val studyTimeLabel = formatArticleStudyTime(reading.studySeconds)
+                val metaLabel = if (studyTimeLabel != null) {
+                    "$dateLabel · $studyTimeLabel"
+                } else {
+                    dateLabel
+                }
                 ReedText(
-                    text = DateFormatUtil.formatEditorialDate(reading.createdAt, locale),
+                    text = metaLabel,
                     style = ReedTheme.typography.labelSmall,
-                    color = WarmEditorialColors.MutedSecondary
+                    color = WarmEditorialColors.MutedSecondary,
+                    maxLines = 1
                 )
             }
 
@@ -1320,7 +1340,7 @@ private fun EditorialHistoryCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1338,24 +1358,19 @@ private fun EditorialHistoryCard(
                         .padding(end = 8.dp)
                 )
 
-                if (isFeatured) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ReedText(
-                            text = stringResource(R.string.home_read_article),
-                            style = ReedTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = WarmEditorialColors.TextOnSheet
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        ReedIcon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = stringResource(R.string.home_read_article),
-                            tint = WarmEditorialColors.TextOnSheet,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
+                ReedText(
+                    text = articleActionText(reading),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontWeight = if (isFeatured || reading.isCompleted || reading.answeredCount > 0) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.SemiBold
+                        }
+                    ),
+                    color = WarmEditorialColors.TextOnSheet,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("home_article_action_${reading.id}")
+                )
             }
         }
     }

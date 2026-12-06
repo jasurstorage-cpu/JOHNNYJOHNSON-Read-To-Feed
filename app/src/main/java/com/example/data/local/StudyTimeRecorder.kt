@@ -44,7 +44,11 @@ class StudyTimeRecorder(
                     articleSessionSeconds[readingId] =
                         (articleSessionSeconds[readingId] ?: 0L) + seconds
                 }
-                readingRepository.addStudySeconds(seconds, timestampMillis)
+                readingRepository.addStudySeconds(
+                    deltaSeconds = seconds,
+                    timestampMillis = timestampMillis,
+                    readingId = readingId
+                )
             }
         }
     }

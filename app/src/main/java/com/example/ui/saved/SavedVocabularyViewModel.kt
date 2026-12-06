@@ -101,13 +101,18 @@ class SavedVocabularyViewModel(
     }
 
     /**
-     * Formats vocabulary list into UTF-8 RFC 4180 CSV with comma delimiter by default:
-     * word,translation,transcription,example,exampleTranslation
+     * Formats vocabulary list into UTF-8 RFC 4180 2-column CSV (Translation, Korean)
+     * with UTF-8 BOM and localized header row.
      */
     fun buildAnkiCsvContent(
         words: List<Vocabulary>,
-        delimiter: Char = CsvExporter.DEFAULT_DELIMITER
-    ): String = CsvExporter.formatVocabularyCsv(words = words, delimiter = delimiter)
+        delimiter: Char = CsvExporter.DEFAULT_DELIMITER,
+        headerColumns: List<String> = CsvExporter.HEADER_COLUMNS
+    ): String = CsvExporter.formatVocabularyCsv(
+        words = words,
+        delimiter = delimiter,
+        headerColumns = headerColumns
+    )
 
     fun updateWordMeaning(vocabId: String, newMeaning: String) {
         val trimmed = newMeaning.trim()

@@ -188,6 +188,19 @@
     <string name="history_empty">История чтения пока пуста.</string>
     <string name="history_detail_view_analysis">Разбор теста • %1$d/%2$d верно</string>
     <string name="history_detail_sheet_title">Результаты и пояснения</string>
+    <string name="history_detail_read_again">Перечитать</string>
+    <string name="history_detail_vocab_button">Словарь (%1$d)</string>
+    <string name="history_detail_vocab_sheet_title">Словарь (%1$d)</string>
+    <string name="history_detail_vocab_empty">Для этой статьи пока нет сохранённых слов</string>
+    <string name="article_status_new">Новая</string>
+    <string name="article_status_in_progress">В процессе · %1$d/%2$d</string>
+    <string name="article_status_done">Пройдено · %1$d/%2$d</string>
+    <string name="article_status_done_no_total">Пройдено</string>
+    <string name="article_action_read">Читать →</string>
+    <string name="article_action_continue">Продолжить →</string>
+    <string name="article_action_review">Разбор →</string>
+    <string name="article_study_time_min">%1$d мин</string>
+    <string name="article_study_time_under_min">&lt; 1 мин</string>
 
     <!-- Сохранённые тексты и словарь -->
     <string name="saved_articles_title">Словарь</string>
@@ -199,6 +212,8 @@
         <item quantity="other">%d слов сохранено</item>
     </plurals>
     <string name="article_vocab_export_csv">Экспорт CSV</string>
+    <string name="csv_header_translation">Перевод</string>
+    <string name="csv_header_korean">Корейский</string>
 
     <!-- Разбор и обработка -->
     <string name="review_title">Разбор</string>
@@ -218,6 +233,10 @@
     <string name="review_correct_answer">Правильный ответ: %1$s</string>
     <string name="review_answer">Ответ: %1$s</string>
     <string name="review_unanswered">Нет ответа</string>
+    <string name="review_tap_for_explanation">Нажмите для разбора ▾</string>
+    <string name="review_hide_explanation">Скрыть разбор ▴</string>
+    <string name="review_option_tag_correct">✓ Верно</string>
+    <string name="review_option_tag_your_choice">✕ Ваш</string>
     <plurals name="review_cookies_earned">
         <item quantity="one">+%1$d печенька</item>
         <item quantity="few">+%1$d печеньки</item>

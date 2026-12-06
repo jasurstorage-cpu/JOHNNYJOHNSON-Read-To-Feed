@@ -50,12 +50,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.TopikDataLocator
-import com.example.domain.model.ReadingWithQuestions
 import com.example.ui.cookies.BunnysCookieJarScreen
 import com.example.ui.cookies.CookieJarViewModel
 import com.example.ui.create.CreateReadingScreen
 import com.example.ui.create.CreateReadingViewModel
 import com.example.ui.history.HistoryDetailScreen
+import com.example.ui.history.HistoryDetailUiState
+import com.example.ui.history.HistoryDetailViewModel
 import com.example.ui.history.HistoryScreen
 import com.example.ui.history.HistoryViewModel
 import com.example.ui.home.HomeScreen
@@ -101,12 +102,6 @@ private class LocalizedContextWrapper(
             configContext = configContext.createConfigurationContext(overrideConfiguration)
         )
     }
-}
-
-private sealed interface HistoryDetailLoadState {
-    data object Loading : HistoryDetailLoadState
-    data object NotFound : HistoryDetailLoadState
-    data class Ready(val data: ReadingWithQuestions) : HistoryDetailLoadState
 }
 
 object Routes {
@@ -290,7 +285,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 val onReadingClick = remember(navigator) {
                                     { reading: com.example.domain.model.ReadingSummary ->
-                                        navigator.openReader(reading.id)
+                                        navigator.openArticleSmart(reading)
                                     }
                                 }
                                 HomeScreen(
@@ -416,7 +411,7 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.HISTORY) {
                             val onHistoryReadingClick = remember(navigator) {
                                 { reading: com.example.domain.model.ReadingSummary ->
-                                    navigator.openHistoryDetail(reading.id)
+                                    navigator.openArticleSmart(reading)
                                 }
                             }
                             HistoryScreen(
@@ -431,21 +426,19 @@ class MainActivity : ComponentActivity() {
                             arguments = listOf(navArgument("articleId") { type = NavType.StringType })
                         ) { backStackEntry ->
                             val articleId = backStackEntry.arguments?.getString("articleId").orEmpty()
-                            val detailFlow = remember(articleId) {
-                                readingRepository.getReadingWithQuestions(articleId).map { aggregate ->
-                                    if (aggregate == null) {
-                                        HistoryDetailLoadState.NotFound
-                                    } else {
-                                        HistoryDetailLoadState.Ready(aggregate)
-                                    }
-                                }
-                            }
-                            val detailState by detailFlow.collectAsStateWithLifecycle(
-                                initialValue = HistoryDetailLoadState.Loading
+                            val historyDetailViewModel: HistoryDetailViewModel = viewModel(
+                                viewModelStoreOwner = backStackEntry,
+                                key = "history_detail_$articleId",
+                                factory = HistoryDetailViewModel.Factory(
+                                    readingId = articleId,
+                                    readingRepository = readingRepository,
+                                    vocabularyRepository = vocabularyRepository
+                                )
                             )
+                            val detailState by historyDetailViewModel.uiState.collectAsStateWithLifecycle()
 
                             when (val current = detailState) {
-                                HistoryDetailLoadState.Loading -> {
+                                HistoryDetailUiState.Loading -> {
                                     BackHandler { navigator.popBackStack() }
                                     Box(
                                         modifier = Modifier
@@ -462,7 +455,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                HistoryDetailLoadState.NotFound -> {
+                                HistoryDetailUiState.NotFound -> {
                                     BackHandler { navigator.popBackStack() }
                                     Column(
                                         modifier = Modifier
@@ -496,12 +489,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                is HistoryDetailLoadState.Ready -> {
+                                is HistoryDetailUiState.Ready -> {
+                                    val targetId = current.reading.id
                                     HistoryDetailScreen(
-                                        reading = current.data.reading,
-                                        questions = current.data.questions,
-                                        selectedAnswers = current.data.userProgress?.answers.orEmpty(),
-                                        onBackClick = navigator::popBackStack
+                                        reading = current.reading,
+                                        questions = current.questions,
+                                        selectedAnswers = current.selectedAnswers,
+                                        savedVocabulary = current.savedVocabulary,
+                                        onBackClick = navigator::popBackStack,
+                                        onReadAgainClick = { navigator.openReader(targetId) },
+                                        onEditVocabulary = historyDetailViewModel::updateVocabularyItem
                                     )
                                 }
                             }

@@ -171,7 +171,11 @@ class ReadingRepositoryImpl(
         return studyStatsDao?.observeTotalStudySeconds() ?: flowOf(0L)
     }
 
-    override suspend fun addStudySeconds(deltaSeconds: Long, timestampMillis: Long) {
+    override suspend fun addStudySeconds(
+        deltaSeconds: Long,
+        timestampMillis: Long,
+        readingId: String?
+    ) {
         if (deltaSeconds <= 0L) return
         val weekId = LocalDayUtil.localIsoWeekId(timestampMillis)
         val todayDate = LocalDayUtil.localDateString(timestampMillis)
@@ -183,6 +187,9 @@ class ReadingRepositoryImpl(
             yesterdayDate = yesterdayDate,
             updatedAt = timestampMillis
         )
+        if (!readingId.isNullOrBlank()) {
+            readingDao.addReadingStudySeconds(readingId, deltaSeconds)
+        }
     }
 
     override suspend fun completeArticleQuiz(

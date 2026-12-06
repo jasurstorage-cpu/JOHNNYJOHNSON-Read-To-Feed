@@ -42,7 +42,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.ReadingSummary
+import com.example.ui.common.ArticleStatusPill
 import com.example.ui.common.DateFormatUtil
+import com.example.ui.common.articleActionText
+import com.example.ui.common.formatArticleStudyTime
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -180,14 +183,18 @@ fun HistoryScreen(
                             ) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(end = 8.dp)
                                 ) {
                                     ReedText(
                                         text = reading.level.displayName,
                                         style = ReedTheme.typography.labelMedium.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = HistoryListColors.CharcoalBlack
+                                        color = HistoryListColors.CharcoalBlack,
+                                        maxLines = 1
                                     )
 
                                     if (reading.isSample) {
@@ -203,19 +210,32 @@ fun HistoryScreen(
                                                     fontWeight = FontWeight.SemiBold
                                                 ),
                                                 color = HistoryListColors.CharcoalBlack,
+                                                maxLines = 1,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                     }
+
+                                    ArticleStatusPill(reading = reading)
                                 }
 
                                 val locale = LocalConfiguration.current.locales.let {
                                     if (it.isEmpty) Locale.getDefault() else it[0]
                                 }
+                                val dateLabel = remember(reading.createdAt, locale) {
+                                    DateFormatUtil.formatEditorialDate(reading.createdAt, locale)
+                                }
+                                val studyTimeLabel = formatArticleStudyTime(reading.studySeconds)
+                                val metaLabel = if (studyTimeLabel != null) {
+                                    "$dateLabel · $studyTimeLabel"
+                                } else {
+                                    dateLabel
+                                }
                                 ReedText(
-                                    text = DateFormatUtil.formatEditorialDate(reading.createdAt, locale),
+                                    text = metaLabel,
                                     style = ReedTheme.typography.labelSmall,
-                                    color = HistoryListColors.MutedGray
+                                    color = HistoryListColors.MutedGray,
+                                    maxLines = 1
                                 )
                             }
 
@@ -232,15 +252,38 @@ fun HistoryScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
 
-                            ReedText(
-                                text = reading.topic,
-                                style = ReedTheme.typography.bodySmall,
-                                color = HistoryListColors.MutedGray,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ReedText(
+                                    text = reading.topic,
+                                    style = ReedTheme.typography.bodySmall,
+                                    color = HistoryListColors.MutedGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                )
+
+                                ReedText(
+                                    text = articleActionText(reading),
+                                    style = ReedTheme.typography.labelSmall.copy(
+                                        fontWeight = if (reading.isCompleted || reading.answeredCount > 0) {
+                                            FontWeight.Bold
+                                        } else {
+                                            FontWeight.SemiBold
+                                        }
+                                    ),
+                                    color = HistoryListColors.CharcoalBlack,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("history_article_action_${reading.id}")
+                                )
+                            }
                         }
                     }
                 }

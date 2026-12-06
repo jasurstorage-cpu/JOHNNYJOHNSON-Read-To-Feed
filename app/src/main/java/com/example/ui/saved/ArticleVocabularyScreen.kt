@@ -115,6 +115,9 @@ fun ArticleVocabularyScreen(
     }
     val uiState by vocabFlow.collectAsStateWithLifecycle(initialValue = ArticleVocabularyUiState())
 
+    val csvHeaderTranslation = stringResource(R.string.csv_header_translation)
+    val csvHeaderKorean = stringResource(R.string.csv_header_korean)
+
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -122,7 +125,10 @@ fun ArticleVocabularyScreen(
             scope.launch {
                 val result = runCatching {
                     val allWords = viewModel.getAllVocabularyForExport(readingId)
-                    val csvContent = viewModel.buildAnkiCsvContent(allWords)
+                    val csvContent = viewModel.buildAnkiCsvContent(
+                        words = allWords,
+                        headerColumns = listOf(csvHeaderTranslation, csvHeaderKorean)
+                    )
                     withContext(Dispatchers.IO) {
                         val outputStream = runCatching {
                             context.contentResolver.openOutputStream(uri, "wt")

@@ -18,16 +18,30 @@ data class ReadingSummaryTuple(
     val topic: String,
     val level: String,
     val snippet: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val quizBonusClaimed: Boolean = false,
+    val studySeconds: Long = 0L,
+    val answers: Map<String, Int>? = null,
+    val progressScore: Int? = null,
+    val totalQuestions: Int = 0
 ) {
-    fun toDomain(): ReadingSummary = ReadingSummary(
-        id = id,
-        title = title,
-        topic = topic,
-        level = TopikLevel.fromDisplayName(level),
-        snippet = snippet,
-        createdAt = createdAt
-    )
+    fun toDomain(): ReadingSummary {
+        val answered = answers?.size ?: 0
+        val completed = quizBonusClaimed || (totalQuestions > 0 && answered >= totalQuestions)
+        return ReadingSummary(
+            id = id,
+            title = title,
+            topic = topic,
+            level = TopikLevel.fromDisplayName(level),
+            snippet = snippet,
+            createdAt = createdAt,
+            answeredCount = answered,
+            totalQuestions = totalQuestions,
+            score = if (completed) progressScore ?: 0 else null,
+            isCompleted = completed,
+            studySeconds = studySeconds.coerceAtLeast(0L)
+        )
+    }
 }
 
 data class SavedArticleSummaryTuple(
@@ -60,9 +74,21 @@ interface ReadingDao {
 
     @Query(
         """
-        SELECT id, title, topic, level, SUBSTR(passage, 1, 140) AS snippet, createdAt
-        FROM readings
-        ORDER BY createdAt DESC
+        SELECT
+            r.id,
+            r.title,
+            r.topic,
+            r.level,
+            SUBSTR(r.passage, 1, 140) AS snippet,
+            r.createdAt,
+            r.quizBonusClaimed,
+            r.studySeconds,
+            p.answers AS answers,
+            p.score AS progressScore,
+            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions
+        FROM readings r
+        LEFT JOIN user_progress p ON p.readingId = r.id
+        ORDER BY r.createdAt DESC
         LIMIT :limit
         """
     )
@@ -116,7 +142,18 @@ interface ReadingDao {
 
     @Query(
         """
-        SELECT r.id, r.title, r.topic, r.level, SUBSTR(r.passage, 1, 140) AS snippet, r.createdAt
+        SELECT
+            r.id,
+            r.title,
+            r.topic,
+            r.level,
+            SUBSTR(r.passage, 1, 140) AS snippet,
+            r.createdAt,
+            r.quizBonusClaimed,
+            r.studySeconds,
+            p.answers AS answers,
+            p.score AS progressScore,
+            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions
         FROM readings r
         LEFT JOIN user_progress p ON p.readingId = r.id
         WHERE (r.createdAt >= :startMillis AND r.createdAt < :endMillis)
@@ -125,6 +162,9 @@ interface ReadingDao {
         """
     )
     fun getReadingSummariesByDayRange(startMillis: Long, endMillis: Long): Flow<List<ReadingSummaryTuple>>
+
+    @Query("UPDATE readings SET studySeconds = studySeconds + :deltaSeconds WHERE id = :id")
+    suspend fun addReadingStudySeconds(id: String, deltaSeconds: Long)
 
     @Query("UPDATE readings SET quizBonusClaimed = 1 WHERE id = :id AND quizBonusClaimed = 0")
     suspend fun markQuizBonusClaimedIfUnclaimed(id: String): Int

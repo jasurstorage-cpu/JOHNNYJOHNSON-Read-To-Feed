@@ -117,15 +117,25 @@ class SessionReviewViewModel(
                     untranslated = untranslated
                 )
             } else if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
+                val occupiedWords = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first().map { it.word.trim() }.toMutableSet()
                 val pairs = untranslated.map { it.word to it.example }
                 vocabularyProcessorService.processWordsBatch(pairs, readingId).collectIndexed { idx, result ->
                     result.getOrNull()?.let { enriched ->
                         val original = untranslated.getOrNull(idx)
                             ?: untranslated.firstOrNull { it.word.trim() == enriched.word.trim() }
                         if (original != null) {
+                            val originalTrimmed = original.word.trim()
+                            val candidate = enriched.word.trim().ifBlank { originalTrimmed }
+                            val wordToPersist = resolveNonDuplicateWord(
+                                originalWord = originalTrimmed,
+                                candidateWord = candidate,
+                                occupiedWords = occupiedWords
+                            )
                             vocabularyRepository.updateTranslation(
                                 id = original.id,
-                                word = enriched.word.trim().ifBlank { original.word },
+                                word = wordToPersist,
                                 translation = enriched.translation.trim(),
                                 transcription = enriched.transcription.trim(),
                                 example = enriched.example.trim(),
@@ -201,6 +211,9 @@ class SessionReviewViewModel(
             readingRepository.updateQuestionExplanations(explanationsToPersist)
 
             if (untranslated.isNotEmpty()) {
+                val occupiedWords = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first().map { it.word.trim() }.toMutableSet()
                 val vocabByTerm = analysisResponse.vocabularyList.associateBy { it.term.trim() }
                 val vocabByCanonical = analysisResponse.vocabularyList
                     .filter { it.canonicalWord.isNotBlank() }
@@ -215,9 +228,15 @@ class SessionReviewViewModel(
                         ?: vocabByNormalized[key]
                         ?: analysisResponse.vocabularyList.getOrNull(idx)
                     if (matched != null && matched.translation.isNotBlank()) {
+                        val candidate = matched.resolvedWord(original.word).trim()
+                        val wordToPersist = resolveNonDuplicateWord(
+                            originalWord = key,
+                            candidateWord = candidate,
+                            occupiedWords = occupiedWords
+                        )
                         vocabularyRepository.updateTranslation(
                             id = original.id,
-                            word = matched.resolvedWord(original.word),
+                            word = wordToPersist,
                             translation = matched.translation.trim(),
                             transcription = matched.transcription.trim(),
                             example = matched.example.trim(),

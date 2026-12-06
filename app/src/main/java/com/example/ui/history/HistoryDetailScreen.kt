@@ -52,6 +52,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.model.Question
 import com.example.domain.model.Reading
+import com.example.domain.model.Vocabulary
+import com.example.ui.common.QuestionOptionsReviewList
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.theme.ReedButton
@@ -77,10 +79,14 @@ fun HistoryDetailScreen(
     reading: Reading,
     questions: List<Question>,
     selectedAnswers: Map<String, Int>,
+    savedVocabulary: List<Vocabulary> = emptyList(),
     highlightedPhrases: List<String> = emptyList(),
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onReadAgainClick: (() -> Unit)? = null,
+    onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null
 ) {
     var showAssessmentSheet by remember { mutableStateOf(false) }
+    var showVocabSheet by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val correctCount = remember(questions, selectedAnswers) {
@@ -92,10 +98,10 @@ fun HistoryDetailScreen(
     }
 
     BackHandler {
-        if (showAssessmentSheet) {
-            showAssessmentSheet = false
-        } else {
-            onBackClick()
+        when {
+            showVocabSheet -> showVocabSheet = false
+            showAssessmentSheet -> showAssessmentSheet = false
+            else -> onBackClick()
         }
     }
 
@@ -150,7 +156,7 @@ fun HistoryDetailScreen(
                         start = 20.dp,
                         end = 20.dp,
                         top = 16.dp,
-                        bottom = 104.dp
+                        bottom = 164.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -197,25 +203,86 @@ fun HistoryDetailScreen(
             }
 
             // Fixed Bottom Action Bar
-            ReedButton(
-                onClick = { showAssessmentSheet = true },
-                shape = CircleShape,
-                containerColor = HistoryEditorialColors.Accent,
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
-                    .height(56.dp)
-                    .testTag("view_quiz_analysis_btn")
+                    .background(HistoryEditorialColors.Background)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ReedText(
-                    text = stringResource(R.string.history_detail_view_analysis, correctCount, questions.size),
-                    style = ReedTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = HistoryEditorialColors.OnAccent
-                )
+                ReedButton(
+                    onClick = { showAssessmentSheet = true },
+                    shape = CircleShape,
+                    containerColor = HistoryEditorialColors.Accent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("view_quiz_analysis_btn")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.history_detail_view_analysis, correctCount, questions.size),
+                        style = ReedTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = HistoryEditorialColors.OnAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ReedButton(
+                        onClick = { showVocabSheet = true },
+                        shape = CircleShape,
+                        containerColor = HistoryEditorialColors.Surface,
+                        border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("history_detail_vocab_btn")
+                    ) {
+                        ReedText(
+                            text = stringResource(
+                                R.string.history_detail_vocab_button,
+                                savedVocabulary.size
+                            ),
+                            style = ReedTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = HistoryEditorialColors.Accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (onReadAgainClick != null) {
+                        ReedButton(
+                            onClick = onReadAgainClick,
+                            shape = CircleShape,
+                            containerColor = HistoryEditorialColors.Surface,
+                            border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("history_detail_read_again_btn")
+                        ) {
+                            ReedText(
+                                text = stringResource(R.string.history_detail_read_again),
+                                style = ReedTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = HistoryEditorialColors.Accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
         // Contextual Assessment Sheet (~70% height) without Material 3
@@ -356,6 +423,14 @@ fun HistoryDetailScreen(
                 }
             }
         }
+
+        if (showVocabSheet) {
+            HistoryVocabularySheet(
+                vocabulary = savedVocabulary,
+                onDismiss = { showVocabSheet = false },
+                onEditVocabulary = onEditVocabulary
+            )
+        }
     }
 }
 
@@ -408,10 +483,6 @@ private fun HistoryQuestionCard(
     onToggleExpand: () -> Unit
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
-    val selectedOptionText = formatHistoryOption(question.options, selectedOptionIndex)
-        ?: stringResource(R.string.review_unanswered)
-    val correctOptionText = formatHistoryOption(question.options, question.correctAnswer)
-        ?: "${question.correctAnswer + 1}"
 
     ReedSurface(
         onClick = onToggleExpand,
@@ -491,43 +562,38 @@ private fun HistoryQuestionCard(
                 color = HistoryEditorialColors.Accent
             )
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3. All 4 answer options (always visible)
+            QuestionOptionsReviewList(
+                options = question.options,
+                correctAnswer = question.correctAnswer,
+                selectedOptionIndex = selectedOptionIndex,
+                testTagPrefix = "history_q_${questionNumber}_option"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 4. Subtle toggle hint
+            ReedText(
+                text = stringResource(
+                    if (isExpanded) R.string.review_hide_explanation
+                    else R.string.review_tap_for_explanation
+                ),
+                style = ReedTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp
+                ),
+                color = HistoryEditorialColors.SecondaryText,
+                modifier = Modifier.testTag("history_expand_hint_$questionNumber")
+            )
+
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // 3. Answer comparison
-                    if (isCorrect) {
-                        ReedText(
-                            text = stringResource(R.string.review_answer, correctOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 19.sp
-                            ),
-                            color = HistoryEditorialColors.Accent
-                        )
-                    } else {
-                        ReedText(
-                            text = stringResource(R.string.review_your_answer, selectedOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                lineHeight = 19.sp
-                            ),
-                            color = HistoryEditorialColors.SecondaryText
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        ReedText(
-                            text = stringResource(R.string.review_correct_answer, correctOptionText),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                lineHeight = 19.sp
-                            ),
-                            color = HistoryEditorialColors.Accent
-                        )
-                    }
-
                     Spacer(modifier = Modifier.height(12.dp))
                     ReedDivider(color = HistoryEditorialColors.CardBorder)
                     Spacer(modifier = Modifier.height(12.dp))
@@ -581,10 +647,4 @@ private fun HistoryQuestionCard(
             }
         }
     }
-}
-
-private fun formatHistoryOption(options: List<String>, index: Int?): String? {
-    if (index == null || index !in options.indices) return null
-    val text = options[index].trim()
-    return if (text.isEmpty()) "${index + 1}" else "${index + 1}. $text"
 }
