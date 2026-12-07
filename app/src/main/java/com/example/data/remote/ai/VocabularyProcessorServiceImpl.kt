@@ -2,6 +2,8 @@ package com.example.data.remote.ai
 
 import com.example.BuildConfig
 import com.example.data.remote.api.GeminiApiService
+import com.example.data.remote.client.GeminiApiClient
+import com.example.data.remote.client.GeminiHttpException
 import com.example.data.remote.dto.GeminiContent
 import com.example.data.remote.dto.GeminiGenerateRequest
 import com.example.data.remote.dto.GeminiGenerationConfig
@@ -13,11 +15,14 @@ import com.example.domain.model.Vocabulary
 import com.example.domain.service.VocabularyProcessorService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.net.SocketTimeoutException
 import java.util.UUID
 
 /**
@@ -33,7 +38,9 @@ class VocabularyProcessorServiceImpl(
         ignoreUnknownKeys = true
         isLenient = false
     },
-    private val modelName: String = "gemini-3.5-flash-lite"
+    private val modelName: String = GeminiApiClient.AGENT_2_MODEL,
+    private val fallbackModels: List<String> = GeminiApiClient.AGENT_2_FALLBACK_MODELS,
+    private val fallbackDelayMs: Long = GeminiApiClient.FALLBACK_DELAY_MS
 ) : VocabularyProcessorService {
 
     override suspend fun processWord(
@@ -63,17 +70,48 @@ class VocabularyProcessorServiceImpl(
                 )
             )
 
-            val response = apiService.generateContent(
-                model = modelName,
-                apiKey = apiKey,
-                request = request
-            )
-
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Gemini API HTTP ${response.code()}")
+            val modelChain = (listOf(modelName) + fallbackModels).distinct()
+            var response: retrofit2.Response<com.example.data.remote.dto.GeminiGenerateResponse>? = null
+            for (index in modelChain.indices) {
+                val model = modelChain[index]
+                val hasNext = index < modelChain.lastIndex
+                try {
+                    val attemptResponse = apiService.generateContent(
+                        model = model,
+                        apiKey = apiKey,
+                        request = request
+                    )
+                    if (attemptResponse.code() in GeminiApiClient.TRANSIENT_HTTP_CODES && hasNext) {
+                        if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                        continue
+                    }
+                    response = attemptResponse
+                    break
+                } catch (e: TimeoutCancellationException) {
+                    if (hasNext) {
+                        if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                        continue
+                    }
+                    throw e
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SocketTimeoutException) {
+                    if (hasNext) {
+                        if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                        continue
+                    }
+                    throw e
+                }
             }
 
-            val rawJson = response.body()?.firstAnswerText()
+            val finalResponse = response
+                ?: throw IllegalStateException("Empty response from Gemini API")
+
+            if (!finalResponse.isSuccessful) {
+                throw GeminiHttpException(finalResponse.code())
+            }
+
+            val rawJson = finalResponse.body()?.firstAnswerText()
                 ?: throw IllegalStateException("Empty response from Gemini API")
 
             val cleaned = cleanJsonFences(rawJson)
@@ -96,6 +134,8 @@ class VocabularyProcessorServiceImpl(
                     updatedAt = now
                 )
             )
+        } catch (e: TimeoutCancellationException) {
+            Result.failure(e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

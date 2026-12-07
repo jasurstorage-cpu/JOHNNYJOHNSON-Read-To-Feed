@@ -9,6 +9,7 @@ import com.example.domain.model.TopikLevel
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +126,7 @@ class CreateReadingViewModel(
             return CreateReadingError.MissingApiKey
         }
         if (exception is SocketTimeoutException ||
+            exception is TimeoutCancellationException ||
             exception?.message?.contains("timeout", ignoreCase = true) == true
         ) {
             return CreateReadingError.Timeout

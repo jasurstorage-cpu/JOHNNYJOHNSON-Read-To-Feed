@@ -23,6 +23,7 @@ import com.example.domain.model.Vocabulary
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
@@ -45,15 +46,16 @@ class GeminiHttpException(
 ) : IllegalStateException(message)
 
 /**
- * Network client for the 2-Agent Gemini architecture:
- * - Agent 1 (`gemini-3.8-flash`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
- * - Agent 2 (`gemini-3.5-flash-lite`): post-quiz academic explanations + batch word translations
+ * Network client for the 2-Agent Gemini architecture with automatic multi-model fallback:
+ * - Agent 1 (`gemini-3.8-flash` -> `gemini-3.6-flash` -> `gemini-3.5-flash-lite`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
+ * - Agent 2 (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` -> `gemini-3.6-flash`): post-quiz academic explanations + batch word translations
  */
 class GeminiApiClient(
     private val apiKeyDataStore: ApiKeyDataStore? = null,
     private val apiKey: String = BuildConfig.GEMINI_API_KEY,
     private val validator: TopikReadingValidator = TopikReadingValidator(),
-    private val customApiService: GeminiApiService? = null
+    private val customApiService: GeminiApiService? = null,
+    private val fallbackDelayMs: Long = FALLBACK_DELAY_MS
 ) {
     private val tag = "GeminiApiClient"
 
@@ -93,7 +95,8 @@ class GeminiApiClient(
      */
     suspend fun generateTopikReading(
         topic: String,
-        level: TopikLevel
+        level: TopikLevel,
+        onModelFallback: ((nextModel: String) -> Unit)? = null
     ): Result<Pair<ReadingWithQuestions, List<Vocabulary>>> = withContext(Dispatchers.IO) {
         val effectiveApiKey = resolveEffectiveApiKey()
             ?: return@withContext Result.failure(MissingApiKeyException())
@@ -117,25 +120,29 @@ class GeminiApiClient(
                 )
             )
 
-            Log.d(tag, "Sending Agent 1 request -> model=$AGENT_1_MODEL, level=${level.displayName}, topic=$topic")
-            val response = executeWithRetry {
+            Log.d(tag, "Sending Agent 1 request -> chain=$AGENT_1_FALLBACK_MODELS, level=${level.displayName}, topic=$topic")
+            val (usedModel, response) = executeWithModelFallback(
+                agentLabel = "Agent 1",
+                models = AGENT_1_FALLBACK_MODELS,
+                onModelFallback = onModelFallback
+            ) { model ->
                 apiService.generateContent(
-                    model = AGENT_1_MODEL,
+                    model = model,
                     apiKey = effectiveApiKey,
                     request = request
                 )
             }
-            Log.d(tag, "Agent 1 response received -> HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
+            Log.d(tag, "Agent 1 response received -> model=$usedModel, HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
                 val errorBody = response.errorBody()?.string().orEmpty()
-                Log.e(tag, "Agent 1 API error HTTP ${response.code()}: $errorBody")
+                Log.e(tag, "Agent 1 API error model=$usedModel HTTP ${response.code()}: $errorBody")
                 return@withContext Result.failure(GeminiHttpException(response.code()))
             }
 
             val rawJsonText = response.body()?.firstAnswerText()
             if (rawJsonText.isNullOrBlank()) {
-                Log.w(tag, "Agent 1 response text was empty.")
+                Log.w(tag, "Agent 1 response text was empty (model=$usedModel).")
                 return@withContext Result.failure(
                     IllegalStateException("Empty response from Gemini API")
                 )
@@ -145,13 +152,16 @@ class GeminiApiClient(
             val validated = validator.parseAndValidate(cleanedJson, level)
             if (validated.isFailure) {
                 val error = validated.exceptionOrNull()
-                Log.w(tag, "Validation failed: ${error?.message}")
+                Log.w(tag, "Validation failed (model=$usedModel): ${error?.message}")
                 return@withContext Result.failure(
                     error ?: IllegalStateException("Invalid JSON response from Gemini API")
                 )
             }
 
             Result.success(validated.getOrThrow() to emptyList())
+        } catch (e: TimeoutCancellationException) {
+            Log.e(tag, "All Agent 1 fallback models timed out.", e)
+            Result.failure(e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -170,7 +180,8 @@ class GeminiApiClient(
         score: Int,
         preGradedQuestions: List<Agent2QuestionInput>,
         highlightedWords: List<Pair<String, String>>,
-        targetLanguage: AppLanguage = AppLanguage.ENGLISH
+        targetLanguage: AppLanguage = AppLanguage.ENGLISH,
+        onModelFallback: ((nextModel: String) -> Unit)? = null
     ): Result<Agent2SessionAnalysisResponse> = withContext(Dispatchers.IO) {
         val effectiveApiKey = resolveEffectiveApiKey()
             ?: return@withContext Result.failure(MissingApiKeyException())
@@ -224,16 +235,20 @@ class GeminiApiClient(
 
             Log.d(
                 tag,
-                "Sending Agent 2 request -> model=$AGENT_2_MODEL, lang=${targetLanguage.tag}, score=$score/${preGradedQuestions.size}, words=${highlightedWords.size}"
+                "Sending Agent 2 request -> chain=$AGENT_2_FALLBACK_MODELS, lang=${targetLanguage.tag}, score=$score/${preGradedQuestions.size}, words=${highlightedWords.size}"
             )
-            val response = executeWithRetry {
+            val (usedModel, response) = executeWithModelFallback(
+                agentLabel = "Agent 2",
+                models = AGENT_2_FALLBACK_MODELS,
+                onModelFallback = onModelFallback
+            ) { model ->
                 apiService.generateContent(
-                    model = AGENT_2_MODEL,
+                    model = model,
                     apiKey = effectiveApiKey,
                     request = request
                 )
             }
-            Log.d(tag, "Agent 2 response received -> HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
+            Log.d(tag, "Agent 2 response received -> model=$usedModel, HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
                 return@withContext Result.failure(GeminiHttpException(response.code()))
@@ -248,6 +263,9 @@ class GeminiApiClient(
                 cleanedJson
             )
             Result.success(parsed)
+        } catch (e: TimeoutCancellationException) {
+            Log.e(tag, "All Agent 2 fallback models timed out.", e)
+            Result.failure(e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -266,32 +284,64 @@ class GeminiApiClient(
         return effectiveApiKey
     }
 
-    private suspend fun executeWithRetry(
-        block: suspend () -> Response<GeminiGenerateResponse>
-    ): Response<GeminiGenerateResponse> {
-        var attempt = 0
-        while (true) {
+    /**
+     * Tries each model in [models] sequentially. On transient failures (HTTP 503, HTTP 429,
+     * [SocketTimeoutException], or [TimeoutCancellationException]), waits [fallbackDelayMs]
+     * and advances to the next fallback model. Non-timeout [CancellationException] is always
+     * rethrown immediately.
+     */
+    private suspend fun executeWithModelFallback(
+        agentLabel: String,
+        models: List<String>,
+        onModelFallback: ((nextModel: String) -> Unit)? = null,
+        block: suspend (model: String) -> Response<GeminiGenerateResponse>
+    ): Pair<String, Response<GeminiGenerateResponse>> {
+        require(models.isNotEmpty()) { "Fallback model chain must not be empty" }
+        for (index in models.indices) {
+            val model = models[index]
+            val hasNext = index < models.lastIndex
             try {
-                val response = block()
-                if (response.code() == 503 && attempt < MAX_TRANSIENT_RETRIES) {
-                    attempt++
-                    Log.w(tag, "HTTP 503 received; retrying after ${RETRY_DELAY_MS}ms (attempt $attempt)")
-                    delay(RETRY_DELAY_MS)
+                val response = block(model)
+                if (response.code() in TRANSIENT_HTTP_CODES && hasNext) {
+                    val nextModel = models[index + 1]
+                    Log.w(
+                        tag,
+                        "$agentLabel HTTP ${response.code()} on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                    )
+                    onModelFallback?.invoke(nextModel)
+                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
                     continue
                 }
-                return response
+                return model to response
+            } catch (e: TimeoutCancellationException) {
+                if (hasNext) {
+                    val nextModel = models[index + 1]
+                    Log.w(
+                        tag,
+                        "$agentLabel TimeoutCancellationException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                    )
+                    onModelFallback?.invoke(nextModel)
+                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                    continue
+                }
+                throw e
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SocketTimeoutException) {
-                if (attempt < MAX_TRANSIENT_RETRIES) {
-                    attempt++
-                    Log.w(tag, "SocketTimeoutException; retrying after ${RETRY_DELAY_MS}ms (attempt $attempt)")
-                    delay(RETRY_DELAY_MS)
+                if (hasNext) {
+                    val nextModel = models[index + 1]
+                    Log.w(
+                        tag,
+                        "$agentLabel SocketTimeoutException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                    )
+                    onModelFallback?.invoke(nextModel)
+                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
                     continue
                 }
                 throw e
             }
         }
+        error("Unreachable fallback loop state for $agentLabel")
     }
 
     private fun buildPrompt(topic: String, level: TopikLevel): String {
@@ -345,8 +395,18 @@ class GeminiApiClient(
     companion object {
         const val AGENT_1_MODEL = "gemini-3.8-flash"
         const val AGENT_2_MODEL = "gemini-3.5-flash-lite"
+        val AGENT_1_FALLBACK_MODELS: List<String> = listOf(
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite"
+        )
+        val AGENT_2_FALLBACK_MODELS: List<String> = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.6-flash"
+        )
+        val TRANSIENT_HTTP_CODES: Set<Int> = setOf(429, 503)
+        const val FALLBACK_DELAY_MS = 1000L
         private const val AGENT_1_MAX_OUTPUT_TOKENS = 8192
-        private const val MAX_TRANSIENT_RETRIES = 1
-        private const val RETRY_DELAY_MS = 1500L
     }
 }

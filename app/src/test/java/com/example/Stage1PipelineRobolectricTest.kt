@@ -169,9 +169,9 @@ class Stage1PipelineRobolectricTest {
                 request: GeminiGenerateRequest
             ): Response<GeminiGenerateResponse> {
                 capturedCalls.add(Triple(model, apiKey, request))
-                return if (model == GeminiApiClient.AGENT_1_MODEL) {
+                return if (model == "gemini-3.8-flash" || model == "gemini-3.6-flash") {
                     agent1Attempt++
-                    if (agent1Attempt == 1) {
+                    if (model == "gemini-3.8-flash") {
                         Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
                     } else {
                         Response.success(
@@ -224,14 +224,17 @@ class Stage1PipelineRobolectricTest {
         val client = GeminiApiClient(
             apiKeyDataStore = null,
             apiKey = "test-header-key",
-            customApiService = fakeService
+            customApiService = fakeService,
+            fallbackDelayMs = 0L
         )
 
         val agent1Result = client.generateTopikReading("환경", TopikLevel.LEVEL_4)
         assertTrue(agent1Result.isSuccess)
-        assertEquals(2, agent1Attempt) // 1 transient 503 + 1 retry
-        val firstCall = capturedCalls.first()
+        assertEquals(2, agent1Attempt) // 1 transient 503 on primary + fallback to gemini-3.6-flash
+        val firstCall = capturedCalls[0]
+        val secondCall = capturedCalls[1]
         assertEquals("gemini-3.8-flash", firstCall.first)
+        assertEquals("gemini-3.6-flash", secondCall.first)
         assertEquals("test-header-key", firstCall.second)
         assertEquals(8192, firstCall.third.generationConfig?.maxOutputTokens)
         assertEquals("LOW", firstCall.third.generationConfig?.thinkingConfig?.thinkingLevel)
