@@ -1,5 +1,6 @@
 package com.example.ui.common
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,21 +26,34 @@ import kotlinx.coroutines.isActive
 const val STUDY_IDLE_TIMEOUT_MS = 90_000L
 const val STUDY_TICK_INTERVAL_MS = 1_000L
 
+/**
+ * Returns monotonic uptime in milliseconds immune to manual wall-clock edits.
+ * Falls back to `System.nanoTime()` on plain JVM unit tests where `SystemClock` is unmocked.
+ */
+fun monotonicClockMs(): Long {
+    return try {
+        SystemClock.elapsedRealtime()
+    } catch (_: Throwable) {
+        System.nanoTime() / 1_000_000L
+    }
+}
+
 @Stable
 class StudySessionTracker(
     private val idleTimeoutMs: Long = STUDY_IDLE_TIMEOUT_MS,
-    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val clockMs: () -> Long = ::monotonicClockMs,
     private val onFlushSeconds: (Long) -> Unit
 ) {
     private val lock = Any()
     private var lastInteractionTimeMs: Long = clockMs()
     private var isResumed: Boolean = true
     private var pendingSeconds: Long = 0L
+    private var engagedInteraction: Boolean = false
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             if (available != Offset.Zero) {
-                onUserInteraction()
+                onEngagedInteraction()
             }
             return Offset.Zero
         }
@@ -50,6 +64,16 @@ class StudySessionTracker(
             lastInteractionTimeMs = clockMs()
         }
     }
+
+    /** Records an explicit engagement signal (scrolling or expanding an explanation card). */
+    fun onEngagedInteraction() {
+        synchronized(lock) {
+            lastInteractionTimeMs = clockMs()
+            engagedInteraction = true
+        }
+    }
+
+    fun hasEngagedInteraction(): Boolean = synchronized(lock) { engagedInteraction }
 
     fun onLifecycleResume() {
         synchronized(lock) {

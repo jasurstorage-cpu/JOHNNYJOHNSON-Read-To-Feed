@@ -10,6 +10,7 @@ import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
 import com.example.data.local.ReaderTextSize
 import com.example.data.local.ThemeMode
+import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPreferences
 import com.example.notifications.ReminderScheduler
 import com.example.ui.theme.AppTheme
@@ -48,7 +49,8 @@ class SettingsViewModel(
     private val dataStore: ApiKeyDataStore,
     private val defaultReducedMotion: Boolean = false,
     private val reminderScheduler: ReminderScheduler? = null,
-    private val backupManager: BackupManager? = null
+    private val backupManager: BackupManager? = null,
+    private val onEnsureStudyStatsInitialized: (suspend () -> Unit)? = null
 ) : ViewModel() {
 
     val onboardingGateState: StateFlow<OnboardingGateState> = dataStore.onboardingCompletedFlow
@@ -105,6 +107,12 @@ class SettingsViewModel(
         initialValue = ReaderTextSize.MEDIUM
     )
 
+    val weeklyCookieTarget: StateFlow<WeeklyCookieTarget> = dataStore.weeklyCookieTargetFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = WeeklyCookieTarget.STANDARD
+    )
+
     val reminderPreferences: StateFlow<ReminderPreferences> = dataStore.reminderPreferencesFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -127,6 +135,7 @@ class SettingsViewModel(
     fun completeOnboarding(apiKey: String? = null, onCompleted: () -> Unit) {
         viewModelScope.launch {
             dataStore.completeOnboarding(apiKey)
+            runCatching { onEnsureStudyStatsInitialized?.invoke() }
             onCompleted()
         }
     }
@@ -175,6 +184,12 @@ class SettingsViewModel(
     fun setReaderTextSize(size: ReaderTextSize) {
         viewModelScope.launch {
             dataStore.saveReaderTextSize(size)
+        }
+    }
+
+    fun setWeeklyCookieTarget(target: WeeklyCookieTarget) {
+        viewModelScope.launch {
+            dataStore.saveWeeklyCookieTarget(target)
         }
     }
 
@@ -286,7 +301,8 @@ class SettingsViewModel(
         private val dataStore: ApiKeyDataStore,
         private val defaultReducedMotion: Boolean = false,
         private val reminderScheduler: ReminderScheduler? = null,
-        private val backupManager: BackupManager? = null
+        private val backupManager: BackupManager? = null,
+        private val onEnsureStudyStatsInitialized: (suspend () -> Unit)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -294,7 +310,8 @@ class SettingsViewModel(
                 dataStore = dataStore,
                 defaultReducedMotion = defaultReducedMotion,
                 reminderScheduler = reminderScheduler,
-                backupManager = backupManager
+                backupManager = backupManager,
+                onEnsureStudyStatsInitialized = onEnsureStudyStatsInitialized
             ) as T
         }
     }

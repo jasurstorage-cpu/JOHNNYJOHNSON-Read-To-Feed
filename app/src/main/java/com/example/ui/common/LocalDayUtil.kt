@@ -14,6 +14,8 @@ import java.util.TimeZone
  */
 object LocalDayUtil {
     const val MILLIS_PER_DAY = 86_400_000L
+    const val STUDY_DAY_OFFSET_HOURS = 4
+    const val STUDY_DAY_OFFSET_MS = STUDY_DAY_OFFSET_HOURS * 3_600_000L
     private const val MAX_STREAK_LOOKBACK_DAYS = 365
 
     data class DayMetadata(
@@ -28,6 +30,35 @@ object LocalDayUtil {
         val localMillis = timestampMillis + timeZone.getOffset(timestampMillis)
         return floorDiv(localMillis, MILLIS_PER_DAY)
     }
+
+    /**
+     * Returns the study epoch day using a 04:00 AM local-time rollover boundary
+     * (`LocalDateTime.minusHours(4).toLocalDate()`), so late-night reading past midnight
+     * still counts toward the same study day.
+     */
+    fun studyDayEpochDay(
+        timestampMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return Instant.ofEpochMilli(timestampMillis)
+                .atZone(timeZone.toZoneId())
+                .minusHours(STUDY_DAY_OFFSET_HOURS.toLong())
+                .toLocalDate()
+                .toEpochDay()
+        }
+        return epochDayFromTimestamp(timestampMillis - STUDY_DAY_OFFSET_MS, timeZone)
+    }
+
+    fun studyDayDateString(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = dateStringFromEpochDay(studyDayEpochDay(timestampMillis, timeZone))
+
+    fun yesterdayStudyDayDateString(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = dateStringFromEpochDay(studyDayEpochDay(timestampMillis, timeZone) - 1L)
 
     fun localDateString(
         timestampMillis: Long = System.currentTimeMillis(),
@@ -92,6 +123,44 @@ object LocalDayUtil {
         cal.add(Calendar.DAY_OF_MONTH, 4 - isoDow)
         val isoYear = cal.get(Calendar.YEAR)
         return String.format(Locale.US, "%04d-W%02d", isoYear, week)
+    }
+
+    /**
+     * Computes the ISO-8601 week identifier using the 04:00 AM local study-day boundary,
+     * so Monday 00:00–03:59 still counts toward Sunday's study week.
+     */
+    fun studyIsoWeekId(
+        timestampMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val studyDay = studyDayEpochDay(timestampMillis, timeZone)
+        val utcNoonMillis = studyDay * MILLIS_PER_DAY + 12L * 3_600_000L
+        return localIsoWeekId(utcNoonMillis, TimeZone.getTimeZone("UTC"))
+    }
+
+    /**
+     * Returns the signed number of ISO weeks between [fromWeekId] and [toWeekId] (`"YYYY-Www"`).
+     * Returns `null` if either string cannot be parsed.
+     */
+    fun isoWeeksBetween(fromWeekId: String, toWeekId: String): Int? {
+        val startMonday = mondayEpochDayOfIsoWeek(fromWeekId) ?: return null
+        val endMonday = mondayEpochDayOfIsoWeek(toWeekId) ?: return null
+        return ((endMonday - startMonday) / 7L).toInt()
+    }
+
+    private fun mondayEpochDayOfIsoWeek(weekId: String): Long? {
+        val parts = weekId.split("-W")
+        if (parts.size != 2) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val week = parts[1].toIntOrNull() ?: return null
+        if (week !in 1..53) return null
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            firstDayOfWeek = Calendar.MONDAY
+            minimalDaysInFirstWeek = 4
+            setWeekDate(year, week, Calendar.MONDAY)
+        }
+        return floorDiv(cal.timeInMillis, MILLIS_PER_DAY)
     }
 
     fun activeEpochDays(

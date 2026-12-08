@@ -8,10 +8,8 @@
     <string name="common_correct_badge">Correct</string>
     <string name="common_incorrect_badge">Incorrect</string>
     <string name="common_explanation_header">EXPLANATION</string>
-    <string name="common_evidence_header">EVIDENCE</string>
     <string name="common_question_number">Question %1$d</string>
     <string name="common_question_of_total">Question %1$d of %2$d</string>
-    <string name="common_score_correct">%1$d/%2$d Correct</string>
     <string name="common_sample_badge">Sample</string>
 
     <!-- Weekdays -->
@@ -30,6 +28,9 @@
     <string name="home_weekly_status_ready">Ready to start</string>
     <string name="home_weekly_status_in_progress">In progress</string>
     <string name="home_weekly_status_goal_reached">Goal reached!</string>
+    <string name="home_weekly_stamps_label">Weekly stamps: %1$d/3</string>
+    <string name="home_weekly_seal_done">3/3 · +5</string>
+    <string name="home_spare_carrots_short">%1$d spare</string>
     <plurals name="home_streak_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -40,7 +41,6 @@
     <string name="home_empty_history">No reading history yet.\nTap + to create a TOPIK article.</string>
     <string name="home_empty_history_for_date">No entries for %1$s.</string>
     <string name="home_show_all_history">Show all history</string>
-    <string name="home_read_article">Read article</string>
     <string name="home_menu_open">Open menu</string>
     <string name="home_menu_close">Close menu</string>
     <string name="home_menu_create">Create...</string>
@@ -68,14 +68,25 @@
     <string name="cookie_jar_stage_active">Current</string>
     <string name="cookie_jar_stage_completed">Completed</string>
     <string name="cookie_jar_how_it_works_title">How it works</string>
-    <string name="cookie_jar_rule_1">1 / 1.5 / 2 cookies per correct answer (TOPIK 3 / 4 / 5–6)</string>
-    <string name="cookie_jar_rule_2">+3 First Bite (2+ min) · +5 for 9–10/10 · +2 for 1+ min review</string>
-    <string name="cookie_jar_rule_3">5 min/day keeps your streak · Weekly goal: 100 cookies (resets Mon)</string>
+    <string name="cookie_jar_gate_hint_4plus">Complete %1$d more TOPIK 4+ article(s) (≥6/10) to unlock Margin Sage</string>
+    <string name="cookie_jar_gate_hint_56">Complete %1$d more TOPIK 5–6 article(s) (≥6/10) to unlock Moonlight Archivist</string>
+    <string name="cookie_jar_golden_carrots">Golden Carrots: %1$d</string>
+    <string name="cookie_jar_spare_carrots">Spare Carrots: %1$d/2</string>
+    <string name="cookie_jar_weekly_streak">Weekly streak: %1$d</string>
+    <string name="cookie_jar_rule_1">Effort + Accuracy: +3/+5/+7 base and 1/2/3 cookies per right answer (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_2">Bonuses: Mastery (8–10/10), Exam Pace (7+/10), Vocab (+1–2), First Bite (+5/day)</string>
+    <string name="cookie_jar_rule_3">AI Review: +3 cookies once per article (20s+ active review or 10/10 score)</string>
+    <string name="cookie_jar_rule_4">Weekly stamps: 3 articles/week = +5 cookies · Every 2 weeks earns a Spare Carrot (max 2)</string>
+    <string name="review_anti_clicker_hint">Read carefully to earn cookies</string>
+    <string name="settings_weekly_goal_title">Weekly Cookie Goal</string>
+    <string name="settings_weekly_goal_subtitle">Target cookies each study week</string>
+    <string name="settings_weekly_goal_light">Light</string>
+    <string name="settings_weekly_goal_standard">Standard</string>
+    <string name="settings_weekly_goal_intensive">Intensive</string>
 
     <!-- Settings -->
     <string name="settings_back">Back</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_appearance_section">APPEARANCE</string>
     <string name="settings_appearance_language_section">APPEARANCE &amp; LANGUAGE</string>
     <string name="settings_theme_title">Theme</string>
     <string name="settings_theme_subtitle">Choose editorial paper style</string>
@@ -89,7 +100,6 @@
     <string name="settings_winter_snow_off">Off · Background particles disabled</string>
     <string name="settings_winter_snow_paused_motion">Paused while Reduced Motion is active</string>
     <string name="settings_winter_snow_charcoal_only">Available only with the Warm Charcoal theme</string>
-    <string name="settings_language_section">LANGUAGES</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_subtitle">Select interface language</string>
     <string name="settings_notifications_section">NOTIFICATIONS</string>
@@ -114,8 +124,6 @@
     <string name="settings_api_key_placeholder">Enter Gemini API Key</string>
     <string name="settings_show_api_key">Show API key</string>
     <string name="settings_hide_api_key">Hide API key</string>
-    <string name="settings_save_api_key">Save API Key</string>
-    <string name="settings_api_key_saved">API Key Saved</string>
     <string name="settings_api_key_saved_short">Saved</string>
     <string name="settings_about_section">ABOUT</string>
     <string name="settings_about_title">About</string>
@@ -126,7 +134,7 @@
     <string name="about_version_label">Version %1$s</string>
     <string name="about_mission_body">Read To Feed pairs focused Korean TOPIK reading passages and 10-format comprehension practice with a personal vocabulary notebook and gentle study-bunny progression.</string>
     <string name="about_study_system_title">Cookies &amp; Daily Streak</string>
-    <string name="about_study_system_body">1 minute of active reading earns 1 cookie (auto-pauses after 90 seconds idle). Scoring 9–10/10 grants ×1.5 bonus cookies and 5–8/10 grants ×1.2 once per article. Reading 5 minutes a day keeps your streak alive toward the 300-cookie weekly goal.</string>
+    <string name="about_study_system_body">Start with a +5 Welcome Bite. Each carefully read article earns effort base (+3/+5/+7) plus 1/2/3 cookies per correct answer (TOPIK 3 / 4 / 5–6), along with Mastery, Exam Pace, Vocabulary, First Bite (+5/day), and AI Review (+3) bonuses. Complete 3 articles a week for a +5 seal and earn Spare Carrots every 2 consecutive weeks (study day resets at 04:00).</string>
     <string name="about_privacy_title">Local &amp; Private</string>
     <string name="about_privacy_body">Your generated readings, saved vocabulary, study streaks, and optional Gemini API key are stored locally on your device.</string>
 
@@ -216,8 +224,7 @@
     <string name="csv_header_translation">Translation</string>
     <string name="csv_header_korean">Korean</string>
 
-    <!-- Review & Processing -->
-    <string name="review_title">Review</string>
+    <!-- Review -->
     <string name="review_back_to_home">Back to Home</string>
     <string name="review_session_title">Session Review</string>
     <string name="review_open_vocab_desc">Open Session Vocabulary</string>
@@ -230,9 +237,6 @@
     <string name="review_explanation_pending">Explanation pending online analysis.</string>
     <string name="review_summary_score_label">SCORE</string>
     <string name="review_summary_ratio">%1$d / %2$d</string>
-    <string name="review_your_answer">Your answer: %1$s</string>
-    <string name="review_correct_answer">Correct answer: %1$s</string>
-    <string name="review_answer">Answer: %1$s</string>
     <string name="review_unanswered">Not answered</string>
     <string name="review_tap_for_explanation">Tap for explanation ▾</string>
     <string name="review_hide_explanation">Hide explanation ▴</string>
@@ -242,13 +246,6 @@
         <item quantity="one">+%1$d cookie</item>
         <item quantity="other">+%1$d cookies</item>
     </plurals>
-    <string name="explanation_back_to_review">Back to Review</string>
-    <string name="explanation_next_question">Next Question</string>
-    <string name="explanation_answer_label">Answer: %1$d</string>
-    <string name="processing_title">Synthesizing Insights</string>
-    <string name="processing_status_1">Parsing saved lexicons...</string>
-    <string name="processing_status_2">Analyzing response patterns...</string>
-    <string name="processing_status_3">Generating editorial review...</string>
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_headline">Read Korean deeply,\nbuild words that stay.</string>
@@ -290,9 +287,7 @@
     <!-- Backup & Restore -->
     <string name="settings_backup_section">DATA &amp; BACKUP</string>
     <string name="settings_backup_description">Save a local copy of your history, cookies, and vocabulary, or restore from a JSON backup. Your API key is never exported.</string>
-    <string name="settings_backup_export">Export Backup</string>
     <string name="settings_backup_export_short">Export</string>
-    <string name="settings_backup_restore">Restore Backup</string>
     <string name="settings_backup_export_success">Backup exported successfully.</string>
     <string name="settings_backup_export_error">Could not export backup file. Please try again.</string>
     <string name="settings_backup_invalid_file">Invalid backup file</string>
@@ -304,7 +299,6 @@
     <string name="settings_backup_restore_action">Merge</string>
     <string name="settings_reader_text_size_title">Reader Text Size</string>
     <string name="settings_reader_text_size_subtitle">Adjust Korean passage font size</string>
-    <string name="reader_text_size_desc">Reading text size</string>
 
     <!-- TOPIK Question Category Labels -->
     <string name="question_type_main_idea">Main Idea</string>

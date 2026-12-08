@@ -120,6 +120,7 @@ fun SettingsScreen(
     val isWinterSnowEnabled by viewModel.winterSnowEnabled.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val readerTextSize by viewModel.readerTextSize.collectAsStateWithLifecycle()
+    val weeklyCookieTarget by viewModel.weeklyCookieTarget.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
@@ -571,6 +572,96 @@ fun SettingsScreen(
                                         } else {
                                             ReedTheme.colors.textPrimary
                                         }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                // Weekly Cookie Goal selector (60 / 150 / 350)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("settings_weekly_goal_row")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.settings_weekly_goal_title),
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = ReedTheme.colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = stringResource(R.string.settings_weekly_goal_subtitle),
+                        style = ReedTheme.typography.bodySmall,
+                        color = ReedTheme.colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        com.example.domain.model.WeeklyCookieTarget.entries.forEach { targetOption ->
+                            val isSelected = weeklyCookieTarget == targetOption
+                            val labelRes = when (targetOption) {
+                                com.example.domain.model.WeeklyCookieTarget.LIGHT -> R.string.settings_weekly_goal_light
+                                com.example.domain.model.WeeklyCookieTarget.STANDARD -> R.string.settings_weekly_goal_standard
+                                com.example.domain.model.WeeklyCookieTarget.INTENSIVE -> R.string.settings_weekly_goal_intensive
+                            }
+                            ReedSurface(
+                                onClick = { viewModel.setWeeklyCookieTarget(targetOption) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    ReedTheme.colors.accentDark
+                                } else {
+                                    ReedTheme.colors.background
+                                },
+                                border = if (isSelected) {
+                                    null
+                                } else {
+                                    BorderStroke(1.dp, ReedTheme.colors.cardBorder)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .reedMinTouchTarget()
+                                    .testTag("weekly_target_${targetOption.cookies}")
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                                ) {
+                                    ReedText(
+                                        text = targetOption.cookies.toString(),
+                                        style = ReedTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = if (isSelected) {
+                                            ReedTheme.colors.onAccentDark
+                                        } else {
+                                            ReedTheme.colors.textPrimary
+                                        }
+                                    )
+                                    ReedText(
+                                        text = stringResource(labelRes),
+                                        style = ReedTheme.typography.labelSmall,
+                                        color = if (isSelected) {
+                                            ReedTheme.colors.onAccentDark.copy(alpha = 0.85f)
+                                        } else {
+                                            ReedTheme.colors.textSecondary
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

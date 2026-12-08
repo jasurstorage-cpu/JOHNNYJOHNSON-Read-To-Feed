@@ -50,6 +50,24 @@ interface StudyStatsDao {
     suspend fun deleteAllQualifiedDates()
 
     @Transaction
+    suspend fun ensureInitialized(
+        currentWeekId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (getStats() != null) return
+        upsert(
+            StudyStatsEntity(
+                id = StudyStatsEntity.SINGLETON_ID,
+                totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
+                weeklyCookies = 0,
+                lastResetWeekId = currentWeekId,
+                maxObservedEpochMillis = nowMillis,
+                updatedAt = nowMillis
+            )
+        )
+    }
+
+    @Transaction
     suspend fun refreshStaleRollovers(
         currentWeekId: String,
         todayDate: String,
@@ -57,14 +75,20 @@ interface StudyStatsDao {
         updatedAt: Long = System.currentTimeMillis()
     ) {
         val existing = getStats() ?: return
-        val weekRolledOver = existing.lastResetWeekId.isNotEmpty() &&
-            existing.lastResetWeekId != currentWeekId
-        val newWeeklyCookies = if (weekRolledOver) 0 else existing.weeklyCookies.coerceAtLeast(0)
-        val newWeekId = if (weekRolledOver || existing.lastResetWeekId.isEmpty()) {
-            currentWeekId
-        } else {
-            existing.lastResetWeekId
+        if (StudyProgressCalculator.isClockRolledBack(updatedAt, existing.maxObservedEpochMillis)) {
+            // Clock moved backward: freeze rollovers and streak resets until real time catches up.
+            return
         }
+
+        val rollover = StudyProgressCalculator.evaluateWeeklyRollover(
+            lastResetWeekId = existing.lastResetWeekId,
+            currentWeekId = currentWeekId,
+            weeklyCookies = existing.weeklyCookies,
+            weeklyValidArticlesCount = existing.weeklyValidArticlesCount,
+            weeklySealClaimed = existing.weeklySealClaimed,
+            weeklyStreakCount = existing.weeklyStreakCount,
+            spareCarrotsCount = existing.spareCarrotsCount
+        )
 
         val dayRolledOver = existing.lastStreakDate.isNotEmpty() && existing.lastStreakDate != todayDate
         val newTodayActiveSeconds = if (dayRolledOver) 0L else existing.todayActiveSeconds.coerceAtLeast(0L)
@@ -74,18 +98,37 @@ interface StudyStatsDao {
             existing.lastQualifiedStreakDate != yesterdayDate
         val newCurrentStreak = if (streakBroken) 0 else existing.currentStreakDays.coerceAtLeast(0)
 
-        if (newWeeklyCookies != existing.weeklyCookies ||
-            newWeekId != existing.lastResetWeekId ||
+        val newTopik3BonusesToday = if (existing.lastTopik3BonusDate == todayDate) {
+            existing.topik3BonusesToday.coerceAtLeast(0)
+        } else {
+            0
+        }
+        val newMaxObserved = maxOf(existing.maxObservedEpochMillis, updatedAt)
+
+        if (rollover.weeklyCookies != existing.weeklyCookies ||
+            rollover.weeklyValidArticlesCount != existing.weeklyValidArticlesCount ||
+            rollover.weeklySealClaimed != existing.weeklySealClaimed ||
+            rollover.weeklyStreakCount != existing.weeklyStreakCount ||
+            rollover.spareCarrotsCount != existing.spareCarrotsCount ||
+            rollover.lastResetWeekId != existing.lastResetWeekId ||
             newTodayActiveSeconds != existing.todayActiveSeconds ||
-            newCurrentStreak != existing.currentStreakDays
+            newCurrentStreak != existing.currentStreakDays ||
+            newTopik3BonusesToday != existing.topik3BonusesToday ||
+            newMaxObserved > existing.maxObservedEpochMillis
         ) {
             upsert(
                 existing.copy(
                     id = StudyStatsEntity.SINGLETON_ID,
-                    weeklyCookies = newWeeklyCookies,
-                    lastResetWeekId = newWeekId,
+                    weeklyCookies = rollover.weeklyCookies,
+                    weeklyValidArticlesCount = rollover.weeklyValidArticlesCount,
+                    weeklySealClaimed = rollover.weeklySealClaimed,
+                    weeklyStreakCount = rollover.weeklyStreakCount,
+                    spareCarrotsCount = rollover.spareCarrotsCount,
+                    lastResetWeekId = rollover.lastResetWeekId,
                     todayActiveSeconds = newTodayActiveSeconds,
                     currentStreakDays = newCurrentStreak,
+                    topik3BonusesToday = newTopik3BonusesToday,
+                    maxObservedEpochMillis = newMaxObserved,
                     updatedAt = updatedAt
                 )
             )
@@ -103,21 +146,35 @@ interface StudyStatsDao {
         if (deltaSeconds <= 0L) return
         val existing = getStats() ?: StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
-            lastResetWeekId = currentWeekId
+            totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
+            lastResetWeekId = currentWeekId,
+            maxObservedEpochMillis = updatedAt
         )
 
-        // Check Monday ISO-week rollover BEFORE crediting newly earned cookies
-        val rolledWeeklyCookies = if (
-            existing.lastResetWeekId.isNotEmpty() &&
-            existing.lastResetWeekId != currentWeekId
-        ) {
-            0
-        } else {
-            existing.weeklyCookies.coerceAtLeast(0)
+        val rolledBack = StudyProgressCalculator.isClockRolledBack(updatedAt, existing.maxObservedEpochMillis)
+        if (rolledBack) {
+            // Still record monotonic active study duration, but block streak advancement and week rollover.
+            upsert(
+                existing.copy(
+                    id = StudyStatsEntity.SINGLETON_ID,
+                    totalStudySeconds = existing.totalStudySeconds.coerceAtLeast(0L) + deltaSeconds,
+                    updatedAt = updatedAt
+                )
+            )
+            return
         }
 
-        // Passive reading seconds track time and the 5-min daily streak only (no passive cookies).
+        val rollover = StudyProgressCalculator.evaluateWeeklyRollover(
+            lastResetWeekId = existing.lastResetWeekId,
+            currentWeekId = currentWeekId,
+            weeklyCookies = existing.weeklyCookies,
+            weeklyValidArticlesCount = existing.weeklyValidArticlesCount,
+            weeklySealClaimed = existing.weeklySealClaimed,
+            weeklyStreakCount = existing.weeklyStreakCount,
+            spareCarrotsCount = existing.spareCarrotsCount
+        )
 
+        // Passive reading seconds track time and the 5-min daily streak only (0 passive cookies).
         val sameStreakDay = existing.lastStreakDate == todayDate
         val newTodayActiveSeconds = (if (sameStreakDay) existing.todayActiveSeconds.coerceAtLeast(0L) else 0L) + deltaSeconds
 
@@ -154,54 +211,157 @@ interface StudyStatsDao {
                 id = StudyStatsEntity.SINGLETON_ID,
                 totalStudySeconds = existing.totalStudySeconds.coerceAtLeast(0L) + deltaSeconds,
                 totalCookies = existing.totalCookies.coerceAtLeast(0),
-                weeklyCookies = rolledWeeklyCookies,
+                weeklyCookies = rollover.weeklyCookies,
+                weeklyValidArticlesCount = rollover.weeklyValidArticlesCount,
+                weeklySealClaimed = rollover.weeklySealClaimed,
+                weeklyStreakCount = rollover.weeklyStreakCount,
+                spareCarrotsCount = rollover.spareCarrotsCount,
                 currentStreakDays = newCurrentStreak,
                 bestStreakDays = newBestStreak,
                 todayActiveSeconds = newTodayActiveSeconds,
                 lastStreakDate = todayDate,
                 lastQualifiedStreakDate = newLastQualifiedDate,
-                lastResetWeekId = currentWeekId,
+                lastResetWeekId = rollover.lastResetWeekId,
+                maxObservedEpochMillis = maxOf(existing.maxObservedEpochMillis, updatedAt),
                 updatedAt = updatedAt
             )
         )
     }
 
+    /**
+     * Atomically credits quiz/review cookies, articlesReadCount, First Bite date, TOPIK 3 daily
+     * bonus counter, level-gate counters, and weekly 3-article reading stamp (+5 seal bonus &
+     * Spare Carrot streak protection). Returns `true` if this call awarded the weekly +5 seal.
+     */
     @Transaction
     suspend fun awardQuizBonusAndArticle(
         bonusCookies: Int,
         incrementArticlesRead: Boolean,
         currentWeekId: String,
         newFirstBiteDate: String? = null,
+        incrementTopik3BonusDate: String? = null,
+        recordValidWeeklyArticle: Boolean = false,
+        incrementLevel4Plus: Boolean = false,
+        incrementLevel56: Boolean = false,
+        isClockRolledBack: Boolean = false,
         updatedAt: Long = System.currentTimeMillis()
-    ) {
+    ): Boolean {
         val safeBonus = bonusCookies.coerceAtLeast(0)
-        if (safeBonus == 0 && !incrementArticlesRead && newFirstBiteDate.isNullOrBlank()) return
+        if (safeBonus == 0 &&
+            !incrementArticlesRead &&
+            newFirstBiteDate.isNullOrBlank() &&
+            !recordValidWeeklyArticle &&
+            !incrementLevel4Plus &&
+            !incrementLevel56
+        ) {
+            return false
+        }
 
         val existing = getStats() ?: StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
-            lastResetWeekId = currentWeekId
+            totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
+            lastResetWeekId = currentWeekId,
+            maxObservedEpochMillis = updatedAt
         )
 
-        // Check Monday ISO-week rollover BEFORE crediting newly earned bonus cookies
-        val rolledWeeklyCookies = if (
-            existing.lastResetWeekId.isNotEmpty() &&
-            existing.lastResetWeekId != currentWeekId
-        ) {
-            0
+        val effectiveRolledBack = isClockRolledBack ||
+            StudyProgressCalculator.isClockRolledBack(updatedAt, existing.maxObservedEpochMillis)
+
+        var newWeeklyCookies: Int
+        var newWeeklyValidArticles: Int
+        var newWeeklySealClaimed: Boolean
+        var newWeeklyStreakCount: Int
+        var newSpareCarrotsCount: Int
+        var newLastResetWeekId: String
+        var weeklySealAwarded = false
+
+        if (effectiveRolledBack) {
+            newWeeklyCookies = existing.weeklyCookies.coerceAtLeast(0) + safeBonus
+            newWeeklyValidArticles = existing.weeklyValidArticlesCount.coerceAtLeast(0)
+            newWeeklySealClaimed = existing.weeklySealClaimed
+            newWeeklyStreakCount = existing.weeklyStreakCount.coerceAtLeast(0)
+            newSpareCarrotsCount = existing.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS)
+            newLastResetWeekId = existing.lastResetWeekId.ifEmpty { currentWeekId }
         } else {
-            existing.weeklyCookies.coerceAtLeast(0)
+            val rollover = StudyProgressCalculator.evaluateWeeklyRollover(
+                lastResetWeekId = existing.lastResetWeekId,
+                currentWeekId = currentWeekId,
+                weeklyCookies = existing.weeklyCookies,
+                weeklyValidArticlesCount = existing.weeklyValidArticlesCount,
+                weeklySealClaimed = existing.weeklySealClaimed,
+                weeklyStreakCount = existing.weeklyStreakCount,
+                spareCarrotsCount = existing.spareCarrotsCount
+            )
+            newWeeklyCookies = rollover.weeklyCookies + safeBonus
+            newWeeklyValidArticles = rollover.weeklyValidArticlesCount + if (recordValidWeeklyArticle) 1 else 0
+            newWeeklySealClaimed = rollover.weeklySealClaimed
+            newWeeklyStreakCount = rollover.weeklyStreakCount
+            newSpareCarrotsCount = rollover.spareCarrotsCount
+            newLastResetWeekId = rollover.lastResetWeekId
+
+            if (recordValidWeeklyArticle &&
+                !newWeeklySealClaimed &&
+                newWeeklyValidArticles >= StudyProgressCalculator.WEEKLY_STAMP_TARGET
+            ) {
+                newWeeklySealClaimed = true
+                weeklySealAwarded = true
+                newWeeklyCookies += StudyProgressCalculator.WEEKLY_STAMP_SEAL_BONUS
+                newWeeklyStreakCount += 1
+                if (newWeeklyStreakCount % StudyProgressCalculator.WEEKS_PER_SPARE_CARROT == 0) {
+                    newSpareCarrotsCount = (newSpareCarrotsCount + 1)
+                        .coerceAtMost(StudyProgressCalculator.MAX_SPARE_CARROTS)
+                }
+            }
+        }
+
+        val sealBonus = if (weeklySealAwarded) StudyProgressCalculator.WEEKLY_STAMP_SEAL_BONUS else 0
+
+        val newTopik3Count: Int
+        val newTopik3Date: String
+        if (!incrementTopik3BonusDate.isNullOrBlank()) {
+            newTopik3Count = if (existing.lastTopik3BonusDate == incrementTopik3BonusDate) {
+                existing.topik3BonusesToday.coerceAtLeast(0) + 1
+            } else {
+                1
+            }
+            newTopik3Date = incrementTopik3BonusDate
+        } else {
+            newTopik3Count = existing.topik3BonusesToday.coerceAtLeast(0)
+            newTopik3Date = existing.lastTopik3BonusDate
+        }
+
+        val resolvedFirstBiteDate = if (!effectiveRolledBack && !newFirstBiteDate.isNullOrBlank()) {
+            newFirstBiteDate
+        } else {
+            existing.lastFirstBiteDate
         }
 
         upsert(
             existing.copy(
                 id = StudyStatsEntity.SINGLETON_ID,
-                totalCookies = existing.totalCookies.coerceAtLeast(0) + safeBonus,
-                weeklyCookies = rolledWeeklyCookies + safeBonus,
+                totalCookies = existing.totalCookies.coerceAtLeast(0) + safeBonus + sealBonus,
+                weeklyCookies = newWeeklyCookies,
                 articlesReadCount = existing.articlesReadCount.coerceAtLeast(0) + if (incrementArticlesRead) 1 else 0,
-                lastResetWeekId = currentWeekId,
-                lastFirstBiteDate = newFirstBiteDate?.takeIf { it.isNotBlank() } ?: existing.lastFirstBiteDate,
+                lastResetWeekId = newLastResetWeekId,
+                lastFirstBiteDate = resolvedFirstBiteDate,
+                maxObservedEpochMillis = if (effectiveRolledBack) {
+                    existing.maxObservedEpochMillis
+                } else {
+                    maxOf(existing.maxObservedEpochMillis, updatedAt)
+                },
+                topik3BonusesToday = newTopik3Count,
+                lastTopik3BonusDate = newTopik3Date,
+                weeklyValidArticlesCount = newWeeklyValidArticles,
+                weeklySealClaimed = newWeeklySealClaimed,
+                weeklyStreakCount = newWeeklyStreakCount,
+                spareCarrotsCount = newSpareCarrotsCount,
+                completedLevel4PlusCount = existing.completedLevel4PlusCount.coerceAtLeast(0) +
+                    if (incrementLevel4Plus) 1 else 0,
+                completedLevel56Count = existing.completedLevel56Count.coerceAtLeast(0) +
+                    if (incrementLevel56) 1 else 0,
                 updatedAt = updatedAt
             )
         )
+        return weeklySealAwarded
     }
 }

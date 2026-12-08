@@ -5,7 +5,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import com.example.data.local.AppLanguage
 import com.example.data.remote.ai.Agent2VocabularyDto
-import com.example.data.remote.ai.GeneratedVocabularyPayload
 import com.example.data.remote.ai.PromptConstants
 import com.example.ui.common.parseEditorialMarkup
 import org.junit.Assert.assertEquals
@@ -76,8 +75,8 @@ class EditorialMarkupAndLemmatizationTest {
         )
         assertEquals("녹지", legacyOnly.resolvedWord("녹지"))
 
-        val grammarPayload = GeneratedVocabularyPayload(
-            word = "기 때문에",
+        val grammarPayload = Agent2VocabularyDto(
+            term = "기 때문에",
             canonicalWord = "-기 때문에",
             entryType = "grammar",
             translation = "because"

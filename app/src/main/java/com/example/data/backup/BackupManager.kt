@@ -198,6 +198,16 @@ data class StudyStatsBackupDto(
     val lastStreakDate: String = "",
     val lastQualifiedStreakDate: String = "",
     val lastResetWeekId: String = "",
+    val lastFirstBiteDate: String = "",
+    val maxObservedEpochMillis: Long = 0L,
+    val topik3BonusesToday: Int = 0,
+    val lastTopik3BonusDate: String = "",
+    val weeklyValidArticlesCount: Int = 0,
+    val weeklySealClaimed: Boolean = false,
+    val weeklyStreakCount: Int = 0,
+    val spareCarrotsCount: Int = 0,
+    val completedLevel4PlusCount: Int = 0,
+    val completedLevel56Count: Int = 0,
     val updatedAt: Long = 0L
 ) {
     fun toEntity(): StudyStatsEntity = StudyStatsEntity(
@@ -213,6 +223,16 @@ data class StudyStatsBackupDto(
         lastStreakDate = lastStreakDate,
         lastQualifiedStreakDate = lastQualifiedStreakDate,
         lastResetWeekId = lastResetWeekId,
+        lastFirstBiteDate = lastFirstBiteDate,
+        maxObservedEpochMillis = maxObservedEpochMillis.coerceAtLeast(0L),
+        topik3BonusesToday = topik3BonusesToday.coerceAtLeast(0),
+        lastTopik3BonusDate = lastTopik3BonusDate,
+        weeklyValidArticlesCount = weeklyValidArticlesCount.coerceAtLeast(0),
+        weeklySealClaimed = weeklySealClaimed,
+        weeklyStreakCount = weeklyStreakCount.coerceAtLeast(0),
+        spareCarrotsCount = spareCarrotsCount.coerceIn(0, 2),
+        completedLevel4PlusCount = completedLevel4PlusCount.coerceAtLeast(0),
+        completedLevel56Count = completedLevel56Count.coerceAtLeast(0),
         updatedAt = updatedAt.coerceAtLeast(0L)
     )
 
@@ -229,6 +249,16 @@ data class StudyStatsBackupDto(
             lastStreakDate = entity.lastStreakDate,
             lastQualifiedStreakDate = entity.lastQualifiedStreakDate,
             lastResetWeekId = entity.lastResetWeekId,
+            lastFirstBiteDate = entity.lastFirstBiteDate,
+            maxObservedEpochMillis = entity.maxObservedEpochMillis,
+            topik3BonusesToday = entity.topik3BonusesToday,
+            lastTopik3BonusDate = entity.lastTopik3BonusDate,
+            weeklyValidArticlesCount = entity.weeklyValidArticlesCount,
+            weeklySealClaimed = entity.weeklySealClaimed,
+            weeklyStreakCount = entity.weeklyStreakCount,
+            spareCarrotsCount = entity.spareCarrotsCount,
+            completedLevel4PlusCount = entity.completedLevel4PlusCount,
+            completedLevel56Count = entity.completedLevel56Count,
             updatedAt = entity.updatedAt
         )
     }
@@ -243,6 +273,7 @@ data class BackupPreferencesDto(
     val appTheme: String,
     val language: String,
     val readerTextSize: String = "medium",
+    val weeklyCookieTarget: Int = 150,
     val reducedMotion: Boolean? = null,
     val winterSnowEnabled: Boolean = true,
     val notificationsEnabled: Boolean = false,
@@ -424,6 +455,8 @@ class BackupManager(
         }
         val latestStreakDate = maxIsoDate(current.lastStreakDate, backup.lastStreakDate)
         val latestQualifiedDate = maxIsoDate(current.lastQualifiedStreakDate, backup.lastQualifiedStreakDate)
+        val backupInCurrentWeek = backup.lastResetWeekId == currentWeekId
+        val currentInCurrentWeek = current.lastResetWeekId.isEmpty() || current.lastResetWeekId == currentWeekId
         return StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
             totalStudySeconds = current.totalStudySeconds.coerceAtLeast(0L) +
@@ -449,6 +482,26 @@ class BackupManager(
             lastStreakDate = latestStreakDate,
             lastQualifiedStreakDate = latestQualifiedDate,
             lastResetWeekId = currentWeekId,
+            lastFirstBiteDate = maxIsoDate(current.lastFirstBiteDate, backup.lastFirstBiteDate),
+            maxObservedEpochMillis = maxOf(current.maxObservedEpochMillis, backup.maxObservedEpochMillis, nowMillis),
+            topik3BonusesToday = maxOf(current.topik3BonusesToday, backup.topik3BonusesToday),
+            lastTopik3BonusDate = maxIsoDate(current.lastTopik3BonusDate, backup.lastTopik3BonusDate),
+            weeklyValidArticlesCount = (if (currentInCurrentWeek) current.weeklyValidArticlesCount.coerceAtLeast(0) else 0) +
+                (if (backupInCurrentWeek) backup.weeklyValidArticlesCount.coerceAtLeast(0) else 0),
+            weeklySealClaimed = (currentInCurrentWeek && current.weeklySealClaimed) ||
+                (backupInCurrentWeek && backup.weeklySealClaimed),
+            weeklyStreakCount = maxOf(
+                current.weeklyStreakCount.coerceAtLeast(0),
+                backup.weeklyStreakCount.coerceAtLeast(0)
+            ),
+            spareCarrotsCount = maxOf(
+                current.spareCarrotsCount.coerceIn(0, 2),
+                backup.spareCarrotsCount.coerceIn(0, 2)
+            ),
+            completedLevel4PlusCount = current.completedLevel4PlusCount.coerceAtLeast(0) +
+                backup.completedLevel4PlusCount.coerceAtLeast(0),
+            completedLevel56Count = current.completedLevel56Count.coerceAtLeast(0) +
+                backup.completedLevel56Count.coerceAtLeast(0),
             updatedAt = maxOf(current.updatedAt, backup.updatedAt, nowMillis)
         )
     }

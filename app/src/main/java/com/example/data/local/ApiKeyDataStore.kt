@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
 import com.example.ui.theme.AppTheme
@@ -61,6 +62,7 @@ class ApiKeyDataStore(private val context: Context) {
     private val winterSnowEnabledPref = booleanPreferencesKey("winter_snow_enabled")
     private val languagePref = stringPreferencesKey("app_language")
     private val readerTextSizePref = stringPreferencesKey("reader_text_size")
+    private val weeklyCookieTargetPref = intPreferencesKey("weekly_cookie_target")
     private val importedBackupIdsPref = stringSetPreferencesKey("imported_backup_ids")
     private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
     private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
@@ -109,6 +111,10 @@ class ApiKeyDataStore(private val context: Context) {
 
     val readerTextSizeFlow: Flow<ReaderTextSize> = context.settingsDataStore.data.map { prefs ->
         ReaderTextSize.fromStorageKey(prefs[readerTextSizePref])
+    }
+
+    val weeklyCookieTargetFlow: Flow<WeeklyCookieTarget> = context.settingsDataStore.data.map { prefs ->
+        WeeklyCookieTarget.fromCookies(prefs[weeklyCookieTargetPref])
     }
 
     val onboardingCompletedFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
@@ -200,6 +206,12 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    suspend fun saveWeeklyCookieTarget(target: WeeklyCookieTarget) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[weeklyCookieTargetPref] = target.cookies
+        }
+    }
+
     suspend fun isBackupAlreadyImported(backupKey: String): Boolean {
         if (backupKey.isBlank()) return false
         val prefs = context.settingsDataStore.data.first()
@@ -254,6 +266,7 @@ class ApiKeyDataStore(private val context: Context) {
             appTheme = resolvedTheme.storageKey,
             language = AppLanguage.fromTag(prefs[languagePref]).tag,
             readerTextSize = ReaderTextSize.fromStorageKey(prefs[readerTextSizePref]).storageKey,
+            weeklyCookieTarget = WeeklyCookieTarget.fromCookies(prefs[weeklyCookieTargetPref]).cookies,
             reducedMotion = prefs[reducedMotionPref],
             winterSnowEnabled = prefs[winterSnowEnabledPref] ?: true,
             notificationsEnabled = reminder.enabled,
@@ -275,11 +288,13 @@ class ApiKeyDataStore(private val context: Context) {
         val resolvedTheme = AppTheme.fromStorageKey(snapshot.appTheme)
         val resolvedLanguage = AppLanguage.fromTag(snapshot.language)
         val resolvedTextSize = ReaderTextSize.fromStorageKey(snapshot.readerTextSize)
+        val resolvedWeeklyTarget = WeeklyCookieTarget.fromCookies(snapshot.weeklyCookieTarget)
         context.settingsDataStore.edit { prefs ->
             prefs[appThemePref] = resolvedTheme.storageKey
             prefs[themeModePref] = if (resolvedTheme.isDark) ThemeMode.DARK.name else ThemeMode.LIGHT.name
             prefs[languagePref] = resolvedLanguage.tag
             prefs[readerTextSizePref] = resolvedTextSize.storageKey
+            prefs[weeklyCookieTargetPref] = resolvedWeeklyTarget.cookies
             if (snapshot.reducedMotion != null) {
                 prefs[reducedMotionPref] = snapshot.reducedMotion
             } else {

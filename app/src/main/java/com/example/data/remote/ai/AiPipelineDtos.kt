@@ -22,25 +22,6 @@ data class GeneratedQuestionPayload(
 )
 
 @Serializable
-data class GeneratedVocabularyPayload(
-    val word: String,
-    val canonicalWord: String = "",
-    val normalizedTerm: String = "",
-    val entryType: String = "",
-    val translation: String,
-    val transcription: String = "",
-    val example: String = "",
-    val exampleTranslation: String = ""
-) {
-    fun resolvedWord(fallback: String): String {
-        return canonicalWord.trim()
-            .ifBlank { normalizedTerm.trim() }
-            .ifBlank { word.trim() }
-            .ifBlank { fallback.trim() }
-    }
-}
-
-@Serializable
 data class Agent2QuestionInput(
     val questionId: Int,
     val questionText: String,

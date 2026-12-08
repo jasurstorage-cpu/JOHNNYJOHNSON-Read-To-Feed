@@ -126,7 +126,6 @@ fun ReaderQuizScreen(
     onWordTap: (word: String, contextSentence: String) -> Unit = { _, _ -> },
     onFlushStudySeconds: (Long) -> Unit = {},
     onQuizSubmitted: (readingId: String, correctCount: Int, totalQuestions: Int) -> Unit = { _, _, _ -> },
-    onExitSession: (readingId: String) -> Unit = {},
     readerTextSize: ReaderTextSize = ReaderTextSize.MEDIUM,
     onReaderTextSizeChange: (ReaderTextSize) -> Unit = {},
     initialSessionSeconds: Long = 0L

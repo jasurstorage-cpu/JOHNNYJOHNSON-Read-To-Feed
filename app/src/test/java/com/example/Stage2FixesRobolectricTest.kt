@@ -305,6 +305,12 @@ class Stage2FixesRobolectricTest {
                 yesterdayDate = LocalDayUtil.yesterdayDateString(now),
                 updatedAt = now
             )
+            db.studyStatsDao().awardQuizBonusAndArticle(
+                bonusCookies = 6,
+                incrementArticlesRead = true,
+                currentWeekId = LocalDayUtil.localIsoWeekId(now),
+                updatedAt = now
+            )
 
             // 1. Export JSON and verify API key is NEVER included
             val exportedJson = manager.exportToJson(now).getOrThrow()
@@ -342,7 +348,7 @@ class Stage2FixesRobolectricTest {
             assertEquals("Agent 2 explanation", db.questionDao().getAllQuestionsOnce().single().explanation)
             assertEquals(1, db.userProgressDao().getAllProgressOnce().size)
             assertEquals("backup", db.vocabularyDao().getAllVocabularyOnce().single().translation)
-            assertEquals(6, db.studyStatsDao().getStats()!!.totalCookies)
+            assertEquals(11, db.studyStatsDao().getStats()!!.totalCookies)
             assertEquals(listOf(todayStr), db.studyStatsDao().getAllQualifiedDatesOnce())
             assertEquals(AppTheme.WARM_CHARCOAL, dataStore.appThemeFlow.first())
             assertEquals(AppLanguage.RUSSIAN, dataStore.languageFlow.first())
@@ -351,7 +357,7 @@ class Stage2FixesRobolectricTest {
             // 5. Re-importing the exact same backup must NOT double-count cookies or duplicate vocab
             val duplicateOutcome = manager.restoreFromPayload(payload, nowMillis = now).getOrThrow()
             assertTrue(duplicateOutcome.alreadyImported)
-            assertEquals(6, db.studyStatsDao().getStats()!!.totalCookies)
+            assertEquals(11, db.studyStatsDao().getStats()!!.totalCookies)
             assertEquals(1, db.vocabularyDao().getAllVocabularyOnce().size)
         }
     }

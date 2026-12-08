@@ -3,6 +3,7 @@ package com.example.data.local.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyStatsSnapshot
 
 @Entity(tableName = "study_stats")
@@ -15,7 +16,7 @@ data class StudyStatsEntity(
     val totalStudySeconds: Long = 0L,
 
     @ColumnInfo(name = "totalCookies", defaultValue = "0")
-    val totalCookies: Int = 0,
+    val totalCookies: Int = StudyProgressCalculator.WELCOME_BITE_COOKIES,
 
     @ColumnInfo(name = "pendingSeconds", defaultValue = "0")
     val pendingSeconds: Long = 0L,
@@ -47,13 +48,39 @@ data class StudyStatsEntity(
     @ColumnInfo(name = "lastFirstBiteDate", defaultValue = "''")
     val lastFirstBiteDate: String = "",
 
+    @ColumnInfo(name = "maxObservedEpochMillis", defaultValue = "0")
+    val maxObservedEpochMillis: Long = 0L,
+
+    @ColumnInfo(name = "topik3BonusesToday", defaultValue = "0")
+    val topik3BonusesToday: Int = 0,
+
+    @ColumnInfo(name = "lastTopik3BonusDate", defaultValue = "''")
+    val lastTopik3BonusDate: String = "",
+
+    @ColumnInfo(name = "weeklyValidArticlesCount", defaultValue = "0")
+    val weeklyValidArticlesCount: Int = 0,
+
+    @ColumnInfo(name = "weeklySealClaimed", defaultValue = "0")
+    val weeklySealClaimed: Boolean = false,
+
+    @ColumnInfo(name = "weeklyStreakCount", defaultValue = "0")
+    val weeklyStreakCount: Int = 0,
+
+    @ColumnInfo(name = "spareCarrotsCount", defaultValue = "0")
+    val spareCarrotsCount: Int = 0,
+
+    @ColumnInfo(name = "completedLevel4PlusCount", defaultValue = "0")
+    val completedLevel4PlusCount: Int = 0,
+
+    @ColumnInfo(name = "completedLevel56Count", defaultValue = "0")
+    val completedLevel56Count: Int = 0,
+
     @ColumnInfo(name = "updatedAt")
     val updatedAt: Long = 0L
 ) {
     fun toDomain(): StudyStatsSnapshot = StudyStatsSnapshot(
         totalCookies = totalCookies,
         totalStudySeconds = totalStudySeconds,
-        pendingSeconds = pendingSeconds,
         weeklyCookies = weeklyCookies,
         articlesReadCount = articlesReadCount,
         currentStreakDays = currentStreakDays,
@@ -62,7 +89,16 @@ data class StudyStatsEntity(
         lastStreakDate = lastStreakDate,
         lastQualifiedStreakDate = lastQualifiedStreakDate,
         lastResetWeekId = lastResetWeekId,
-        lastFirstBiteDate = lastFirstBiteDate
+        lastFirstBiteDate = lastFirstBiteDate,
+        maxObservedEpochMillis = maxObservedEpochMillis,
+        topik3BonusesToday = topik3BonusesToday,
+        lastTopik3BonusDate = lastTopik3BonusDate,
+        weeklyValidArticlesCount = weeklyValidArticlesCount,
+        weeklySealClaimed = weeklySealClaimed,
+        weeklyStreakCount = weeklyStreakCount,
+        spareCarrotsCount = spareCarrotsCount,
+        completedLevel4PlusCount = completedLevel4PlusCount,
+        completedLevel56Count = completedLevel56Count
     )
 
     companion object {

@@ -66,6 +66,11 @@ data class SavedArticleSummaryTuple(
     )
 }
 
+data class ReadingQuizMeta(
+    val level: String,
+    val passageLength: Int
+)
+
 @Dao
 interface ReadingDao {
 
@@ -166,6 +171,9 @@ interface ReadingDao {
     @Query("SELECT level FROM readings WHERE id = :id LIMIT 1")
     suspend fun getReadingLevel(id: String): String?
 
+    @Query("SELECT level, LENGTH(passage) AS passageLength FROM readings WHERE id = :id LIMIT 1")
+    suspend fun getReadingMeta(id: String): ReadingQuizMeta?
+
     @Query("UPDATE readings SET studySeconds = studySeconds + :deltaSeconds WHERE id = :id")
     suspend fun addReadingStudySeconds(id: String, deltaSeconds: Long)
 
@@ -174,6 +182,9 @@ interface ReadingDao {
 
     @Query("UPDATE readings SET reviewBonusClaimed = 1 WHERE id = :id AND reviewBonusClaimed = 0 AND reviewActiveSeconds >= :minSeconds")
     suspend fun claimReviewBonusIfEligible(id: String, minSeconds: Long): Int
+
+    @Query("UPDATE readings SET reviewBonusClaimed = 1 WHERE id = :id AND reviewBonusClaimed = 0")
+    suspend fun claimReviewBonusNow(id: String): Int
 
     @Query("SELECT EXISTS(SELECT 1 FROM questions WHERE readingId = :readingId AND TRIM(explanation) != '')")
     suspend fun hasAnyExplanation(readingId: String): Boolean

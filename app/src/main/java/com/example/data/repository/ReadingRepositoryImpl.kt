@@ -150,10 +150,18 @@ class ReadingRepositoryImpl(
         return studyStatsDao?.observeQualifiedDates() ?: flowOf(emptyList())
     }
 
+    override suspend fun ensureStudyStatsInitialized(timestampMillis: Long) {
+        val weekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+        studyStatsDao?.ensureInitialized(
+            currentWeekId = weekId,
+            nowMillis = timestampMillis
+        )
+    }
+
     override suspend fun refreshStaleStudyStats(timestampMillis: Long) {
-        val weekId = LocalDayUtil.localIsoWeekId(timestampMillis)
-        val todayDate = LocalDayUtil.localDateString(timestampMillis)
-        val yesterdayDate = LocalDayUtil.yesterdayDateString(timestampMillis)
+        val weekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+        val todayDate = LocalDayUtil.studyDayDateString(timestampMillis)
+        val yesterdayDate = LocalDayUtil.yesterdayStudyDayDateString(timestampMillis)
         studyStatsDao?.refreshStaleRollovers(
             currentWeekId = weekId,
             todayDate = todayDate,
@@ -177,9 +185,9 @@ class ReadingRepositoryImpl(
         readingId: String?
     ) {
         if (deltaSeconds <= 0L) return
-        val weekId = LocalDayUtil.localIsoWeekId(timestampMillis)
-        val todayDate = LocalDayUtil.localDateString(timestampMillis)
-        val yesterdayDate = LocalDayUtil.yesterdayDateString(timestampMillis)
+        val weekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+        val todayDate = LocalDayUtil.studyDayDateString(timestampMillis)
+        val yesterdayDate = LocalDayUtil.yesterdayStudyDayDateString(timestampMillis)
         studyStatsDao?.addStudySeconds(
             deltaSeconds = deltaSeconds,
             currentWeekId = weekId,
@@ -202,39 +210,82 @@ class ReadingRepositoryImpl(
         if (readingId.isBlank()) return null
         val statsDao = studyStatsDao ?: return null
         var emittedEvent: QuizBonusEvent? = null
-        val currentWeekId = LocalDayUtil.localIsoWeekId(timestampMillis)
-        val todayDate = LocalDayUtil.localDateString(timestampMillis)
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+        val todayDate = LocalDayUtil.studyDayDateString(timestampMillis)
 
         runInTransaction {
-            val newlyClaimed = readingDao.markQuizBonusClaimedIfUnclaimed(readingId) > 0
-            if (!newlyClaimed) return@runInTransaction
+            if (readingDao.isQuizBonusClaimed(readingId) == true) return@runInTransaction
 
-            val level = TopikLevel.fromDisplayName(
-                readingDao.getReadingLevel(readingId) ?: TopikLevel.LEVEL_4.displayName
-            )
+            val meta = readingDao.getReadingMeta(readingId)
+            val level = TopikLevel.fromDisplayName(meta?.level ?: TopikLevel.LEVEL_4.displayName)
+            val passageLength = meta?.passageLength ?: 0
+            val wordsSaved = vocabularyDao.getVocabularyCountForReadingOnce(readingId)
+
             val existingStats = statsDao.getStats()
+            val rolledBack = StudyProgressCalculator.isClockRolledBack(
+                nowMillis = timestampMillis,
+                maxObservedEpochMillis = existingStats?.maxObservedEpochMillis ?: 0L
+            )
             val isFirstBiteEligible = existingStats?.lastFirstBiteDate != todayDate
+            val effectiveTopik3BonusesToday = if (existingStats?.lastTopik3BonusDate == todayDate) {
+                existingStats.topik3BonusesToday.coerceAtLeast(0)
+            } else {
+                0
+            }
 
             val reward = StudyProgressCalculator.calculateQuizReward(
                 level = level,
                 correctCount = correctCount,
                 totalQuestions = totalQuestions,
                 sessionSeconds = sessionSeconds,
-                isFirstBiteEligible = isFirstBiteEligible
+                passageLength = passageLength,
+                wordsSavedForReading = wordsSaved,
+                isFirstBiteEligible = isFirstBiteEligible,
+                topik3BonusesToday = effectiveTopik3BonusesToday,
+                isClockRolledBack = rolledBack
             )
-            statsDao.awardQuizBonusAndArticle(
+
+            if (!reward.passedAntiClickerGate) {
+                // Do NOT mark quizBonusClaimed or count weekly stamps; prompt the user gently.
+                emittedEvent = QuizBonusEvent(
+                    readingId = readingId,
+                    bonusCookies = 0,
+                    isReviewBonus = false,
+                    blockedByAntiClicker = true,
+                    timestampMs = timestampMillis
+                )
+                return@runInTransaction
+            }
+
+            val newlyClaimed = readingDao.markQuizBonusClaimedIfUnclaimed(readingId) > 0
+            if (!newlyClaimed) return@runInTransaction
+
+            val passedGateScore = correctCount >= StudyProgressCalculator.LEVEL_GATE_MIN_SCORE
+            val incLevel4Plus = passedGateScore && (level == TopikLevel.LEVEL_4 || level == TopikLevel.LEVEL_5_6)
+            val incLevel56 = passedGateScore && level == TopikLevel.LEVEL_5_6
+
+            val weeklySealAwarded = statsDao.awardQuizBonusAndArticle(
                 bonusCookies = reward.totalCookies,
                 incrementArticlesRead = true,
                 currentWeekId = currentWeekId,
                 newFirstBiteDate = if (reward.awardedFirstBite) todayDate else null,
+                incrementTopik3BonusDate = if (reward.consumedTopik3BonusSlot) todayDate else null,
+                recordValidWeeklyArticle = true,
+                incrementLevel4Plus = incLevel4Plus,
+                incrementLevel56 = incLevel56,
+                isClockRolledBack = rolledBack,
                 updatedAt = timestampMillis
             )
-            if (reward.totalCookies > 0) {
+
+            val totalAwarded = reward.totalCookies +
+                if (weeklySealAwarded) StudyProgressCalculator.WEEKLY_STAMP_SEAL_BONUS else 0
+            if (totalAwarded > 0) {
                 emittedEvent = QuizBonusEvent(
                     readingId = readingId,
-                    bonusCookies = reward.totalCookies,
-                    multiplier = 1.0f,
+                    bonusCookies = totalAwarded,
                     isReviewBonus = false,
+                    blockedByAntiClicker = false,
+                    weeklySealAwarded = weeklySealAwarded,
                     timestampMs = timestampMillis
                 )
             }
@@ -245,17 +296,20 @@ class ReadingRepositoryImpl(
     override suspend fun addReviewSeconds(
         readingId: String,
         deltaSeconds: Long,
+        hasInteracted: Boolean,
         timestampMillis: Long
     ): QuizBonusEvent? {
         if (readingId.isBlank() || deltaSeconds <= 0L) return null
         val statsDao = studyStatsDao ?: return null
         var emittedEvent: QuizBonusEvent? = null
-        val currentWeekId = LocalDayUtil.localIsoWeekId(timestampMillis)
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
 
         runInTransaction {
             if (!readingDao.hasAnyExplanation(readingId)) return@runInTransaction
 
             readingDao.addReadingReviewSeconds(readingId, deltaSeconds)
+            if (!hasInteracted) return@runInTransaction
+
             val newlyClaimed = readingDao.claimReviewBonusIfEligible(
                 id = readingId,
                 minSeconds = StudyProgressCalculator.REVIEW_BONUS_MIN_SECONDS
@@ -271,7 +325,40 @@ class ReadingRepositoryImpl(
             emittedEvent = QuizBonusEvent(
                 readingId = readingId,
                 bonusCookies = StudyProgressCalculator.REVIEW_BONUS_COOKIES,
-                multiplier = 1.0f,
+                isReviewBonus = true,
+                timestampMs = timestampMillis
+            )
+        }
+        return emittedEvent
+    }
+
+    override suspend fun claimPerfectScoreReviewBonus(
+        readingId: String,
+        correctCount: Int,
+        totalQuestions: Int,
+        timestampMillis: Long
+    ): QuizBonusEvent? {
+        if (readingId.isBlank() || totalQuestions <= 0 || correctCount < 10 || correctCount != totalQuestions) {
+            return null
+        }
+        val statsDao = studyStatsDao ?: return null
+        var emittedEvent: QuizBonusEvent? = null
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+
+        runInTransaction {
+            if (!readingDao.hasAnyExplanation(readingId)) return@runInTransaction
+            val newlyClaimed = readingDao.claimReviewBonusNow(readingId) > 0
+            if (!newlyClaimed) return@runInTransaction
+
+            statsDao.awardQuizBonusAndArticle(
+                bonusCookies = StudyProgressCalculator.REVIEW_BONUS_COOKIES,
+                incrementArticlesRead = false,
+                currentWeekId = currentWeekId,
+                updatedAt = timestampMillis
+            )
+            emittedEvent = QuizBonusEvent(
+                readingId = readingId,
+                bonusCookies = StudyProgressCalculator.REVIEW_BONUS_COOKIES,
                 isReviewBonus = true,
                 timestampMs = timestampMillis
             )

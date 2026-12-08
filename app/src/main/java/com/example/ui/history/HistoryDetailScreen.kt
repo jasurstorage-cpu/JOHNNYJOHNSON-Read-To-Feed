@@ -94,7 +94,9 @@ fun HistoryDetailScreen(
     onBackClick: () -> Unit,
     onReadAgainClick: (() -> Unit)? = null,
     onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null,
-    onFlushReviewSeconds: (Long) -> Unit = {}
+    onFlushReviewSeconds: (Long) -> Unit = {},
+    onFlushReviewWithInteraction: ((Long, Boolean) -> Unit)? = null,
+    onPerfectScoreReviewReady: ((Int, Int) -> Unit)? = null
 ) {
     var showAssessmentSheet by remember { mutableStateOf(false) }
     var showVocabSheet by remember { mutableStateOf(false) }
@@ -104,6 +106,7 @@ fun HistoryDetailScreen(
         questions.any { it.explanation.isNotBlank() }
     }
     var activeReviewTicks by remember(reading.id, hasExplanations) { mutableIntStateOf(0) }
+    var trackerRef by remember { mutableStateOf<com.example.ui.common.StudySessionTracker?>(null) }
     val studyTracker = rememberStudySessionTracker(
         sessionKey = reading.id to hasExplanations,
         onActiveTick = {
@@ -113,18 +116,31 @@ fun HistoryDetailScreen(
         },
         onFlushSeconds = { seconds ->
             if (hasExplanations) {
-                onFlushReviewSeconds(seconds)
+                val engaged = trackerRef?.hasEngagedInteraction() ?: false
+                if (onFlushReviewWithInteraction != null) {
+                    onFlushReviewWithInteraction(seconds, engaged)
+                } else {
+                    onFlushReviewSeconds(seconds)
+                }
             }
         }
     )
+    trackerRef = studyTracker
     LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
-        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 15 == 0) {
+        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 10 == 0) {
             studyTracker.flush()
         }
     }
 
     val correctCount = remember(questions, selectedAnswers) {
         questions.count { q -> selectedAnswers[q.id] == q.correctAnswer }
+    }
+    LaunchedEffect(reading.id, hasExplanations, correctCount, questions.size) {
+        if (hasExplanations && questions.isNotEmpty() &&
+            correctCount == 10 && correctCount == questions.size
+        ) {
+            onPerfectScoreReviewReady?.invoke(correctCount, questions.size)
+        }
     }
 
     val paragraphs = remember(reading.passage) {
@@ -475,6 +491,7 @@ fun HistoryDetailScreen(
                                         isCorrect = isCorrect,
                                         isExpanded = isExpanded,
                                         onToggleExpand = {
+                                            studyTracker.onEngagedInteraction()
                                             expandedQuestionIds = if (isExpanded) {
                                                 expandedQuestionIds - question.id
                                             } else {

@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.RabbitGrowthStage
+import com.example.domain.model.StageGateLevel
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import androidx.compose.foundation.layout.offset
@@ -414,6 +415,81 @@ private fun CookieJarHeroSection(
             textAlign = TextAlign.Center,
             modifier = Modifier.testTag("cookie_jar_stage_progress_label")
         )
+
+        if (summary.goldenCarrotsCount > 0 || summary.spareCarrotsCount > 0) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (summary.goldenCarrotsCount > 0) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = ReedTheme.colors.surface,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                        modifier = Modifier.testTag("cookie_jar_golden_carrots")
+                    ) {
+                        ReedText(
+                            text = stringResource(
+                                R.string.cookie_jar_golden_carrots,
+                                summary.goldenCarrotsCount
+                            ),
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                if (summary.spareCarrotsCount > 0) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = ReedTheme.colors.surface,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                        modifier = Modifier.testTag("cookie_jar_spare_carrots")
+                    ) {
+                        ReedText(
+                            text = stringResource(
+                                R.string.cookie_jar_spare_carrots,
+                                summary.spareCarrotsCount
+                            ),
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = ReedTheme.colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (summary.isStageGated && summary.nextGateLevel != null && summary.remainingGateArticles > 0) {
+            val gateHintRes = when (summary.nextGateLevel) {
+                StageGateLevel.TOPIK_4_PLUS -> R.string.cookie_jar_gate_hint_4plus
+                StageGateLevel.TOPIK_5_6 -> R.string.cookie_jar_gate_hint_56
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            ReedSurface(
+                shape = RoundedCornerShape(12.dp),
+                color = ReedTheme.colors.surfaceSoft,
+                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cookie_jar_gate_hint")
+            ) {
+                ReedText(
+                    text = stringResource(gateHintRes, summary.remainingGateArticles),
+                    style = ReedTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = ReedTheme.colors.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        }
     }
 }
 
@@ -802,6 +878,7 @@ private fun HowItWorksCard() {
             HowItWorksLine(text = stringResource(R.string.cookie_jar_rule_1))
             HowItWorksLine(text = stringResource(R.string.cookie_jar_rule_2))
             HowItWorksLine(text = stringResource(R.string.cookie_jar_rule_3))
+            HowItWorksLine(text = stringResource(R.string.cookie_jar_rule_4))
         }
     }
 }

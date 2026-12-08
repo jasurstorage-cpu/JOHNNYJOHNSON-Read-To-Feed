@@ -165,6 +165,113 @@ class ArticleStatusAndMigrationTest {
     }
 
     @Test
+    fun `MIGRATION_6_7 adds Golden Hybrid columns preserves totalCookies and backfills level gate counts`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dbName = "migration_6_7_test_${System.nanoTime()}.db"
+        val callback = object : SupportSQLiteOpenHelper.Callback(6) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_stats` (
+                        `id` INTEGER NOT NULL,
+                        `totalStudySeconds` INTEGER NOT NULL,
+                        `totalCookies` INTEGER NOT NULL DEFAULT 0,
+                        `pendingSeconds` INTEGER NOT NULL DEFAULT 0,
+                        `weeklyCookies` INTEGER NOT NULL DEFAULT 0,
+                        `articlesReadCount` INTEGER NOT NULL DEFAULT 0,
+                        `currentStreakDays` INTEGER NOT NULL DEFAULT 0,
+                        `bestStreakDays` INTEGER NOT NULL DEFAULT 0,
+                        `todayActiveSeconds` INTEGER NOT NULL DEFAULT 0,
+                        `lastStreakDate` TEXT NOT NULL DEFAULT '',
+                        `lastQualifiedStreakDate` TEXT NOT NULL DEFAULT '',
+                        `lastResetWeekId` TEXT NOT NULL DEFAULT '',
+                        `lastFirstBiteDate` TEXT NOT NULL DEFAULT '',
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `readings` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `topic` TEXT NOT NULL,
+                        `level` TEXT NOT NULL,
+                        `passage` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `quizBonusClaimed` INTEGER NOT NULL DEFAULT 0,
+                        `studySeconds` INTEGER NOT NULL DEFAULT 0,
+                        `reviewBonusClaimed` INTEGER NOT NULL DEFAULT 0,
+                        `reviewActiveSeconds` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `user_progress` (
+                        `readingId` TEXT NOT NULL,
+                        `answers` TEXT NOT NULL,
+                        `score` INTEGER NOT NULL,
+                        `completedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`readingId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO `study_stats` (`id`, `totalStudySeconds`, `totalCookies`, `updatedAt`) VALUES (1, 1200, 42, 3000)"
+                )
+                // Eligible L4 (score 7) + Eligible L5-6 (score 8) + Low-score L4 (score 5, excluded) + L3 (excluded)
+                db.execSQL("INSERT INTO `readings` VALUES ('r_l4_ok', 'T', 'T', '4급', 'P', 1, 1, 0, 0, 0)")
+                db.execSQL("INSERT INTO `user_progress` VALUES ('r_l4_ok', '{}', 7, 1)")
+                db.execSQL("INSERT INTO `readings` VALUES ('r_l56_ok', 'T', 'T', '5–6급', 'P', 2, 1, 0, 0, 0)")
+                db.execSQL("INSERT INTO `user_progress` VALUES ('r_l56_ok', '{}', 8, 2)")
+                db.execSQL("INSERT INTO `readings` VALUES ('r_l4_low', 'T', 'T', '4급', 'P', 3, 1, 0, 0, 0)")
+                db.execSQL("INSERT INTO `user_progress` VALUES ('r_l4_low', '{}', 5, 3)")
+                db.execSQL("INSERT INTO `readings` VALUES ('r_l3_ok', 'T', 'T', '3급', 'P', 4, 1, 0, 0, 0)")
+                db.execSQL("INSERT INTO `user_progress` VALUES ('r_l3_ok', '{}', 10, 4)")
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            TopikDatabase.MIGRATION_6_7.migrate(db)
+            db.query(
+                """
+                SELECT totalCookies, maxObservedEpochMillis, topik3BonusesToday,
+                       lastTopik3BonusDate, weeklyValidArticlesCount, weeklySealClaimed,
+                       weeklyStreakCount, spareCarrotsCount, completedLevel4PlusCount,
+                       completedLevel56Count
+                FROM study_stats WHERE id = 1
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(42, cursor.getInt(0))
+                assertEquals(0L, cursor.getLong(1))
+                assertEquals(0, cursor.getInt(2))
+                assertEquals("", cursor.getString(3))
+                assertEquals(0, cursor.getInt(4))
+                assertEquals(0, cursor.getInt(5))
+                assertEquals(0, cursor.getInt(6))
+                assertEquals(0, cursor.getInt(7))
+                assertEquals(2, cursor.getInt(8))
+                assertEquals(1, cursor.getInt(9))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
     fun `ReadingDao summaries report New, InProgress, Completed states and per-article studySeconds`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)

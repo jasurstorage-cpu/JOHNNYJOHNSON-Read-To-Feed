@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -237,6 +238,10 @@ fun HomeScreen(
         val bonusTimestamp = successState.pendingQuizBonus?.timestampMs
         LaunchedEffect(bonusTimestamp) {
             val event = successState.pendingQuizBonus ?: return@LaunchedEffect
+            if (event.blockedByAntiClicker || event.bonusCookies <= 0) {
+                viewModel.consumeQuizBonus(event.timestampMs)
+                return@LaunchedEffect
+            }
             visibleQuizBonus = event
             delay(2_500L)
             visibleQuizBonus = null
@@ -893,8 +898,12 @@ private fun WeeklyGoalBlock(
     onClick: () -> Unit
 ) {
     val language = LocalAppLanguage.current
-    val counterLabel = remember(summary.weeklyCookies, language) {
-        StudyProgressCalculator.formatWeeklyCookieLabel(summary.weeklyCookies, language)
+    val counterLabel = remember(summary.weeklyCookies, summary.weeklyTarget, language) {
+        StudyProgressCalculator.formatWeeklyCookieLabel(
+            weeklyCookies = summary.weeklyCookies,
+            language = language,
+            target = summary.weeklyTarget
+        )
     }
     val barShape = remember { RoundedCornerShape(3.dp) }
     val statusText = when (summary.weeklyStatus) {
@@ -960,8 +969,7 @@ private fun WeeklyGoalBlock(
                         ) {
                             ReedText(
                                 text = StudyProgressCalculator.formatQuizBonusBadge(
-                                    bonusCookies = bonus.bonusCookies,
-                                    multiplier = bonus.multiplier
+                                    bonusCookies = bonus.bonusCookies
                                 ),
                                 style = ReedTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold
@@ -1063,6 +1071,79 @@ private fun WeeklyGoalBlock(
                     .weight(1f)
                     .testTag("home_mission_status")
             )
+
+            WeeklyStampsIndicator(
+                filledCount = summary.weeklyValidArticlesCount.coerceAtMost(StudyProgressCalculator.WEEKLY_STAMP_TARGET),
+                sealClaimed = summary.weeklySealClaimed,
+                spareCarrotsCount = summary.spareCarrotsCount
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyStampsIndicator(
+    filledCount: Int,
+    sealClaimed: Boolean,
+    spareCarrotsCount: Int
+) {
+    val safeFilled = filledCount.coerceIn(0, StudyProgressCalculator.WEEKLY_STAMP_TARGET)
+    ReedSurface(
+        shape = CircleShape,
+        color = ReedTheme.colors.surface,
+        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+        modifier = Modifier.testTag("weekly_stamps_row")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        ) {
+            for (index in 0 until StudyProgressCalculator.WEEKLY_STAMP_TARGET) {
+                val isFilled = index < safeFilled
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isFilled) ReedTheme.colors.accentDark else Color.Transparent
+                        )
+                        .then(
+                            if (isFilled) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, ReedTheme.colors.cardBorder, CircleShape)
+                            }
+                        )
+                        .testTag("weekly_stamp_${index + 1}")
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            ReedText(
+                text = if (sealClaimed) {
+                    stringResource(R.string.home_weekly_seal_done)
+                } else {
+                    "$safeFilled/3"
+                },
+                style = ReedTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp
+                ),
+                color = if (sealClaimed) ReedTheme.colors.textPrimary else ReedTheme.colors.textSecondary,
+                maxLines = 1
+            )
+            if (spareCarrotsCount > 0) {
+                ReedText(
+                    text = "· ${stringResource(R.string.home_spare_carrots_short, spareCarrotsCount)}",
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 10.sp
+                    ),
+                    color = ReedTheme.colors.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("home_spare_carrots_badge")
+                )
+            }
         }
     }
 }

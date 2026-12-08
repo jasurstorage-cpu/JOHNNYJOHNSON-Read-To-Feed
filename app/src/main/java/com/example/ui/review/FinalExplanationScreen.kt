@@ -93,7 +93,10 @@ fun FinalExplanationScreen(
     viewModel: SessionReviewViewModel,
     onDoneClick: () -> Unit,
     onFlushStudySeconds: (Long) -> Unit = {},
-    earnedCookies: Int? = null
+    earnedCookies: Int? = null,
+    blockedByAntiClicker: Boolean = false,
+    onFlushReviewWithInteraction: ((Long, Boolean) -> Unit)? = null,
+    onPerfectScoreReviewReady: ((Int, Int) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
@@ -102,6 +105,7 @@ fun FinalExplanationScreen(
         uiState.questions.any { it.explanation.isNotBlank() }
     }
     var activeReviewTicks by remember(hasExplanations) { mutableIntStateOf(0) }
+    var trackerRef by remember { mutableStateOf<com.example.ui.common.StudySessionTracker?>(null) }
     val studyTracker = rememberStudySessionTracker(
         sessionKey = hasExplanations,
         onActiveTick = {
@@ -109,11 +113,26 @@ fun FinalExplanationScreen(
                 activeReviewTicks += 1
             }
         },
-        onFlushSeconds = onFlushStudySeconds
+        onFlushSeconds = { seconds ->
+            val engaged = trackerRef?.hasEngagedInteraction() ?: false
+            if (onFlushReviewWithInteraction != null) {
+                onFlushReviewWithInteraction(seconds, engaged)
+            } else {
+                onFlushStudySeconds(seconds)
+            }
+        }
     )
+    trackerRef = studyTracker
     LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
-        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 15 == 0) {
+        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 10 == 0) {
             studyTracker.flush()
+        }
+    }
+    LaunchedEffect(hasExplanations, uiState.correctCount, uiState.questions.size) {
+        if (hasExplanations && uiState.questions.isNotEmpty() &&
+            uiState.correctCount == 10 && uiState.correctCount == uiState.questions.size
+        ) {
+            onPerfectScoreReviewReady?.invoke(uiState.correctCount, uiState.questions.size)
         }
     }
 
@@ -233,8 +252,29 @@ fun FinalExplanationScreen(
                         SessionSummaryCard(
                             correctCount = uiState.correctCount,
                             totalCount = uiState.questions.size,
-                            earnedCookies = earnedCookies
+                            earnedCookies = earnedCookies?.takeIf { it > 0 }
                         )
+
+                        if (blockedByAntiClicker) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ReedSurface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = FinalReviewColors.Surface,
+                                border = BorderStroke(1.dp, FinalReviewColors.CardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("review_anti_clicker_hint")
+                            ) {
+                                ReedText(
+                                    text = stringResource(R.string.review_anti_clicker_hint),
+                                    style = ReedTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = FinalReviewColors.SecondaryText,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
 
                         if (uiState.isAnalyzingSession) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -309,7 +349,7 @@ fun FinalExplanationScreen(
                             isCorrect = isCorrect,
                             isExpanded = isExpanded,
                             onToggleExpand = {
-                                studyTracker.onUserInteraction()
+                                studyTracker.onEngagedInteraction()
                                 expandedQuestionIds = if (isExpanded) {
                                     expandedQuestionIds - question.id
                                 } else {

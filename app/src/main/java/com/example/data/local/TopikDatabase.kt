@@ -29,7 +29,7 @@ import com.example.data.local.entity.VocabularyEntity
         StudyStatsEntity::class,
         QualifiedStudyDayEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -119,6 +119,41 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `maxObservedEpochMillis` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `topik3BonusesToday` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastTopik3BonusDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `weeklyValidArticlesCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `weeklySealClaimed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `weeklyStreakCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `spareCarrotsCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `completedLevel4PlusCount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `completedLevel56Count` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    UPDATE `study_stats`
+                    SET `completedLevel4PlusCount` = (
+                            SELECT COUNT(*)
+                            FROM `readings` r
+                            INNER JOIN `user_progress` p ON p.`readingId` = r.`id`
+                            WHERE r.`quizBonusClaimed` = 1
+                              AND p.`score` >= 6
+                              AND r.`level` IN ('4급', 'LEVEL_4', '5–6급', '5-6급', 'LEVEL_5_6')
+                        ),
+                        `completedLevel56Count` = (
+                            SELECT COUNT(*)
+                            FROM `readings` r
+                            INNER JOIN `user_progress` p ON p.`readingId` = r.`id`
+                            WHERE r.`quizBonusClaimed` = 1
+                              AND p.`score` >= 6
+                              AND r.`level` IN ('5–6급', '5-6급', 'LEVEL_5_6')
+                        )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -127,7 +162,14 @@ abstract class TopikDatabase : RoomDatabase() {
                     "topik_database.db"
                 )
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7
+                )
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 .also { INSTANCE = it }

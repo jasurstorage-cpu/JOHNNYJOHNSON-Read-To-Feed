@@ -12,12 +12,10 @@ import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
-import com.example.domain.service.VocabularyProcessorService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
@@ -28,7 +26,6 @@ data class SessionReviewUiState(
     val isInitialLoading: Boolean = true,
     val isAnalyzingSession: Boolean = false,
     val isEnrichingVocabulary: Boolean = false,
-    val isProcessing: Boolean = false,
     val canRetryAnalysis: Boolean = false,
     val analysisErrorMessage: String? = null,
     val readingTitle: String = "",
@@ -50,7 +47,6 @@ class SessionReviewViewModel(
     private val readingId: String,
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository,
-    private val vocabularyProcessorService: VocabularyProcessorService? = null,
     private val geminiApiClient: GeminiApiClient? = null,
     private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
 ) : ViewModel() {
@@ -99,8 +95,7 @@ class SessionReviewViewModel(
                 it.copy(
                     isInitialLoading = false,
                     isAnalyzingSession = needsAgent2 && geminiApiClient != null,
-                    isEnrichingVocabulary = untranslated.isNotEmpty() && (geminiApiClient != null || vocabularyProcessorService != null),
-                    isProcessing = false,
+                    isEnrichingVocabulary = untranslated.isNotEmpty() && geminiApiClient != null,
                     canRetryAnalysis = false,
                     analysisErrorMessage = null,
                     readingTitle = aggregate?.reading?.title.orEmpty(),
@@ -116,44 +111,6 @@ class SessionReviewViewModel(
                     selectedAnswers = selectedAnswers,
                     untranslated = untranslated
                 )
-            } else if (untranslated.isNotEmpty() && vocabularyProcessorService != null) {
-                val occupiedWords = vocabularyRepository.getVocabulary(
-                    VocabularyFilter(sourceReadingId = readingId)
-                ).first().map { it.word.trim() }.toMutableSet()
-                val pairs = untranslated.map { it.word to it.example }
-                vocabularyProcessorService.processWordsBatch(pairs, readingId).collectIndexed { idx, result ->
-                    result.getOrNull()?.let { enriched ->
-                        val original = untranslated.getOrNull(idx)
-                            ?: untranslated.firstOrNull { it.word.trim() == enriched.word.trim() }
-                        if (original != null) {
-                            val originalTrimmed = original.word.trim()
-                            val candidate = enriched.word.trim().ifBlank { originalTrimmed }
-                            val wordToPersist = resolveNonDuplicateWord(
-                                originalWord = originalTrimmed,
-                                candidateWord = candidate,
-                                occupiedWords = occupiedWords
-                            )
-                            vocabularyRepository.updateTranslation(
-                                id = original.id,
-                                word = wordToPersist,
-                                translation = enriched.translation.trim(),
-                                transcription = enriched.transcription.trim(),
-                                example = enriched.example.trim(),
-                                status = TranslationStatus.Translated
-                            )
-                        }
-                    }
-                }
-                val updatedVocab = vocabularyRepository.getVocabulary(
-                    VocabularyFilter(sourceReadingId = readingId)
-                ).first()
-                _uiState.update {
-                    it.copy(
-                        isAnalyzingSession = false,
-                        isEnrichingVocabulary = false,
-                        sessionVocabulary = updatedVocab
-                    )
-                }
             }
         }
     }
@@ -276,7 +233,6 @@ class SessionReviewViewModel(
         private val readingId: String,
         private val readingRepository: ReadingRepository,
         private val vocabularyRepository: VocabularyRepository,
-        private val vocabularyProcessorService: VocabularyProcessorService? = null,
         private val geminiApiClient: GeminiApiClient? = null,
         private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
     ) : ViewModelProvider.Factory {
@@ -286,7 +242,6 @@ class SessionReviewViewModel(
                 readingId = readingId,
                 readingRepository = readingRepository,
                 vocabularyRepository = vocabularyRepository,
-                vocabularyProcessorService = vocabularyProcessorService,
                 geminiApiClient = geminiApiClient,
                 languageFlow = languageFlow
             ) as T

@@ -6,27 +6,36 @@ import androidx.lifecycle.viewModelScope
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.StudyStatsSnapshot
+import com.example.domain.model.WeeklyCookieTarget
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class CookieJarViewModel(
-    private val readingRepository: ReadingRepository
+    private val readingRepository: ReadingRepository,
+    weeklyTargetFlow: Flow<WeeklyCookieTarget> = flowOf(WeeklyCookieTarget.STANDARD)
 ) : ViewModel() {
 
     private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
 
     val uiState: StateFlow<StudyProgressSummary> = combine(
         readingRepository.getStudyStats().distinctUntilChanged(),
-        clockTickMillis
-    ) { snapshot, nowMillis ->
-        StudyProgressCalculator.calculate(snapshot, nowMillis = nowMillis)
+        clockTickMillis,
+        weeklyTargetFlow.distinctUntilChanged()
+    ) { snapshot, nowMillis, weeklyTarget ->
+        StudyProgressCalculator.calculate(
+            snapshot = snapshot,
+            nowMillis = nowMillis,
+            weeklyTarget = weeklyTarget.cookies
+        )
     }
         .distinctUntilChanged()
         .stateIn(
@@ -47,11 +56,12 @@ class CookieJarViewModel(
     }
 
     class Factory(
-        private val readingRepository: ReadingRepository
+        private val readingRepository: ReadingRepository,
+        private val weeklyTargetFlow: Flow<WeeklyCookieTarget> = flowOf(WeeklyCookieTarget.STANDARD)
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return CookieJarViewModel(readingRepository) as T
+            return CookieJarViewModel(readingRepository, weeklyTargetFlow) as T
         }
     }
 }

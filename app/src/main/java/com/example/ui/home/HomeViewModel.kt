@@ -12,6 +12,7 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.model.TopikLevel
+import com.example.domain.model.WeeklyCookieTarget
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
 import kotlinx.coroutines.Dispatchers
@@ -117,11 +118,19 @@ class HomeViewModel(
             }
         }
 
+    private val weeklyTargetFlow: Flow<WeeklyCookieTarget> =
+        settingsDataStore?.weeklyCookieTargetFlow ?: flowOf(WeeklyCookieTarget.STANDARD)
+
     private val studyProgressFlow: Flow<StudyProgressSummary> = combine(
         readingRepository.getStudyStats().distinctUntilChanged(),
-        clockTickMillis
-    ) { snapshot, nowMillis ->
-        StudyProgressCalculator.calculate(snapshot, nowMillis = nowMillis)
+        clockTickMillis,
+        weeklyTargetFlow.distinctUntilChanged()
+    ) { snapshot, nowMillis, weeklyTarget ->
+        StudyProgressCalculator.calculate(
+            snapshot = snapshot,
+            nowMillis = nowMillis,
+            weeklyTarget = weeklyTarget.cookies
+        )
     }.distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> = combine(

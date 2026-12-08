@@ -149,7 +149,10 @@ class MainActivity : ComponentActivity() {
                     dataStore = settingsDataStore,
                     defaultReducedMotion = isLowRamDevice,
                     reminderScheduler = reminderScheduler,
-                    backupManager = backupManager
+                    backupManager = backupManager,
+                    onEnsureStudyStatsInitialized = {
+                        readingRepository.ensureStudyStatsInitialized()
+                    }
                 )
             )
             val onboardingGateState by settingsViewModel.onboardingGateState.collectAsStateWithLifecycle()
@@ -301,7 +304,10 @@ class MainActivity : ComponentActivity() {
 
                         composable(Routes.COOKIE_JAR) {
                             val cookieJarViewModel: CookieJarViewModel = viewModel(
-                                factory = CookieJarViewModel.Factory(readingRepository)
+                                factory = CookieJarViewModel.Factory(
+                                    readingRepository = readingRepository,
+                                    weeklyTargetFlow = settingsDataStore.weeklyCookieTargetFlow
+                                )
                             )
                             BunnysCookieJarScreen(
                                 viewModel = cookieJarViewModel,
@@ -372,19 +378,38 @@ class MainActivity : ComponentActivity() {
                             )
                             val latestBonusEvent by studyTimeRecorder.latestQuizBonusEvent.collectAsStateWithLifecycle()
                             var quizEarnedCookies by remember(readingId) { mutableStateOf<Int?>(null) }
+                            var quizBlockedByAntiClicker by remember(readingId) { mutableStateOf(false) }
                             val matchingQuizEvent = latestBonusEvent?.takeIf {
                                 it.readingId == readingId && !it.isReviewBonus
                             }
                             if (matchingQuizEvent != null) {
-                                quizEarnedCookies = matchingQuizEvent.bonusCookies
+                                if (matchingQuizEvent.blockedByAntiClicker) {
+                                    quizBlockedByAntiClicker = true
+                                    quizEarnedCookies = null
+                                } else {
+                                    quizBlockedByAntiClicker = false
+                                    quizEarnedCookies = matchingQuizEvent.bonusCookies
+                                }
                             }
                             FinalExplanationScreen(
                                 viewModel = sessionReviewViewModel,
                                 onDoneClick = navigator::popToHome,
-                                onFlushStudySeconds = { seconds ->
-                                    studyTimeRecorder.recordReviewSecondsAsync(readingId, seconds)
+                                onFlushReviewWithInteraction = { seconds, hasInteracted ->
+                                    studyTimeRecorder.recordReviewSecondsAsync(
+                                        readingId = readingId,
+                                        seconds = seconds,
+                                        hasInteracted = hasInteracted
+                                    )
                                 },
-                                earnedCookies = quizEarnedCookies
+                                onPerfectScoreReviewReady = { correct, total ->
+                                    studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
+                                        readingId = readingId,
+                                        correctCount = correct,
+                                        totalQuestions = total
+                                    )
+                                },
+                                earnedCookies = quizEarnedCookies,
+                                blockedByAntiClicker = quizBlockedByAntiClicker
                             )
                         }
 
@@ -516,8 +541,19 @@ class MainActivity : ComponentActivity() {
                                         onBackClick = navigator::popBackStack,
                                         onReadAgainClick = { navigator.openReader(targetId) },
                                         onEditVocabulary = historyDetailViewModel::updateVocabularyItem,
-                                        onFlushReviewSeconds = { seconds ->
-                                            studyTimeRecorder.recordReviewSecondsAsync(targetId, seconds)
+                                        onFlushReviewWithInteraction = { seconds, hasInteracted ->
+                                            studyTimeRecorder.recordReviewSecondsAsync(
+                                                readingId = targetId,
+                                                seconds = seconds,
+                                                hasInteracted = hasInteracted
+                                            )
+                                        },
+                                        onPerfectScoreReviewReady = { correct, total ->
+                                            studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
+                                                readingId = targetId,
+                                                correctCount = correct,
+                                                totalQuestions = total
+                                            )
                                         }
                                     )
                                 }

@@ -110,29 +110,32 @@ class StudyProgressRobolectricTest {
             .assertTextEquals("WEEKLY GOAL")
         composeRule.onNodeWithTag("home_study_progress_label", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextEquals("0 / 100 cookies")
+            .assertTextEquals("0 / 150 cookies")
         composeRule.onNodeWithTag("weekly_goal_percent", useUnmergedTree = true)
             .assertTextEquals("0%")
         composeRule.onNodeWithTag("home_mission_status", useUnmergedTree = true)
             .assertTextEquals("Ready to start")
         composeRule.onNodeWithTag("streak_days_badge", useUnmergedTree = true)
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_stamps_row", useUnmergedTree = true)
+            .assertIsDisplayed()
 
-        // Visiting Cookie Jar & Settings does NOT count study time
+        // Visiting Cookie Jar & Settings does NOT count study time; fresh user starts with +5 Welcome Bite
         composeRule.onNodeWithTag("home_rabbit_ring_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("cookie_jar_title").assertIsDisplayed().assertTextEquals("Bunny's Cookie Jar")
         composeRule.onNodeWithTag("cookie_jar_stage_label").assertTextEquals("Stage 1 · Paper Kit")
-        composeRule.onNodeWithTag("cookie_jar_stage_progress_label").assertTextEquals("0 / 20 cookies")
-        composeRule.onNodeWithTag("stat_total_cookies").assertTextEquals("0")
+        composeRule.onNodeWithTag("cookie_jar_stage_progress_label").assertTextEquals("5 / 25 cookies")
+        composeRule.onNodeWithTag("stat_total_cookies").assertTextEquals("5")
         composeRule.onNodeWithTag("stat_study_time").assertTextEquals("0m")
         composeRule.onNodeWithTag("stat_articles_read").assertTextEquals("0")
         composeRule.onNodeWithTag("stat_best_streak").assertTextEquals("0 days")
         composeRule.onNodeWithTag("cookie_jar_stage_ladder").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("cookie_jar_how_it_works").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1 / 1.5 / 2 cookies per correct answer (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
-        composeRule.onNodeWithText("+3 First Bite (2+ min) · +5 for 9–10/10 · +2 for 1+ min review").assertIsDisplayed()
-        composeRule.onNodeWithText("5 min/day keeps your streak · Weekly goal: 100 cookies (resets Mon)").assertIsDisplayed()
+        composeRule.onNodeWithText("Effort + Accuracy: +3/+5/+7 base and 1/2/3 cookies per right answer (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
+        composeRule.onNodeWithText("Bonuses: Mastery (8–10/10), Exam Pace (7+/10), Vocab (+1–2), First Bite (+5/day)").assertIsDisplayed()
+        composeRule.onNodeWithText("AI Review: +3 cookies once per article (20s+ active review or 10/10 score)").assertIsDisplayed()
+        composeRule.onNodeWithText("Weekly stamps: 3 articles/week = +5 cookies · Every 2 weeks earns a Spare Carrot (max 2)").assertIsDisplayed()
 
         composeRule.onNodeWithTag("cookie_jar_settings_btn").performClick()
         composeRule.waitForIdle()
@@ -146,7 +149,7 @@ class StudyProgressRobolectricTest {
             assertEquals(0L, repository.getTotalStudySeconds().first())
         }
 
-        // Seed a reading with 10 questions to test active time, pendingSeconds carryover, 5-min streak, and one-time quiz bonus
+        // Seed a reading with 10 questions to test active time, 5-min streak, anti-clicker gate, and Golden Hybrid quiz bonus
         val readingId = "cookie-study-reading-1"
         val now = System.currentTimeMillis()
         runBlocking(Dispatchers.IO) {
@@ -177,23 +180,34 @@ class StudyProgressRobolectricTest {
                 }
             )
 
-            // Passive reading time tracks totalStudySeconds and 5-min streak, but yields 0 cookies
+            // Passive reading time tracks totalStudySeconds and 5-min streak, yields 0 passive cookies (Welcome Bite = 5)
             repository.addStudySeconds(25L, now)
             val afterShort = repository.getStudyStats().first()
             assertEquals(25L, afterShort.totalStudySeconds)
-            assertEquals(0, afterShort.totalCookies)
+            assertEquals(5, afterShort.totalCookies)
             assertEquals(0, afterShort.currentStreakDays)
 
             // Add 300s -> 325s total, >= 300s today qualifies 1-day streak, still 0 passive cookies
             repository.addStudySeconds(300L, now)
             val afterFiveMin = repository.getStudyStats().first()
             assertEquals(325L, afterFiveMin.totalStudySeconds)
-            assertEquals(0, afterFiveMin.totalCookies)
+            assertEquals(5, afterFiveMin.totalCookies)
             assertEquals(0, afterFiveMin.weeklyCookies)
             assertEquals(1, afterFiveMin.currentStreakDays)
             assertEquals(1, afterFiveMin.bestStreakDays)
 
-            // First quiz completion (TOPIK 4, 9/10 over 240s -> ceil(9*1.5)=14 + 5 mastery + 3 First Bite = 22 cookies)
+            // Anti-clicker gate: < 90s awards 0 cookies and does NOT claim quizBonusClaimed
+            val blockedEvent = repository.completeArticleQuiz(
+                readingId = readingId,
+                sessionSeconds = 60L,
+                correctCount = 9,
+                totalQuestions = 10,
+                timestampMillis = now
+            )
+            assertEquals(true, blockedEvent?.blockedByAntiClicker)
+            assertEquals(0, blockedEvent?.bonusCookies)
+
+            // Valid quiz completion (TOPIK 4, 9/10 over 240s -> 5 effort + 18 accuracy + 6 mastery + 4 pace + 5 First Bite = 38)
             val bonusEvent = repository.completeArticleQuiz(
                 readingId = readingId,
                 sessionSeconds = 240L,
@@ -201,7 +215,7 @@ class StudyProgressRobolectricTest {
                 totalQuestions = 10,
                 timestampMillis = now
             )
-            assertEquals(22, bonusEvent?.bonusCookies)
+            assertEquals(38, bonusEvent?.bonusCookies)
 
             // Re-completing the same article grants NO second bonus and NO duplicate articlesReadCount
             val secondBonus = repository.completeArticleQuiz(
@@ -213,19 +227,20 @@ class StudyProgressRobolectricTest {
             )
             assertNull(secondBonus)
 
-            // Review bonus anti-cheat: 2s -> null, +58s (60s total with explanations) -> +2, +60s -> null
-            val reviewTooShort = repository.addReviewSeconds(readingId, 2L, now)
-            assertNull(reviewTooShort)
-            val reviewClaimed = repository.addReviewSeconds(readingId, 58L, now)
-            assertEquals(2, reviewClaimed?.bonusCookies)
+            // Review bonus anti-cheat: 25s WITHOUT interaction -> null; +1s WITH interaction -> +3; repeat -> null
+            val reviewNoInteraction = repository.addReviewSeconds(readingId, 25L, hasInteracted = false, timestampMillis = now)
+            assertNull(reviewNoInteraction)
+            val reviewClaimed = repository.addReviewSeconds(readingId, 1L, hasInteracted = true, timestampMillis = now)
+            assertEquals(3, reviewClaimed?.bonusCookies)
             assertEquals(true, reviewClaimed?.isReviewBonus)
-            val reviewDuplicate = repository.addReviewSeconds(readingId, 60L, now)
+            val reviewDuplicate = repository.addReviewSeconds(readingId, 30L, hasInteracted = true, timestampMillis = now)
             assertNull(reviewDuplicate)
 
             val afterQuiz = repository.getStudyStats().first()
-            assertEquals(24, afterQuiz.totalCookies)
-            assertEquals(24, afterQuiz.weeklyCookies)
+            assertEquals(46, afterQuiz.totalCookies) // 5 Welcome Bite + 38 + 3
+            assertEquals(41, afterQuiz.weeklyCookies)
             assertEquals(1, afterQuiz.articlesReadCount)
+            assertEquals(1, afterQuiz.weeklyValidArticlesCount)
         }
 
         // Verify Home reflects updated Weekly Goal, streak pill, and animated bar fill
@@ -236,16 +251,16 @@ class StudyProgressRobolectricTest {
                 .firstOrNull()
                 ?.config
                 ?.get(SemanticsProperties.Text)
-                ?.joinToString("") == "24 / 100 cookies"
+                ?.joinToString("") == "41 / 150 cookies"
         }
         composeRule.onNodeWithTag("weekly_goal_percent", useUnmergedTree = true)
-            .assertTextEquals("24%")
+            .assertTextEquals("27%")
         composeRule.onNodeWithTag("home_mission_status", useUnmergedTree = true)
             .assertTextEquals("In progress")
         composeRule.onNodeWithText("1 day", useUnmergedTree = true)
             .assertIsDisplayed()
 
-        // Second reading without explanations: review bonus must NOT fire even after 90s
+        // Second reading without explanations: review bonus must NOT fire even after 90s with interaction
         val secondReadingId = "cookie-study-reading-2"
         runBlocking(Dispatchers.IO) {
             db.readingDao().insertReadings(
@@ -260,10 +275,10 @@ class StudyProgressRobolectricTest {
                     )
                 )
             )
-            assertNull(repository.addReviewSeconds(secondReadingId, 90L, now + 1_000L))
+            assertNull(repository.addReviewSeconds(secondReadingId, 90L, hasInteracted = true, timestampMillis = now + 1_000L))
             val recorder = TopikDataLocator.provideStudyTimeRecorder(context)
-            recorder.recordStudySecondsAsync(seconds = 60L, readingId = secondReadingId)
-            // Same day & 60s < 120s: TOPIK 4 9/10 -> 14 base + 5 mastery + 0 First Bite = +19 cookies
+            recorder.recordStudySecondsAsync(seconds = 120L, readingId = secondReadingId)
+            // Same study day (First Bite already claimed): TOPIK 4 9/10 over 120s -> 5 + 18 + 6 + 4 = +33 cookies
             recorder.recordQuizCompletionAsync(readingId = secondReadingId, correctCount = 9, totalQuestions = 10)
         }
         composeRule.waitUntil(10_000L) {
@@ -271,18 +286,18 @@ class StudyProgressRobolectricTest {
             composeRule.onAllNodesWithTag("weekly_bonus_badge", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("+19", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("+33", useUnmergedTree = true).assertExists()
 
         composeRule.mainClock.advanceTimeBy(1_200L)
         composeRule.waitForIdle()
 
-        // Tap Weekly Goal card -> opens Bunny's Cookie Jar with updated stats (24 + 19 = 43 cookies, 2 articles, 6m)
+        // Tap Weekly Goal card -> opens Bunny's Cookie Jar with updated stats (46 + 33 = 79 cookies, 2 articles, 7m)
         composeRule.onNodeWithTag("weekly_goal_card").performClick()
         composeRule.waitUntil(5_000L) {
             composeRule.onAllNodesWithTag("stat_total_cookies").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("stat_total_cookies").assertTextEquals("43")
-        composeRule.onNodeWithTag("stat_study_time").assertTextEquals("6m")
+        composeRule.onNodeWithTag("stat_total_cookies").assertTextEquals("79")
+        composeRule.onNodeWithTag("stat_study_time").assertTextEquals("7m")
         composeRule.onNodeWithTag("stat_articles_read").assertTextEquals("2")
         composeRule.onNodeWithTag("stat_best_streak").assertTextEquals("1 day")
 
@@ -311,9 +326,10 @@ class StudyProgressRobolectricTest {
         }
         composeRule.onNodeWithTag("cookie_jar_stage_label").assertTextEquals("Этап 2 · Чернильный прыгун")
         composeRule.onNodeWithTag("cookie_jar_how_it_works").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("1 / 1.5 / 2 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
-        composeRule.onNodeWithText("+3 за 1-ю статью дня (от 2 мин) · +5 за 9–10/10 · +2 за разбор (от 1 мин)").assertIsDisplayed()
-        composeRule.onNodeWithText("5 мин/день для серии · Цель недели: 100 печенек (сброс в пн)").assertIsDisplayed()
+        composeRule.onNodeWithText("База и точность: +3/+5/+7 и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
+        composeRule.onNodeWithText("Бонусы: мастерство (8–10/10), темп (7+/10), словарь (+1–2), 1-я статья дня (+5)").assertIsDisplayed()
+        composeRule.onNodeWithText("Разбор ИИ: +3 печеньки за статью (от 20 с активного разбора или 10/10)").assertIsDisplayed()
+        composeRule.onNodeWithText("Штампы недели: 3 статьи = +5 печенек · Каждые 2 недели — запасная морковка (до 2)").assertIsDisplayed()
 
         composeRule.onNodeWithTag("cookie_jar_back_btn").performClick()
         composeRule.waitUntil(5_000L) {
@@ -323,7 +339,7 @@ class StudyProgressRobolectricTest {
                 .firstOrNull()
                 ?.config
                 ?.get(SemanticsProperties.Text)
-                ?.joinToString("") == "43 / 100 печенек"
+                ?.joinToString("") == "74 / 150 печенек"
         }
         composeRule.onNodeWithTag("weekly_goal_label", useUnmergedTree = true)
             .assertTextEquals("ЦЕЛЬ НА НЕДЕЛЮ")

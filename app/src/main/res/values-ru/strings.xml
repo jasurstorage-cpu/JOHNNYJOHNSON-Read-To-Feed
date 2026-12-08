@@ -8,10 +8,8 @@
     <string name="common_correct_badge">Верно</string>
     <string name="common_incorrect_badge">Ошибка</string>
     <string name="common_explanation_header">ПОЯСНЕНИЕ</string>
-    <string name="common_evidence_header">ОПОРА В ТЕКСТЕ</string>
     <string name="common_question_number">Вопрос %1$d</string>
     <string name="common_question_of_total">Вопрос %1$d из %2$d</string>
-    <string name="common_score_correct">%1$d/%2$d верно</string>
     <string name="common_sample_badge">Демо</string>
 
     <!-- Дни недели -->
@@ -30,6 +28,9 @@
     <string name="home_weekly_status_ready">Готово к старту</string>
     <string name="home_weekly_status_in_progress">В процессе</string>
     <string name="home_weekly_status_goal_reached">Цель достигнута!</string>
+    <string name="home_weekly_stamps_label">Штампы недели: %1$d/3</string>
+    <string name="home_weekly_seal_done">3/3 · +5</string>
+    <string name="home_spare_carrots_short">Запас: %1$d</string>
     <plurals name="home_streak_days">
         <item quantity="one">%d день</item>
         <item quantity="few">%d дня</item>
@@ -42,7 +43,6 @@
     <string name="home_empty_history">История чтения пока пуста.\nНажмите +, чтобы создать текст TOPIK.</string>
     <string name="home_empty_history_for_date">За %1$s записей нет.</string>
     <string name="home_show_all_history">Показать всю историю</string>
-    <string name="home_read_article">Читать текст</string>
     <string name="home_menu_open">Открыть меню</string>
     <string name="home_menu_close">Закрыть меню</string>
     <string name="home_menu_create">Создать...</string>
@@ -70,14 +70,25 @@
     <string name="cookie_jar_stage_active">Текущий</string>
     <string name="cookie_jar_stage_completed">Пройден</string>
     <string name="cookie_jar_how_it_works_title">Как это работает</string>
-    <string name="cookie_jar_rule_1">1 / 1.5 / 2 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)</string>
-    <string name="cookie_jar_rule_2">+3 за 1-ю статью дня (от 2 мин) · +5 за 9–10/10 · +2 за разбор (от 1 мин)</string>
-    <string name="cookie_jar_rule_3">5 мин/день для серии · Цель недели: 100 печенек (сброс в пн)</string>
+    <string name="cookie_jar_gate_hint_4plus">Пройдите ещё %1$d ст. TOPIK 4+ (≥6/10), чтобы открыть Мудреца полей</string>
+    <string name="cookie_jar_gate_hint_56">Пройдите ещё %1$d ст. TOPIK 5–6 (≥6/10), чтобы открыть Лунного архивариуса</string>
+    <string name="cookie_jar_golden_carrots">Золотые морковки: %1$d</string>
+    <string name="cookie_jar_spare_carrots">Запасные морковки: %1$d/2</string>
+    <string name="cookie_jar_weekly_streak">Недель подряд: %1$d</string>
+    <string name="cookie_jar_rule_1">База и точность: +3/+5/+7 и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_2">Бонусы: мастерство (8–10/10), темп (7+/10), словарь (+1–2), 1-я статья дня (+5)</string>
+    <string name="cookie_jar_rule_3">Разбор ИИ: +3 печеньки за статью (от 20 с активного разбора или 10/10)</string>
+    <string name="cookie_jar_rule_4">Штампы недели: 3 статьи = +5 печенек · Каждые 2 недели — запасная морковка (до 2)</string>
+    <string name="review_anti_clicker_hint">Читайте внимательнее, чтобы получить печеньки</string>
+    <string name="settings_weekly_goal_title">Недельная цель</string>
+    <string name="settings_weekly_goal_subtitle">Цель по печенькам на неделю</string>
+    <string name="settings_weekly_goal_light">Лёгкая</string>
+    <string name="settings_weekly_goal_standard">Обычная</string>
+    <string name="settings_weekly_goal_intensive">Усиленная</string>
 
     <!-- Настройки -->
     <string name="settings_back">Назад</string>
     <string name="settings_title">Настройки</string>
-    <string name="settings_appearance_section">ОФОРМЛЕНИЕ</string>
     <string name="settings_appearance_language_section">ВНЕШНИЙ ВИД И ЯЗЫК</string>
     <string name="settings_theme_title">Тема оформления</string>
     <string name="settings_theme_subtitle">Выберите стиль бумаги</string>
@@ -91,7 +102,6 @@
     <string name="settings_winter_snow_off">Выкл · Фоновые частицы отключены</string>
     <string name="settings_winter_snow_paused_motion">На паузе при уменьшении анимаций</string>
     <string name="settings_winter_snow_charcoal_only">Доступно только в теме «Тёплый уголь»</string>
-    <string name="settings_language_section">ЯЗЫКИ</string>
     <string name="settings_language_title">Язык приложения</string>
     <string name="settings_language_subtitle">Выберите язык интерфейса</string>
     <string name="settings_notifications_section">УВЕДОМЛЕНИЯ</string>
@@ -118,8 +128,6 @@
     <string name="settings_api_key_placeholder">Введите ключ Gemini API</string>
     <string name="settings_show_api_key">Показать ключ API</string>
     <string name="settings_hide_api_key">Скрыть ключ API</string>
-    <string name="settings_save_api_key">Сохранить ключ API</string>
-    <string name="settings_api_key_saved">Ключ API сохранён</string>
     <string name="settings_api_key_saved_short">Сохранено</string>
     <string name="settings_about_section">О ПРИЛОЖЕНИИ</string>
     <string name="settings_about_title">О приложении</string>
@@ -130,7 +138,7 @@
     <string name="about_version_label">Версия %1$s</string>
     <string name="about_mission_body">Read To Feed объединяет чтение корейских текстов уровня TOPIK, разбор вопросов 10 форматов, личный словарь и развитие вашего кролика.</string>
     <string name="about_study_system_title">Печеньки и серия дней</string>
-    <string name="about_study_system_body">1 минута активного чтения даёт 1 печеньку (пауза через 90 сек бездействия). Результат 9–10/10 даёт бонус ×1.5, а 5–8/10 — ×1.2 один раз за статью. Читайте от 5 минут в день, чтобы сохранять серию и выполнять недельную цель в 300 печенек.</string>
+    <string name="about_study_system_body">Начните с приветственных +5 печенек. Каждая внимательно прочитанная статья даёт базу (+3/+5/+7) и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6), а также бонусы за мастерство, темп, словарь, первую статью дня (+5) и разбор ИИ (+3). 3 статьи в неделю приносят +5 печенек, а каждые 2 недели подряд — запасную морковку (учебный день сбрасывается в 04:00).</string>
     <string name="about_privacy_title">Локальное хранение</string>
     <string name="about_privacy_body">Все созданные тексты, сохранённые слова, статистика чтения и ваш Gemini API-ключ хранятся исключительно на устройстве.</string>
 
@@ -222,8 +230,7 @@
     <string name="csv_header_translation">Перевод</string>
     <string name="csv_header_korean">Корейский</string>
 
-    <!-- Разбор и обработка -->
-    <string name="review_title">Разбор</string>
+    <!-- Разбор -->
     <string name="review_back_to_home">На главную</string>
     <string name="review_session_title">Разбор сессии</string>
     <string name="review_open_vocab_desc">Открыть словарь сессии</string>
@@ -236,9 +243,6 @@
     <string name="review_explanation_pending">Пояснение появится после онлайн-разбора.</string>
     <string name="review_summary_score_label">РЕЗУЛЬТАТ</string>
     <string name="review_summary_ratio">%1$d / %2$d</string>
-    <string name="review_your_answer">Ваш ответ: %1$s</string>
-    <string name="review_correct_answer">Правильный ответ: %1$s</string>
-    <string name="review_answer">Ответ: %1$s</string>
     <string name="review_unanswered">Нет ответа</string>
     <string name="review_tap_for_explanation">Нажмите для разбора ▾</string>
     <string name="review_hide_explanation">Скрыть разбор ▴</string>
@@ -250,13 +254,6 @@
         <item quantity="many">+%1$d печенек</item>
         <item quantity="other">+%1$d печенек</item>
     </plurals>
-    <string name="explanation_back_to_review">К списку вопросов</string>
-    <string name="explanation_next_question">Следующий вопрос</string>
-    <string name="explanation_answer_label">Ответ: %1$d</string>
-    <string name="processing_title">Анализируем сессию</string>
-    <string name="processing_status_1">Обрабатываем сохранённые слова...</string>
-    <string name="processing_status_2">Анализируем ответы...</string>
-    <string name="processing_status_3">Формируем разбор...</string>
 
     <!-- Онбординг -->
     <string name="onboarding_welcome_headline">Читайте корейский вдумчиво,\nсохраняя важные слова.</string>
@@ -298,9 +295,7 @@
     <!-- Резервная копия -->
     <string name="settings_backup_section">ДАННЫЕ И КОПИЯ</string>
     <string name="settings_backup_description">Сохраните локальную копию истории, печенек и словаря или восстановите данные из JSON-файла. API-ключ никогда не экспортируется.</string>
-    <string name="settings_backup_export">Экспорт резервной копии</string>
     <string name="settings_backup_export_short">Экспорт</string>
-    <string name="settings_backup_restore">Восстановить из копии</string>
     <string name="settings_backup_export_success">Резервная копия успешно сохранена.</string>
     <string name="settings_backup_export_error">Не удалось сохранить резервную копию. Попробуйте снова.</string>
     <string name="settings_backup_invalid_file">Неверный формат файла копии</string>
@@ -312,7 +307,6 @@
     <string name="settings_backup_restore_action">Добавить</string>
     <string name="settings_reader_text_size_title">Размер текста при чтении</string>
     <string name="settings_reader_text_size_subtitle">Размер шрифта корейских статей</string>
-    <string name="reader_text_size_desc">Размер шрифта текста</string>
 
     <!-- Категории вопросов TOPIK -->
     <string name="question_type_main_idea">Главная мысль</string>

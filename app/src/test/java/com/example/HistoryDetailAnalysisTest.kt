@@ -175,7 +175,10 @@ class HistoryDetailAnalysisTest {
             viewModel.runOnDemandAgent2Analysis()
 
             val analyzed = awaitUiState(viewModel) {
-                it is HistoryDetailUiState.Ready && !it.needsAgent2Analysis && !it.isAnalyzing
+                it is HistoryDetailUiState.Ready &&
+                    !it.needsAgent2Analysis &&
+                    !it.isAnalyzing &&
+                    it.savedVocabulary.firstOrNull()?.word == "사용하다"
             } as HistoryDetailUiState.Ready
 
             assertEquals(1, apiCalls)

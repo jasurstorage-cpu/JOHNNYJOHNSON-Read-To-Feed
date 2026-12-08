@@ -63,6 +63,7 @@ class StudyTimeRecorder(
     fun recordReviewSecondsAsync(
         readingId: String,
         seconds: Long,
+        hasInteracted: Boolean = true,
         timestampMillis: Long = clockMs()
     ) {
         if (readingId.isBlank() || seconds <= 0L) return
@@ -76,6 +77,29 @@ class StudyTimeRecorder(
                 val reviewBonus = readingRepository.addReviewSeconds(
                     readingId = readingId,
                     deltaSeconds = seconds,
+                    hasInteracted = hasInteracted,
+                    timestampMillis = timestampMillis
+                )
+                if (reviewBonus != null) {
+                    _latestQuizBonusEvent.update { reviewBonus }
+                }
+            }
+        }
+    }
+
+    fun claimPerfectScoreReviewBonusAsync(
+        readingId: String,
+        correctCount: Int,
+        totalQuestions: Int,
+        timestampMillis: Long = clockMs()
+    ) {
+        if (readingId.isBlank()) return
+        scope.launch {
+            mutex.withLock {
+                val reviewBonus = readingRepository.claimPerfectScoreReviewBonus(
+                    readingId = readingId,
+                    correctCount = correctCount,
+                    totalQuestions = totalQuestions,
                     timestampMillis = timestampMillis
                 )
                 if (reviewBonus != null) {

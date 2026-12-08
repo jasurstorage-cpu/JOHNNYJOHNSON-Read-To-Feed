@@ -92,7 +92,12 @@ interface ReadingRepository {
     fun getQualifiedStudyDates(): Flow<List<String>>
 
     /**
-     * Persists stale Monday ISO-week cookie resets, daily counter resets, and broken streak resets.
+     * Ensures the singleton study stats row exists with the Welcome Bite (+5 cookies) for fresh users.
+     */
+    suspend fun ensureStudyStatsInitialized(timestampMillis: Long = System.currentTimeMillis()) {}
+
+    /**
+     * Persists stale 04:00-boundary ISO-week rollovers, daily counter resets, and broken streak resets.
      */
     suspend fun refreshStaleStudyStats(timestampMillis: Long = System.currentTimeMillis())
 
@@ -118,10 +123,9 @@ interface ReadingRepository {
     )
 
     /**
-     * Evaluates TOPIK-level quiz cookies + Mastery (+5 for 9–10/10) + First Bite of the Day
-     * (+3 when `sessionSeconds >= 120L` and unclaimed today) on first completion of [readingId]
-     * (`!quizBonusClaimed`), increments `articlesReadCount` once per unique article, and returns
-     * a [QuizBonusEvent] when earned cookies > 0.
+     * Evaluates the Golden Hybrid quiz reward formula (Effort Base, Accuracy, Mastery, Exam Pace,
+     * Vocabulary Engagement, First Bite, Weekly 3-Article Stamp Seal, TOPIK 3 daily cap, and
+     * `T_min` anti-clicker gate) once per article (`!quizBonusClaimed`).
      */
     suspend fun completeArticleQuiz(
         readingId: String,
@@ -133,13 +137,24 @@ interface ReadingRepository {
 
     /**
      * Accumulates active explanation review time into `readings.reviewActiveSeconds` ONLY while
-     * Agent 2 explanations exist for [readingId]. Once `reviewActiveSeconds >= 60L` and
-     * `!reviewBonusClaimed`, atomically awards `+2` cookies once per article and emits a
-     * [QuizBonusEvent].
+     * Agent 2 explanations exist for [readingId]. Once `reviewActiveSeconds >= 20L`, [hasInteracted]
+     * is true, and `!reviewBonusClaimed`, atomically awards `+3` cookies once per article.
      */
     suspend fun addReviewSeconds(
         readingId: String,
         deltaSeconds: Long,
+        hasInteracted: Boolean = true,
+        timestampMillis: Long = System.currentTimeMillis()
+    ): QuizBonusEvent? = null
+
+    /**
+     * Immediately awards the `+3` Agent 2 review bonus once per article when the user scored 10/10
+     * and Agent 2 explanations exist for [readingId].
+     */
+    suspend fun claimPerfectScoreReviewBonus(
+        readingId: String,
+        correctCount: Int,
+        totalQuestions: Int,
         timestampMillis: Long = System.currentTimeMillis()
     ): QuizBonusEvent? = null
 

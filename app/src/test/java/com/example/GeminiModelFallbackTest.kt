@@ -2,7 +2,6 @@ package com.example
 
 import com.example.data.local.AppLanguage
 import com.example.data.remote.ai.Agent2QuestionInput
-import com.example.data.remote.ai.VocabularyProcessorServiceImpl
 import com.example.data.remote.api.GeminiApiService
 import com.example.data.remote.client.GeminiApiClient
 import com.example.data.remote.client.GeminiHttpException
@@ -189,51 +188,5 @@ class GeminiModelFallbackTest {
         } catch (_: CancellationException) {
             assertEquals(listOf("gemini-3.5-flash-lite"), cancelledModels)
         }
-    }
-
-    @Test
-    fun `VocabularyProcessorServiceImpl falls back across Agent 2 model chain`() = runBlocking {
-        val triedModels = mutableListOf<String>()
-        val fakeService = object : GeminiApiService {
-            override suspend fun generateContent(
-                model: String,
-                apiKey: String,
-                request: GeminiGenerateRequest
-            ): Response<GeminiGenerateResponse> {
-                triedModels.add(model)
-                return when (model) {
-                    "gemini-3.5-flash-lite" -> Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
-                    "gemini-3.1-flash-lite" -> Response.error(429, "Quota".toResponseBody("text/plain".toMediaType()))
-                    "gemini-3.6-flash" -> successResponse(
-                        """
-                        {
-                          "word": "사용하여",
-                          "canonicalWord": "사용하다",
-                          "entryType": "word",
-                          "translation": "to use",
-                          "transcription": "sayonghada",
-                          "example": "컴퓨터를 사용하여",
-                          "exampleTranslation": "using a computer"
-                        }
-                        """.trimIndent()
-                    )
-                    else -> error("Unexpected model $model")
-                }
-            }
-        }
-
-        val processor = VocabularyProcessorServiceImpl(
-            apiService = fakeService,
-            apiKey = "test-key",
-            fallbackDelayMs = 0L
-        )
-        val result = processor.processWord("사용하여", "컴퓨터를 사용하여", "r-1")
-
-        assertTrue(result.isSuccess)
-        assertEquals("사용하다", result.getOrThrow().word)
-        assertEquals(
-            listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"),
-            triedModels
-        )
     }
 }

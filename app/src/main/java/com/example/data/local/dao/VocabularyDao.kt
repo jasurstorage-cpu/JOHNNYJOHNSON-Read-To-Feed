@@ -26,6 +26,9 @@ interface VocabularyDao {
     @Query("SELECT COUNT(*) FROM vocabulary WHERE sourceReadingId = :readingId")
     fun getVocabularyCountForReading(readingId: String): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM vocabulary WHERE sourceReadingId = :readingId")
+    suspend fun getVocabularyCountForReadingOnce(readingId: String): Int
+
     /**
      * Highly optimized reactive query supporting independent filtering across
      * translationStatus, learningStatus, exportStatus, sourceReadingId, and textual search.
