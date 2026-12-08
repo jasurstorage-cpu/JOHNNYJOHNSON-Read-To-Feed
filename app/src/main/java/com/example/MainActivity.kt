@@ -426,13 +426,18 @@ class MainActivity : ComponentActivity() {
                             arguments = listOf(navArgument("articleId") { type = NavType.StringType })
                         ) { backStackEntry ->
                             val articleId = backStackEntry.arguments?.getString("articleId").orEmpty()
+                            val geminiApiClient = remember(applicationContext) {
+                                TopikDataLocator.provideGeminiApiClient(applicationContext)
+                            }
                             val historyDetailViewModel: HistoryDetailViewModel = viewModel(
                                 viewModelStoreOwner = backStackEntry,
                                 key = "history_detail_$articleId",
                                 factory = HistoryDetailViewModel.Factory(
                                     readingId = articleId,
                                     readingRepository = readingRepository,
-                                    vocabularyRepository = vocabularyRepository
+                                    vocabularyRepository = vocabularyRepository,
+                                    geminiApiClient = geminiApiClient,
+                                    languageFlow = settingsDataStore.languageFlow
                                 )
                             )
                             val detailState by historyDetailViewModel.uiState.collectAsStateWithLifecycle()
@@ -496,6 +501,10 @@ class MainActivity : ComponentActivity() {
                                         questions = current.questions,
                                         selectedAnswers = current.selectedAnswers,
                                         savedVocabulary = current.savedVocabulary,
+                                        needsAgent2Analysis = current.needsAgent2Analysis,
+                                        isAnalyzing = current.isAnalyzing,
+                                        analysisError = current.analysisError,
+                                        onAnalyzeClick = historyDetailViewModel::runOnDemandAgent2Analysis,
                                         onBackClick = navigator::popBackStack,
                                         onReadAgainClick = { navigator.openReader(targetId) },
                                         onEditVocabulary = historyDetailViewModel::updateVocabularyItem

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +58,7 @@ import com.example.ui.common.QuestionOptionsReviewList
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.theme.ReedButton
+import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
@@ -81,6 +83,10 @@ fun HistoryDetailScreen(
     selectedAnswers: Map<String, Int>,
     savedVocabulary: List<Vocabulary> = emptyList(),
     highlightedPhrases: List<String> = emptyList(),
+    needsAgent2Analysis: Boolean = false,
+    isAnalyzing: Boolean = false,
+    analysisError: HistoryAnalysisError? = null,
+    onAnalyzeClick: (() -> Unit)? = null,
     onBackClick: () -> Unit,
     onReadAgainClick: (() -> Unit)? = null,
     onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null
@@ -160,6 +166,18 @@ fun HistoryDetailScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (needsAgent2Analysis && onAnalyzeClick != null) {
+                        item(key = "history_analyze_offer") {
+                            Agent2AnalysisOfferCard(
+                                isAnalyzing = isAnalyzing,
+                                analysisError = analysisError,
+                                onAnalyzeClick = onAnalyzeClick,
+                                cardTestTag = "history_analyze_offer_card",
+                                buttonTestTag = "history_analyze_offer_btn"
+                            )
+                        }
+                    }
+
                     item {
                         ReedSurface(
                             shape = RoundedCornerShape(16.dp),
@@ -389,6 +407,17 @@ fun HistoryDetailScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            if (needsAgent2Analysis && onAnalyzeClick != null) {
+                                Agent2AnalysisOfferCard(
+                                    isAnalyzing = isAnalyzing,
+                                    analysisError = analysisError,
+                                    onAnalyzeClick = onAnalyzeClick,
+                                    cardTestTag = "history_sheet_analyze_offer_card",
+                                    buttonTestTag = "history_sheet_analyze_offer_btn"
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 12.dp),
@@ -430,6 +459,102 @@ fun HistoryDetailScreen(
                 onDismiss = { showVocabSheet = false },
                 onEditVocabulary = onEditVocabulary
             )
+        }
+    }
+}
+
+@Composable
+private fun Agent2AnalysisOfferCard(
+    isAnalyzing: Boolean,
+    analysisError: HistoryAnalysisError?,
+    onAnalyzeClick: () -> Unit,
+    cardTestTag: String,
+    buttonTestTag: String
+) {
+    ReedSurface(
+        shape = RoundedCornerShape(12.dp),
+        color = HistoryEditorialColors.Surface,
+        border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(cardTestTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            ReedText(
+                text = stringResource(R.string.history_detail_analyze_offer_body),
+                style = ReedTheme.typography.bodySmall.copy(
+                    lineHeight = 20.sp
+                ),
+                color = HistoryEditorialColors.Accent
+            )
+
+            if (analysisError != null && !isAnalyzing) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val errorRes = when (analysisError) {
+                    HistoryAnalysisError.MISSING_API_KEY -> R.string.history_detail_analyze_error_missing_key
+                    HistoryAnalysisError.BUSY -> R.string.history_detail_analyze_error_busy
+                    HistoryAnalysisError.OFFLINE -> R.string.history_detail_analyze_error_offline
+                    HistoryAnalysisError.GENERIC -> R.string.history_detail_analyze_error_generic
+                }
+                ReedText(
+                    text = stringResource(errorRes),
+                    style = ReedTheme.typography.labelMedium.copy(
+                        lineHeight = 18.sp
+                    ),
+                    color = HistoryEditorialColors.SecondaryText,
+                    modifier = Modifier.testTag("${cardTestTag}_error")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ReedButton(
+                onClick = onAnalyzeClick,
+                enabled = !isAnalyzing,
+                shape = CircleShape,
+                containerColor = if (isAnalyzing) {
+                    HistoryEditorialColors.Accent.copy(alpha = 0.65f)
+                } else {
+                    HistoryEditorialColors.Accent
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag(buttonTestTag)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (isAnalyzing) {
+                        ReedCircularProgressIndicator(
+                            color = HistoryEditorialColors.OnAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    ReedText(
+                        text = stringResource(
+                            if (isAnalyzing) {
+                                R.string.history_detail_analyze_running
+                            } else {
+                                R.string.history_detail_analyze_offer_cta
+                            }
+                        ),
+                        style = ReedTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = HistoryEditorialColors.OnAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

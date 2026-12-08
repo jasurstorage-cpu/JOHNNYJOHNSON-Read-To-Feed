@@ -188,6 +188,13 @@
     <string name="history_detail_vocab_button">Vocabulary (%1$d)</string>
     <string name="history_detail_vocab_sheet_title">Vocabulary (%1$d)</string>
     <string name="history_detail_vocab_empty">No saved words for this article yet</string>
+    <string name="history_detail_analyze_offer_body">Explanations haven\'t been created yet. Analyze your answers and translate saved words with AI.</string>
+    <string name="history_detail_analyze_offer_cta">Analyze &amp; Translate</string>
+    <string name="history_detail_analyze_running">Analyzing answers &amp; translating words…</string>
+    <string name="history_detail_analyze_error_offline">Could not reach Gemini. Check your connection and try again.</string>
+    <string name="history_detail_analyze_error_busy">Gemini service is temporarily busy. Please try again in a moment.</string>
+    <string name="history_detail_analyze_error_missing_key">Gemini API key is missing. Add it in Settings to run analysis.</string>
+    <string name="history_detail_analyze_error_generic">Analysis failed. Please try again.</string>
     <string name="article_status_new">New</string>
     <string name="article_status_in_progress">In progress · %1$d/%2$d</string>
     <string name="article_status_done">Done · %1$d/%2$d</string>
