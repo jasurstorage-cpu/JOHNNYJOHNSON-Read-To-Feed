@@ -68,9 +68,9 @@
     <string name="cookie_jar_stage_active">Current</string>
     <string name="cookie_jar_stage_completed">Completed</string>
     <string name="cookie_jar_how_it_works_title">How it works</string>
-    <string name="cookie_jar_rule_1">1 min active reading = 1 cookie (90s idle pause)</string>
-    <string name="cookie_jar_rule_2">9–10/10 quiz = ×1.5 · 5–8/10 = ×1.2 (once per article)</string>
-    <string name="cookie_jar_rule_3">5 min/day keeps your streak · Weekly goal resets Monday</string>
+    <string name="cookie_jar_rule_1">1 / 1.5 / 2 cookies per correct answer (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_2">+3 First Bite (2+ min) · +5 for 9–10/10 · +2 for 1+ min review</string>
+    <string name="cookie_jar_rule_3">5 min/day keeps your streak · Weekly goal: 100 cookies (resets Mon)</string>
 
     <!-- Settings -->
     <string name="settings_back">Back</string>

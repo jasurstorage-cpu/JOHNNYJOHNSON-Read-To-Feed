@@ -163,8 +163,20 @@ interface ReadingDao {
     )
     fun getReadingSummariesByDayRange(startMillis: Long, endMillis: Long): Flow<List<ReadingSummaryTuple>>
 
+    @Query("SELECT level FROM readings WHERE id = :id LIMIT 1")
+    suspend fun getReadingLevel(id: String): String?
+
     @Query("UPDATE readings SET studySeconds = studySeconds + :deltaSeconds WHERE id = :id")
     suspend fun addReadingStudySeconds(id: String, deltaSeconds: Long)
+
+    @Query("UPDATE readings SET reviewActiveSeconds = reviewActiveSeconds + :deltaSeconds WHERE id = :id")
+    suspend fun addReadingReviewSeconds(id: String, deltaSeconds: Long)
+
+    @Query("UPDATE readings SET reviewBonusClaimed = 1 WHERE id = :id AND reviewBonusClaimed = 0 AND reviewActiveSeconds >= :minSeconds")
+    suspend fun claimReviewBonusIfEligible(id: String, minSeconds: Long): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM questions WHERE readingId = :readingId AND TRIM(explanation) != '')")
+    suspend fun hasAnyExplanation(readingId: String): Boolean
 
     @Query("UPDATE readings SET quizBonusClaimed = 1 WHERE id = :id AND quizBonusClaimed = 0")
     suspend fun markQuizBonusClaimedIfUnclaimed(id: String): Int

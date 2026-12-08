@@ -33,7 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +59,8 @@ import com.example.domain.model.Vocabulary
 import com.example.ui.common.QuestionOptionsReviewList
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
+import com.example.ui.common.rememberStudySessionTracker
+import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
@@ -89,11 +93,35 @@ fun HistoryDetailScreen(
     onAnalyzeClick: (() -> Unit)? = null,
     onBackClick: () -> Unit,
     onReadAgainClick: (() -> Unit)? = null,
-    onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null
+    onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null,
+    onFlushReviewSeconds: (Long) -> Unit = {}
 ) {
     var showAssessmentSheet by remember { mutableStateOf(false) }
     var showVocabSheet by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val hasExplanations = remember(questions) {
+        questions.any { it.explanation.isNotBlank() }
+    }
+    var activeReviewTicks by remember(reading.id, hasExplanations) { mutableIntStateOf(0) }
+    val studyTracker = rememberStudySessionTracker(
+        sessionKey = reading.id to hasExplanations,
+        onActiveTick = {
+            if (hasExplanations) {
+                activeReviewTicks += 1
+            }
+        },
+        onFlushSeconds = { seconds ->
+            if (hasExplanations) {
+                onFlushReviewSeconds(seconds)
+            }
+        }
+    )
+    LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
+        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 15 == 0) {
+            studyTracker.flush()
+        }
+    }
 
     val correctCount = remember(questions, selectedAnswers) {
         questions.count { q -> selectedAnswers[q.id] == q.correctAnswer }
@@ -104,10 +132,14 @@ fun HistoryDetailScreen(
     }
 
     BackHandler {
+        studyTracker.onUserInteraction()
         when {
             showVocabSheet -> showVocabSheet = false
             showAssessmentSheet -> showAssessmentSheet = false
-            else -> onBackClick()
+            else -> {
+                studyTracker.flush()
+                onBackClick()
+            }
         }
     }
 
@@ -115,6 +147,7 @@ fun HistoryDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(HistoryEditorialColors.Background)
+            .trackStudyInteractions(studyTracker)
     ) {
         Column(
             modifier = Modifier
@@ -129,7 +162,11 @@ fun HistoryDetailScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ReedIconButton(
-                    onClick = onBackClick,
+                    onClick = {
+                        studyTracker.onUserInteraction()
+                        studyTracker.flush()
+                        onBackClick()
+                    },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("history_detail_back_btn")

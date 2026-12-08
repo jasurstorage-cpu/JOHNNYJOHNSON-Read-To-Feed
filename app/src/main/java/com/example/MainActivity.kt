@@ -345,7 +345,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
                                 readerTextSize = readerTextSize,
-                                onReaderTextSizeChange = settingsViewModel::setReaderTextSize
+                                onReaderTextSizeChange = settingsViewModel::setReaderTextSize,
+                                initialSessionSeconds = remember(readingId) {
+                                    studyTimeRecorder.getArticleSessionSeconds(readingId)
+                                }
                             )
                         }
 
@@ -368,15 +371,20 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                             val latestBonusEvent by studyTimeRecorder.latestQuizBonusEvent.collectAsStateWithLifecycle()
+                            var quizEarnedCookies by remember(readingId) { mutableStateOf<Int?>(null) }
+                            val matchingQuizEvent = latestBonusEvent?.takeIf {
+                                it.readingId == readingId && !it.isReviewBonus
+                            }
+                            if (matchingQuizEvent != null) {
+                                quizEarnedCookies = matchingQuizEvent.bonusCookies
+                            }
                             FinalExplanationScreen(
                                 viewModel = sessionReviewViewModel,
                                 onDoneClick = navigator::popToHome,
                                 onFlushStudySeconds = { seconds ->
-                                    studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
+                                    studyTimeRecorder.recordReviewSecondsAsync(readingId, seconds)
                                 },
-                                earnedCookies = latestBonusEvent
-                                    ?.takeIf { it.readingId == readingId }
-                                    ?.bonusCookies
+                                earnedCookies = quizEarnedCookies
                             )
                         }
 
@@ -507,7 +515,10 @@ class MainActivity : ComponentActivity() {
                                         onAnalyzeClick = historyDetailViewModel::runOnDemandAgent2Analysis,
                                         onBackClick = navigator::popBackStack,
                                         onReadAgainClick = { navigator.openReader(targetId) },
-                                        onEditVocabulary = historyDetailViewModel::updateVocabularyItem
+                                        onEditVocabulary = historyDetailViewModel::updateVocabularyItem,
+                                        onFlushReviewSeconds = { seconds ->
+                                            studyTimeRecorder.recordReviewSecondsAsync(targetId, seconds)
+                                        }
                                     )
                                 }
                             }

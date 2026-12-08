@@ -59,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -93,6 +94,7 @@ import kotlin.math.roundToInt
 import com.example.R
 import com.example.data.local.ReaderTextSize
 import com.example.domain.model.Question
+import com.example.domain.model.StudyProgressCalculator
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
@@ -126,14 +128,19 @@ fun ReaderQuizScreen(
     onQuizSubmitted: (readingId: String, correctCount: Int, totalQuestions: Int) -> Unit = { _, _, _ -> },
     onExitSession: (readingId: String) -> Unit = {},
     readerTextSize: ReaderTextSize = ReaderTextSize.MEDIUM,
-    onReaderTextSizeChange: (ReaderTextSize) -> Unit = {}
+    onReaderTextSizeChange: (ReaderTextSize) -> Unit = {},
+    initialSessionSeconds: Long = 0L
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
     val selectionState = remember(currentReadingId) { ReaderSelectionState() }
+    var activeSessionSeconds by remember(currentReadingId, initialSessionSeconds) {
+        mutableLongStateOf(initialSessionSeconds.coerceAtLeast(0L))
+    }
     val studyTracker = rememberStudySessionTracker(
         sessionKey = currentReadingId,
+        onActiveTick = { activeSessionSeconds += 1L },
         onFlushSeconds = onFlushStudySeconds
     )
 
@@ -277,6 +284,23 @@ fun ReaderQuizScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = ReaderEditorialColors.Surface,
+                                border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
+                                modifier = Modifier.testTag("reader_live_stopwatch")
+                            ) {
+                                ReedText(
+                                    text = StudyProgressCalculator.formatStopwatch(activeSessionSeconds),
+                                    style = ReedTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = ReaderEditorialColors.SecondaryText,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+
                             if (state.reading.isSample) {
                                 ReedSurface(
                                     shape = CircleShape,

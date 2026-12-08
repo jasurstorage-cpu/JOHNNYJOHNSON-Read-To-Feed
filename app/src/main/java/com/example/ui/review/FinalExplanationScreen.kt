@@ -39,7 +39,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,10 +98,24 @@ fun FinalExplanationScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val hasExplanations = remember(uiState.questions) {
+        uiState.questions.any { it.explanation.isNotBlank() }
+    }
+    var activeReviewTicks by remember(hasExplanations) { mutableIntStateOf(0) }
     val studyTracker = rememberStudySessionTracker(
-        sessionKey = Unit,
+        sessionKey = hasExplanations,
+        onActiveTick = {
+            if (hasExplanations) {
+                activeReviewTicks += 1
+            }
+        },
         onFlushSeconds = onFlushStudySeconds
     )
+    LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
+        if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 15 == 0) {
+            studyTracker.flush()
+        }
+    }
 
     BackHandler {
         studyTracker.onUserInteraction()

@@ -116,9 +116,7 @@ interface StudyStatsDao {
             existing.weeklyCookies.coerceAtLeast(0)
         }
 
-        val combinedPending = existing.pendingSeconds.coerceAtLeast(0L) + deltaSeconds
-        val earnedCookies = (combinedPending / 60L).toInt()
-        val remainingPending = combinedPending % 60L
+        // Passive reading seconds track time and the 5-min daily streak only (no passive cookies).
 
         val sameStreakDay = existing.lastStreakDate == todayDate
         val newTodayActiveSeconds = (if (sameStreakDay) existing.todayActiveSeconds.coerceAtLeast(0L) else 0L) + deltaSeconds
@@ -155,9 +153,8 @@ interface StudyStatsDao {
             existing.copy(
                 id = StudyStatsEntity.SINGLETON_ID,
                 totalStudySeconds = existing.totalStudySeconds.coerceAtLeast(0L) + deltaSeconds,
-                totalCookies = existing.totalCookies.coerceAtLeast(0) + earnedCookies,
-                pendingSeconds = remainingPending,
-                weeklyCookies = rolledWeeklyCookies + earnedCookies,
+                totalCookies = existing.totalCookies.coerceAtLeast(0),
+                weeklyCookies = rolledWeeklyCookies,
                 currentStreakDays = newCurrentStreak,
                 bestStreakDays = newBestStreak,
                 todayActiveSeconds = newTodayActiveSeconds,
@@ -174,10 +171,11 @@ interface StudyStatsDao {
         bonusCookies: Int,
         incrementArticlesRead: Boolean,
         currentWeekId: String,
+        newFirstBiteDate: String? = null,
         updatedAt: Long = System.currentTimeMillis()
     ) {
         val safeBonus = bonusCookies.coerceAtLeast(0)
-        if (safeBonus == 0 && !incrementArticlesRead) return
+        if (safeBonus == 0 && !incrementArticlesRead && newFirstBiteDate.isNullOrBlank()) return
 
         val existing = getStats() ?: StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
@@ -201,6 +199,7 @@ interface StudyStatsDao {
                 weeklyCookies = rolledWeeklyCookies + safeBonus,
                 articlesReadCount = existing.articlesReadCount.coerceAtLeast(0) + if (incrementArticlesRead) 1 else 0,
                 lastResetWeekId = currentWeekId,
+                lastFirstBiteDate = newFirstBiteDate?.takeIf { it.isNotBlank() } ?: existing.lastFirstBiteDate,
                 updatedAt = updatedAt
             )
         )

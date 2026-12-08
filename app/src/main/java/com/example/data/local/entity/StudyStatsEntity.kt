@@ -44,6 +44,9 @@ data class StudyStatsEntity(
     @ColumnInfo(name = "lastResetWeekId", defaultValue = "''")
     val lastResetWeekId: String = "",
 
+    @ColumnInfo(name = "lastFirstBiteDate", defaultValue = "''")
+    val lastFirstBiteDate: String = "",
+
     @ColumnInfo(name = "updatedAt")
     val updatedAt: Long = 0L
 ) {
@@ -58,7 +61,8 @@ data class StudyStatsEntity(
         todayActiveSeconds = todayActiveSeconds,
         lastStreakDate = lastStreakDate,
         lastQualifiedStreakDate = lastQualifiedStreakDate,
-        lastResetWeekId = lastResetWeekId
+        lastResetWeekId = lastResetWeekId,
+        lastFirstBiteDate = lastFirstBiteDate
     )
 
     companion object {

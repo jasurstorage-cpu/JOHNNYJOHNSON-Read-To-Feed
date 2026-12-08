@@ -80,6 +80,91 @@ class ArticleStatusAndMigrationTest {
     }
 
     @Test
+    fun `MIGRATION_5_6 adds lastFirstBiteDate reviewBonusClaimed and reviewActiveSeconds preserving data`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dbName = "migration_5_6_test_${System.nanoTime()}.db"
+        val callback = object : SupportSQLiteOpenHelper.Callback(5) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_stats` (
+                        `id` INTEGER NOT NULL,
+                        `totalStudySeconds` INTEGER NOT NULL,
+                        `totalCookies` INTEGER NOT NULL DEFAULT 0,
+                        `pendingSeconds` INTEGER NOT NULL DEFAULT 0,
+                        `weeklyCookies` INTEGER NOT NULL DEFAULT 0,
+                        `articlesReadCount` INTEGER NOT NULL DEFAULT 0,
+                        `currentStreakDays` INTEGER NOT NULL DEFAULT 0,
+                        `bestStreakDays` INTEGER NOT NULL DEFAULT 0,
+                        `todayActiveSeconds` INTEGER NOT NULL DEFAULT 0,
+                        `lastStreakDate` TEXT NOT NULL DEFAULT '',
+                        `lastQualifiedStreakDate` TEXT NOT NULL DEFAULT '',
+                        `lastResetWeekId` TEXT NOT NULL DEFAULT '',
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `readings` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `topic` TEXT NOT NULL,
+                        `level` TEXT NOT NULL,
+                        `passage` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `quizBonusClaimed` INTEGER NOT NULL DEFAULT 0,
+                        `studySeconds` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `study_stats` (`id`, `totalStudySeconds`, `totalCookies`, `updatedAt`)
+                    VALUES (1, 600, 15, 2000)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `readings` (`id`, `title`, `topic`, `level`, `passage`, `createdAt`, `quizBonusClaimed`, `studySeconds`)
+                    VALUES ('r5', '제목5', '주제', 'TOPIK 4', '본문', 2000, 1, 180)
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            TopikDatabase.MIGRATION_5_6.migrate(db)
+            db.query("SELECT totalStudySeconds, totalCookies, lastFirstBiteDate FROM study_stats WHERE id = 1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(600L, cursor.getLong(0))
+                assertEquals(15, cursor.getInt(1))
+                assertEquals("", cursor.getString(2))
+            }
+            db.query("SELECT id, studySeconds, reviewBonusClaimed, reviewActiveSeconds FROM readings WHERE id = 'r5'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("r5", cursor.getString(0))
+                assertEquals(180L, cursor.getLong(1))
+                assertEquals(0, cursor.getInt(2))
+                assertEquals(0L, cursor.getLong(3))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
     fun `ReadingDao summaries report New, InProgress, Completed states and per-article studySeconds`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)

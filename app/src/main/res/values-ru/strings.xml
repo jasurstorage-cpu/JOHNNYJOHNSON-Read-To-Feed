@@ -70,9 +70,9 @@
     <string name="cookie_jar_stage_active">Текущий</string>
     <string name="cookie_jar_stage_completed">Пройден</string>
     <string name="cookie_jar_how_it_works_title">Как это работает</string>
-    <string name="cookie_jar_rule_1">1 мин активного чтения = 1 печенька (пауза через 90 сек)</string>
-    <string name="cookie_jar_rule_2">9–10/10 в тесте = ×1.5 · 5–8/10 = ×1.2 (раз на статью)</string>
-    <string name="cookie_jar_rule_3">5 мин/день для серии · Цель недели обновляется в пн</string>
+    <string name="cookie_jar_rule_1">1 / 1.5 / 2 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_2">+3 за 1-ю статью дня (от 2 мин) · +5 за 9–10/10 · +2 за разбор (от 1 мин)</string>
+    <string name="cookie_jar_rule_3">5 мин/день для серии · Цель недели: 100 печенек (сброс в пн)</string>
 
     <!-- Настройки -->
     <string name="settings_back">Назад</string>

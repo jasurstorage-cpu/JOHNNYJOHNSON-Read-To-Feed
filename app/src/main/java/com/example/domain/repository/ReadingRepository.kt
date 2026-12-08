@@ -107,8 +107,9 @@ interface ReadingRepository {
     fun getTotalStudySeconds(): Flow<Long>
 
     /**
-     * Atomically increments persisted active study time, converts pending seconds into cookies,
+     * Atomically increments persisted active study time (and per-article `studySeconds`),
      * handles Monday local ISO-week rollover, and updates the 5-minute daily streak.
+     * Does NOT award passive cookies.
      */
     suspend fun addStudySeconds(
         deltaSeconds: Long,
@@ -117,9 +118,10 @@ interface ReadingRepository {
     )
 
     /**
-     * Evaluates quiz accuracy bonus on first completion of [readingId] (`!quizBonusClaimed`),
-     * increments `articlesReadCount` once per unique article, awards bonus cookies cleanly,
-     * and returns a [QuizBonusEvent] when bonus cookies > 0.
+     * Evaluates TOPIK-level quiz cookies + Mastery (+5 for 9–10/10) + First Bite of the Day
+     * (+3 when `sessionSeconds >= 120L` and unclaimed today) on first completion of [readingId]
+     * (`!quizBonusClaimed`), increments `articlesReadCount` once per unique article, and returns
+     * a [QuizBonusEvent] when earned cookies > 0.
      */
     suspend fun completeArticleQuiz(
         readingId: String,
@@ -128,6 +130,18 @@ interface ReadingRepository {
         totalQuestions: Int,
         timestampMillis: Long = System.currentTimeMillis()
     ): QuizBonusEvent?
+
+    /**
+     * Accumulates active explanation review time into `readings.reviewActiveSeconds` ONLY while
+     * Agent 2 explanations exist for [readingId]. Once `reviewActiveSeconds >= 60L` and
+     * `!reviewBonusClaimed`, atomically awards `+2` cookies once per article and emits a
+     * [QuizBonusEvent].
+     */
+    suspend fun addReviewSeconds(
+        readingId: String,
+        deltaSeconds: Long,
+        timestampMillis: Long = System.currentTimeMillis()
+    ): QuizBonusEvent? = null
 
     /**
      * Deletes a reading and cascaded questions.

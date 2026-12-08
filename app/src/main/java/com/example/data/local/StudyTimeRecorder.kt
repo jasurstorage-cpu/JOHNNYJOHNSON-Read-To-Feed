@@ -13,10 +13,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Application-scoped recorder so flushing study seconds and quiz completion bonuses
- * executes in strict FIFO order and never gets cancelled when a Composable or ViewModel is disposed.
+ * Application-scoped recorder so flushing study seconds, review seconds, and quiz completion
+ * bonuses executes in strict FIFO order and never gets cancelled when a Composable or ViewModel
+ * is disposed.
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StudyTimeRecorder(
@@ -27,10 +29,15 @@ class StudyTimeRecorder(
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + serialDispatcher)
     private val mutex = Mutex()
-    private val articleSessionSeconds = HashMap<String, Long>()
+    private val articleSessionSeconds = ConcurrentHashMap<String, Long>()
 
     private val _latestQuizBonusEvent = MutableStateFlow<QuizBonusEvent?>(null)
     val latestQuizBonusEvent: StateFlow<QuizBonusEvent?> = _latestQuizBonusEvent.asStateFlow()
+
+    fun getArticleSessionSeconds(readingId: String): Long {
+        if (readingId.isBlank()) return 0L
+        return articleSessionSeconds[readingId] ?: 0L
+    }
 
     fun recordStudySecondsAsync(
         seconds: Long,
@@ -49,6 +56,31 @@ class StudyTimeRecorder(
                     timestampMillis = timestampMillis,
                     readingId = readingId
                 )
+            }
+        }
+    }
+
+    fun recordReviewSecondsAsync(
+        readingId: String,
+        seconds: Long,
+        timestampMillis: Long = clockMs()
+    ) {
+        if (readingId.isBlank() || seconds <= 0L) return
+        scope.launch {
+            mutex.withLock {
+                readingRepository.addStudySeconds(
+                    deltaSeconds = seconds,
+                    timestampMillis = timestampMillis,
+                    readingId = readingId
+                )
+                val reviewBonus = readingRepository.addReviewSeconds(
+                    readingId = readingId,
+                    deltaSeconds = seconds,
+                    timestampMillis = timestampMillis
+                )
+                if (reviewBonus != null) {
+                    _latestQuizBonusEvent.update { reviewBonus }
+                }
             }
         }
     }

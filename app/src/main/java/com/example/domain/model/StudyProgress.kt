@@ -5,18 +5,18 @@ import com.example.data.local.AppLanguage
 import com.example.ui.common.LocalDayUtil
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.roundToInt
+import kotlin.math.ceil
 
 enum class RabbitGrowthStage(
     val index: Int,
     val startCookies: Int,
     val endCookies: Int?
 ) {
-    STAGE_1_PAPER_KIT(index = 0, startCookies = 0, endCookies = 120),
-    STAGE_2_INK_HOPPER(index = 1, startCookies = 120, endCookies = 300),
-    STAGE_3_PAGE_RUNNER(index = 2, startCookies = 300, endCookies = 600),
-    STAGE_4_MARGIN_SAGE(index = 3, startCookies = 600, endCookies = 1000),
-    STAGE_5_MOONLIGHT_ARCHIVIST(index = 4, startCookies = 1000, endCookies = null)
+    STAGE_1_PAPER_KIT(index = 0, startCookies = 0, endCookies = 20),
+    STAGE_2_INK_HOPPER(index = 1, startCookies = 20, endCookies = 70),
+    STAGE_3_PAGE_RUNNER(index = 2, startCookies = 70, endCookies = 160),
+    STAGE_4_MARGIN_SAGE(index = 3, startCookies = 160, endCookies = 350),
+    STAGE_5_MOONLIGHT_ARCHIVIST(index = 4, startCookies = 350, endCookies = null)
 }
 
 enum class WeeklyGoalStatus {
@@ -37,7 +37,8 @@ data class StudyStatsSnapshot(
     val todayActiveSeconds: Long = 0L,
     val lastStreakDate: String = "",
     val lastQualifiedStreakDate: String = "",
-    val lastResetWeekId: String = ""
+    val lastResetWeekId: String = "",
+    val lastFirstBiteDate: String = ""
 )
 
 @Immutable
@@ -61,21 +62,30 @@ data class StudyProgressSummary(
 data class QuizBonusEvent(
     val readingId: String,
     val bonusCookies: Int,
-    val multiplier: Float,
+    val multiplier: Float = 1.0f,
+    val isReviewBonus: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
 @Immutable
-data class QuizBonusComputation(
-    val bonusCookies: Int,
-    val multiplier: Float
+data class QuizRewardComputation(
+    val baseCookies: Int,
+    val masteryBonus: Int,
+    val firstBiteBonus: Int,
+    val totalCookies: Int,
+    val awardedFirstBite: Boolean
 )
 
 object StudyProgressCalculator {
 
-    const val WEEKLY_COOKIE_TARGET = 300
+    const val WEEKLY_COOKIE_TARGET = 100
     const val DAILY_STREAK_THRESHOLD_SECONDS = 300L
-    const val QUIZ_BONUS_MIN_SECONDS_FLOOR = 30L
+    const val FIRST_BITE_MIN_SECONDS = 120L
+    const val FIRST_BITE_BONUS_COOKIES = 3
+    const val MASTERY_BONUS_MIN_CORRECT = 9
+    const val MASTERY_BONUS_COOKIES = 5
+    const val REVIEW_BONUS_MIN_SECONDS = 60L
+    const val REVIEW_BONUS_COOKIES = 2
 
     fun stageForCookies(totalCookies: Int): RabbitGrowthStage {
         val safe = totalCookies.coerceAtLeast(0)
@@ -159,57 +169,43 @@ object StudyProgressCalculator {
     }
 
     /**
-     * Legacy convenience overload used by tests checking pure cookie/second stage calculation.
+     * Finalized psychology-driven quiz completion cookie formula (once per article):
+     * - Base cookies per correct answer by [TopikLevel]:
+     *   - TOPIK 3: `correctCount * 1`
+     *   - TOPIK 4: `ceil(correctCount * 1.5).toInt()`
+     *   - TOPIK 5-6: `correctCount * 2`
+     * - Mastery bonus: `+5` cookies when `correctCount >= 9` (9–10/10).
+     * - First Bite of the Day: `+3` cookies ONLY when `sessionSeconds >= 120L` AND
+     *   `isFirstBiteEligible` (`lastFirstBiteDate != todayLocalDate`).
      */
-    fun calculate(totalStudySeconds: Long): StudyProgressSummary {
-        val safeSeconds = totalStudySeconds.coerceAtLeast(0L)
-        return calculate(
-            snapshot = StudyStatsSnapshot(
-                totalCookies = (safeSeconds / 60L).toInt(),
-                totalStudySeconds = safeSeconds
-            )
-        )
-    }
-
-    /**
-     * Weighted quiz accuracy bonus:
-     * - 9–10 / 10 (90%–100%): x1.5
-     * - 5–8 / 10 (50%–89%): x1.2
-     * - Below 5 / 10: x1.0 (no bonus)
-     * Computed from `(sessionSeconds / 60f)` and guarantees at least +1 bonus cookie
-     * when accuracy >= 5/10 and active reading lasted >= 30s.
-     */
-    fun calculateQuizBonus(
-        sessionSeconds: Long,
+    fun calculateQuizReward(
+        level: TopikLevel,
         correctCount: Int,
-        totalQuestions: Int
-    ): QuizBonusComputation {
-        if (totalQuestions <= 0 || correctCount <= 0) {
-            return QuizBonusComputation(bonusCookies = 0, multiplier = 1.0f)
+        totalQuestions: Int,
+        sessionSeconds: Long,
+        isFirstBiteEligible: Boolean
+    ): QuizRewardComputation {
+        val safeCorrect = correctCount.coerceAtLeast(0).let {
+            if (totalQuestions > 0) it.coerceAtMost(totalQuestions) else it
         }
-        val scaledOutOfTen = if (totalQuestions == 10) {
-            correctCount.toFloat()
+        val baseCookies = when (level) {
+            TopikLevel.LEVEL_3 -> safeCorrect
+            TopikLevel.LEVEL_4 -> ceil(safeCorrect * 1.5).toInt()
+            TopikLevel.LEVEL_5_6 -> safeCorrect * 2
+        }
+        val masteryBonus = if (safeCorrect >= MASTERY_BONUS_MIN_CORRECT) {
+            MASTERY_BONUS_COOKIES
         } else {
-            (correctCount.toFloat() / totalQuestions.toFloat()) * 10f
+            0
         }
-        val multiplier = when {
-            scaledOutOfTen >= 9f -> 1.5f
-            scaledOutOfTen >= 5f -> 1.2f
-            else -> 1.0f
-        }
-        if (multiplier <= 1.0f) {
-            return QuizBonusComputation(bonusCookies = 0, multiplier = 1.0f)
-        }
-        val safeSeconds = sessionSeconds.coerceAtLeast(0L)
-        val rawBonus = ((safeSeconds / 60f) * (multiplier - 1.0f)).roundToInt()
-        val bonusCookies = if (safeSeconds >= QUIZ_BONUS_MIN_SECONDS_FLOOR) {
-            maxOf(1, rawBonus)
-        } else {
-            rawBonus
-        }
-        return QuizBonusComputation(
-            bonusCookies = bonusCookies.coerceAtLeast(0),
-            multiplier = multiplier
+        val awardedFirstBite = isFirstBiteEligible && sessionSeconds >= FIRST_BITE_MIN_SECONDS
+        val firstBiteBonus = if (awardedFirstBite) FIRST_BITE_BONUS_COOKIES else 0
+        return QuizRewardComputation(
+            baseCookies = baseCookies,
+            masteryBonus = masteryBonus,
+            firstBiteBonus = firstBiteBonus,
+            totalCookies = baseCookies + masteryBonus + firstBiteBonus,
+            awardedFirstBite = awardedFirstBite
         )
     }
 
@@ -219,7 +215,8 @@ object StudyProgressCalculator {
         language: AppLanguage
     ): String {
         val safe = totalCookies.coerceAtLeast(0)
-        val target = stage.endCookies?.toString() ?: "1000+"
+        val target = stage.endCookies?.toString()
+            ?: "${RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies}+"
         return when (language) {
             AppLanguage.ENGLISH -> "$safe / $target cookies"
             AppLanguage.RUSSIAN -> "$safe / $target печенек"
@@ -238,9 +235,15 @@ object StudyProgressCalculator {
         }
     }
 
-    fun formatQuizBonusBadge(bonusCookies: Int, multiplier: Float): String {
-        val multStr = if (multiplier >= 1.45f) "1.5" else String.format(Locale.US, "%.1f", multiplier)
-        return "+$bonusCookies (×$multStr)"
+    fun formatQuizBonusBadge(bonusCookies: Int, multiplier: Float = 1.0f): String {
+        return "+$bonusCookies"
+    }
+
+    fun formatStopwatch(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val minutes = safe / 60L
+        val seconds = safe % 60L
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 
     fun formatDuration(

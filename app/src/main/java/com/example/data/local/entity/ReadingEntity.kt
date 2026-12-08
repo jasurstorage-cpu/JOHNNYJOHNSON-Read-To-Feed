@@ -38,7 +38,13 @@ data class ReadingEntity(
     val quizBonusClaimed: Boolean = false,
 
     @ColumnInfo(name = "studySeconds", defaultValue = "0")
-    val studySeconds: Long = 0L
+    val studySeconds: Long = 0L,
+
+    @ColumnInfo(name = "reviewBonusClaimed", defaultValue = "0")
+    val reviewBonusClaimed: Boolean = false,
+
+    @ColumnInfo(name = "reviewActiveSeconds", defaultValue = "0")
+    val reviewActiveSeconds: Long = 0L
 ) {
     fun toDomain(): Reading {
         return Reading(
@@ -49,7 +55,9 @@ data class ReadingEntity(
             passage = passage,
             createdAt = createdAt,
             quizBonusClaimed = quizBonusClaimed,
-            studySeconds = studySeconds
+            studySeconds = studySeconds,
+            reviewBonusClaimed = reviewBonusClaimed,
+            reviewActiveSeconds = reviewActiveSeconds
         )
     }
 
@@ -63,7 +71,9 @@ data class ReadingEntity(
                 passage = domain.passage,
                 createdAt = domain.createdAt,
                 quizBonusClaimed = domain.quizBonusClaimed,
-                studySeconds = domain.studySeconds
+                studySeconds = domain.studySeconds,
+                reviewBonusClaimed = domain.reviewBonusClaimed,
+                reviewActiveSeconds = domain.reviewActiveSeconds
             )
         }
     }

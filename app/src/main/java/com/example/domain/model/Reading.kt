@@ -15,7 +15,9 @@ data class Reading(
     val passage: String,
     val createdAt: Long = System.currentTimeMillis(),
     val quizBonusClaimed: Boolean = false,
-    val studySeconds: Long = 0L
+    val studySeconds: Long = 0L,
+    val reviewBonusClaimed: Boolean = false,
+    val reviewActiveSeconds: Long = 0L
 ) {
     val isSample: Boolean
         get() = TopikSeedData.isSampleReadingId(id)

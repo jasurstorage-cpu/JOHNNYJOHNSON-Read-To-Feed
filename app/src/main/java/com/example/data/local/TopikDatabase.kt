@@ -29,7 +29,7 @@ import com.example.data.local.entity.VocabularyEntity
         StudyStatsEntity::class,
         QualifiedStudyDayEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -111,6 +111,14 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `lastFirstBiteDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `readings` ADD COLUMN `reviewBonusClaimed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `readings` ADD COLUMN `reviewActiveSeconds` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -119,7 +127,7 @@ abstract class TopikDatabase : RoomDatabase() {
                     "topik_database.db"
                 )
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 .also { INSTANCE = it }

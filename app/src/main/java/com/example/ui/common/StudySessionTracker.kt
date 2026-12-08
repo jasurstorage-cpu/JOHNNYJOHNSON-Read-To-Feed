@@ -99,9 +99,11 @@ class StudySessionTracker(
 @Composable
 fun rememberStudySessionTracker(
     sessionKey: Any? = Unit,
+    onActiveTick: (() -> Unit)? = null,
     onFlushSeconds: (Long) -> Unit
 ): StudySessionTracker {
     val currentOnFlush by rememberUpdatedState(onFlushSeconds)
+    val currentOnActiveTick by rememberUpdatedState(onActiveTick)
     val lifecycleOwner = LocalLifecycleOwner.current
     var isActiveLifecycle by remember(lifecycleOwner) {
         mutableStateOf(
@@ -147,7 +149,9 @@ fun rememberStudySessionTracker(
         if (!isActiveLifecycle) return@LaunchedEffect
         while (isActive) {
             delay(STUDY_TICK_INTERVAL_MS)
-            tracker.onTick()
+            if (tracker.onTick()) {
+                currentOnActiveTick?.invoke()
+            }
         }
     }
 
