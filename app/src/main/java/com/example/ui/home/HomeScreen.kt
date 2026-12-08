@@ -103,6 +103,7 @@ import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.WeeklyGoalStatus
 import com.example.ui.common.ArticleStatusPill
 import com.example.ui.common.DateFormatUtil
+import com.example.ui.common.WhatsNewModalOverlay
 import com.example.ui.common.articleActionText
 import com.example.ui.common.formatArticleStudyTime
 import androidx.compose.foundation.layout.offset
@@ -371,6 +372,12 @@ fun HomeScreen(
                 .navigationBarsPadding()
                 .padding(end = 24.dp, bottom = 24.dp)
         )
+
+        if (successState?.showWhatsNewDialog == true) {
+            WhatsNewModalOverlay(
+                onDismiss = viewModel::dismissWhatsNew
+            )
+        }
     }
 }
 

@@ -137,6 +137,10 @@
     <string name="about_study_system_body">Start with a +5 Welcome Bite. Each carefully read article earns effort base (+3/+5/+7) plus 1/2/3 cookies per correct answer (TOPIK 3 / 4 / 5–6), along with Mastery, Exam Pace, Vocabulary, First Bite (+5/day), and AI Review (+3) bonuses. Complete 3 articles a week for a +5 seal and earn Spare Carrots every 2 consecutive weeks (study day resets at 04:00).</string>
     <string name="about_privacy_title">Local &amp; Private</string>
     <string name="about_privacy_body">Your generated readings, saved vocabulary, study streaks, and optional Gemini API key are stored locally on your device.</string>
+    <string name="about_changelog_title">CHANGELOG</string>
+    <string name="about_changelog_version_header">v%1$s</string>
+    <string name="whats_new_header">WHAT\'S NEW · v%1$s</string>
+    <string name="whats_new_got_it">Got it</string>
 
     <!-- Notifications -->
     <string name="notif_channel_name">Daily Reading Reminders</string>

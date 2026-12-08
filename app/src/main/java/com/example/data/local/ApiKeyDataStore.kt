@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
@@ -65,6 +66,7 @@ class ApiKeyDataStore(private val context: Context) {
     private val weeklyCookieTargetPref = intPreferencesKey("weekly_cookie_target")
     private val importedBackupIdsPref = stringSetPreferencesKey("imported_backup_ids")
     private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
+    private val lastSeenVersionCodePref = intPreferencesKey("last_seen_version_code")
     private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
 
     private val notificationsEnabledPref = booleanPreferencesKey("notifications_enabled")
@@ -121,6 +123,10 @@ class ApiKeyDataStore(private val context: Context) {
         prefs[onboardingCompletedPref] ?: false
     }
 
+    val lastSeenVersionCodeFlow: Flow<Int> = context.settingsDataStore.data.map { prefs ->
+        prefs[lastSeenVersionCodePref] ?: 0
+    }
+
     val isSampleSeededFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
         prefs[isSampleSeededPref] ?: false
     }
@@ -150,12 +156,22 @@ class ApiKeyDataStore(private val context: Context) {
                 }
             }
             prefs[onboardingCompletedPref] = true
+            prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
         }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[onboardingCompletedPref] = completed
+            if (completed && prefs[lastSeenVersionCodePref] == null) {
+                prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
+            }
+        }
+    }
+
+    suspend fun saveLastSeenVersionCode(versionCode: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[lastSeenVersionCodePref] = versionCode.coerceAtLeast(0)
         }
     }
 

@@ -141,6 +141,10 @@
     <string name="about_study_system_body">Начните с приветственных +5 печенек. Каждая внимательно прочитанная статья даёт базу (+3/+5/+7) и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6), а также бонусы за мастерство, темп, словарь, первую статью дня (+5) и разбор ИИ (+3). 3 статьи в неделю приносят +5 печенек, а каждые 2 недели подряд — запасную морковку (учебный день сбрасывается в 04:00).</string>
     <string name="about_privacy_title">Локальное хранение</string>
     <string name="about_privacy_body">Все созданные тексты, сохранённые слова, статистика чтения и ваш Gemini API-ключ хранятся исключительно на устройстве.</string>
+    <string name="about_changelog_title">ИСТОРИЯ ИЗМЕНЕНИЙ</string>
+    <string name="about_changelog_version_header">v%1$s</string>
+    <string name="whats_new_header">ЧТО НОВОГО · v%1$s</string>
+    <string name="whats_new_got_it">Понятно</string>
 
     <!-- Уведомления -->
     <string name="notif_channel_name">Ежедневные напоминания</string>

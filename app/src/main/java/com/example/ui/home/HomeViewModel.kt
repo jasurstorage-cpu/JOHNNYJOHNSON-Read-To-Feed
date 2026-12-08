@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
 import com.example.domain.model.QuizBonusEvent
@@ -62,6 +63,7 @@ sealed interface HomeUiState {
         val inspectedDayIsToday: Boolean = true,
         val studyProgress: StudyProgressSummary = StudyProgressCalculator.calculate(StudyStatsSnapshot()),
         val pendingQuizBonus: QuizBonusEvent? = null,
+        val showWhatsNewDialog: Boolean = false,
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -133,13 +135,25 @@ class HomeViewModel(
         )
     }.distinctUntilChanged()
 
+    private val showWhatsNewFlow: Flow<Boolean> = if (settingsDataStore != null) {
+        combine(
+            settingsDataStore.onboardingCompletedFlow,
+            settingsDataStore.lastSeenVersionCodeFlow
+        ) { onboardingCompleted, lastSeenVersionCode ->
+            onboardingCompleted && lastSeenVersionCode < BuildConfig.VERSION_CODE
+        }.distinctUntilChanged()
+    } else {
+        flowOf(false)
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
             readingsFlow,
             readingRepository.getReadingCountFlow(),
-            activeDatesFlow
-        ) { readings, totalCount, activeDates ->
-            Triple(readings, totalCount, activeDates)
+            activeDatesFlow,
+            showWhatsNewFlow
+        ) { readings, totalCount, activeDates, showWhatsNew ->
+            Quadruple(readings, totalCount, activeDates, showWhatsNew)
         },
         combine(
             selectedDate,
@@ -149,7 +163,7 @@ class HomeViewModel(
         ) { currentSelectedDate, generating, studySummary, bonusEvent ->
             Quadruple(currentSelectedDate, generating, studySummary, bonusEvent)
         }
-    ) { (readings, totalCount, activeDates), (currentSelectedDate, generating, studySummary, bonusEvent) ->
+    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate
@@ -166,6 +180,7 @@ class HomeViewModel(
             inspectedDayIsToday = calendarSnapshot.inspectedDayIsToday,
             studyProgress = studySummary,
             pendingQuizBonus = bonusEvent,
+            showWhatsNewDialog = showWhatsNew,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -208,6 +223,13 @@ class HomeViewModel(
 
     fun consumeQuizBonus(timestampMs: Long) {
         onConsumeQuizBonus(timestampMs)
+    }
+
+    fun dismissWhatsNew() {
+        val store = settingsDataStore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveLastSeenVersionCode(BuildConfig.VERSION_CODE)
+        }
     }
 
     fun getReturnAnimationBaseline(summary: StudyProgressSummary): StudyAnimationBaseline {

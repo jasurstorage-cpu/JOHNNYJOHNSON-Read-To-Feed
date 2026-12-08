@@ -23,6 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -35,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
-import com.example.data.local.AppLanguage
+import com.example.ui.common.ChangelogBulletList
+import com.example.ui.common.ChangelogData
 import com.example.ui.theme.FestivePineSprig
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
@@ -236,6 +243,101 @@ fun AboutScreen(
                             )
                         }
                     }
+
+                    ChangelogCard()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangelogCard() {
+    val language = LocalAppLanguage.current
+    val entries = ChangelogData.entries
+    val isCollapsible = entries.size > 1
+    var expandedVersions by remember {
+        mutableStateOf(entries.firstOrNull()?.versionName?.let { setOf(it) }.orEmpty())
+    }
+
+    ReedSurface(
+        shape = RoundedCornerShape(16.dp),
+        color = ReedTheme.colors.surface,
+        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("about_changelog_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ReedText(
+                text = stringResource(R.string.about_changelog_title),
+                style = ReedTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.4.sp
+                ),
+                color = ReedTheme.colors.textSecondary,
+                modifier = Modifier.testTag("about_changelog_title")
+            )
+
+            ReedDivider(color = ReedTheme.colors.borderSubtle)
+
+            entries.forEachIndexed { index, entry ->
+                val isExpanded = !isCollapsible || entry.versionName in expandedVersions
+                val rowModifier = if (isCollapsible) {
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            expandedVersions = if (entry.versionName in expandedVersions) {
+                                expandedVersions - entry.versionName
+                            } else {
+                                expandedVersions + entry.versionName
+                            }
+                        }
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = rowModifier.testTag("changelog_version_${entry.versionName}"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.about_changelog_version_header, entry.versionName),
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary
+                        )
+                        if (isCollapsible) {
+                            ReedText(
+                                text = if (isExpanded) "▴" else "▾",
+                                style = ReedTheme.typography.labelLarge,
+                                color = ReedTheme.colors.textSecondary
+                            )
+                        }
+                    }
+
+                    if (isExpanded) {
+                        ChangelogBulletList(
+                            bullets = entry.bulletsFor(language),
+                            textColor = ReedTheme.colors.textSecondary
+                        )
+                    }
+                }
+
+                if (index < entries.lastIndex) {
+                    ReedDivider(color = ReedTheme.colors.borderSubtle)
                 }
             }
         }
