@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.model.ExportStatus
 import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
@@ -129,23 +130,45 @@ class SavedVocabularyViewModel(
         val trimmedWord = newWord.trim()
         val trimmedMeaning = newMeaning.trim()
         if (vocabId.isBlank() || trimmedWord.isBlank() || trimmedMeaning.isBlank()) return
-        viewModelScope.launch {
-            vocabularyRepository.updateWordAndMeaning(
-                id = vocabId,
-                word = trimmedWord,
-                translation = trimmedMeaning
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            val allWords = vocabularyRepository.getVocabulary().first()
+            val current = allWords.firstOrNull { it.id == vocabId }
+            val duplicate = if (current?.sourceReadingId != null) {
+                allWords.firstOrNull { existing ->
+                    existing.id != vocabId &&
+                        existing.sourceReadingId == current.sourceReadingId &&
+                        existing.word.trim() == trimmedWord
+                }
+            } else {
+                null
+            }
+            if (duplicate != null) {
+                vocabularyRepository.updateWordAndMeaning(
+                    id = duplicate.id,
+                    word = trimmedWord,
+                    translation = trimmedMeaning,
+                    status = TranslationStatus.Translated
+                )
+                vocabularyRepository.deleteVocabulary(vocabId)
+            } else {
+                vocabularyRepository.updateWordAndMeaning(
+                    id = vocabId,
+                    word = trimmedWord,
+                    translation = trimmedMeaning,
+                    status = TranslationStatus.Translated
+                )
+            }
         }
     }
 
-    fun markWordsExported(words: List<Vocabulary>) {
+    suspend fun markWordsExported(words: List<Vocabulary>) {
         val idsToMark = words
             .asSequence()
             .filter { it.exportStatus != ExportStatus.Exported }
             .map { it.id }
             .toList()
         if (idsToMark.isEmpty()) return
-        viewModelScope.launch {
+        withContext(Dispatchers.IO) {
             vocabularyRepository.updateExportStatusBatch(idsToMark, ExportStatus.Exported)
         }
     }

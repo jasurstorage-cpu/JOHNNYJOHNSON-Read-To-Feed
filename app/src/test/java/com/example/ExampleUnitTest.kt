@@ -574,7 +574,17 @@ class ExampleUnitTest {
 
     @Test
     fun `CsvExporter supports custom delimiter and empty list safely`() {
-        assertEquals("", com.example.ui.saved.CsvExporter.formatVocabularyCsv(emptyList()))
+        assertEquals(
+            "\uFEFFTranslation,Korean\n",
+            com.example.ui.saved.CsvExporter.formatVocabularyCsv(emptyList())
+        )
+        assertEquals(
+            "\uFEFFПеревод,Корейский\n",
+            com.example.ui.saved.CsvExporter.formatVocabularyCsv(
+                emptyList(),
+                com.example.data.local.AppLanguage.RUSSIAN
+            )
+        )
 
         val vocab = Vocabulary(
             id = "v-custom",

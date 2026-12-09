@@ -230,6 +230,7 @@ fun ArticleVocabularyScreen(
                     color = if (exportEnabled) ArticleVocabColors.Accent else ArticleVocabColors.Accent.copy(alpha = 0.45f),
                     modifier = Modifier
                         .padding(end = 8.dp)
+                        .reedMinTouchTarget()
                         .testTag("export_csv_btn")
                 ) {
                     Row(

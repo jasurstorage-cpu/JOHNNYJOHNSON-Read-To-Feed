@@ -13,6 +13,7 @@ import com.example.data.local.dao.ReadingDao
 import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.dao.UserProgressDao
 import com.example.data.local.dao.VocabularyDao
+import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
@@ -27,9 +28,10 @@ import com.example.data.local.entity.VocabularyEntity
         VocabularyEntity::class,
         UserProgressEntity::class,
         StudyStatsEntity::class,
-        QualifiedStudyDayEntity::class
+        QualifiedStudyDayEntity::class,
+        ImportedBackupEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -154,6 +156,20 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `imported_backups` (
+                        `backupKey` TEXT NOT NULL,
+                        `importedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`backupKey`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -168,7 +184,8 @@ abstract class TopikDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
-                    MIGRATION_6_7
+                    MIGRATION_6_7,
+                    MIGRATION_7_8
                 )
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()

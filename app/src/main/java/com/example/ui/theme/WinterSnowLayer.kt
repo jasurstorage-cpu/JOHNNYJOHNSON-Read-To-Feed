@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -106,44 +107,6 @@ fun WinterSnowLayer(
     }
 
     var pausedOffset by remember { mutableFloatStateOf(0f) }
-    val lastRawProgressRef = remember { FloatArray(1) }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> isResumed = true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    if (isResumed) {
-                        pausedOffset = (pausedOffset + lastRawProgressRef[0]) % 1f
-                        lastRawProgressRef[0] = 0f
-                        isResumed = false
-                    }
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
-    }
-
-    val snowPalette = remember { WarmCharcoalPalette }
-    val fieldData = remember { createSnowFieldData() }
-
-    val coreColors = remember(snowPalette) {
-        val minA = snowPalette.snowAlphaMin
-        val spanA = (snowPalette.snowAlphaMax - minA).coerceAtLeast(0f)
-        Array(SNOW_PARTICLE_COUNT) { i ->
-            snowPalette.snowParticleColor.copy(alpha = minA + fieldData.alphaFactors[i] * spanA)
-        }
-    }
-    val rimColors = remember(snowPalette) {
-        Array(SNOW_PARTICLE_COUNT) { i ->
-            val factor = 0.65f + fieldData.alphaFactors[i] * 0.35f
-            snowPalette.snowRimColor.copy(alpha = snowPalette.snowRimAlpha * factor)
-        }
-    }
 
     val rawProgress = if (isResumed) {
         val infiniteTransition = rememberInfiniteTransition(label = "winter_snow")
@@ -160,6 +123,43 @@ fun WinterSnowLayer(
     } else {
         0f
     }
+    val latestRawProgress by rememberUpdatedState(rawProgress)
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    if (isResumed) {
+                        pausedOffset = (pausedOffset + latestRawProgress) % 1f
+                        isResumed = false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val snowPalette = ReedTheme.colors
+    val fieldData = remember { createSnowFieldData() }
+
+    val coreColors = remember(snowPalette.snowParticleColor, snowPalette.snowAlphaMin, snowPalette.snowAlphaMax) {
+        val minA = snowPalette.snowAlphaMin
+        val spanA = (snowPalette.snowAlphaMax - minA).coerceAtLeast(0f)
+        Array(SNOW_PARTICLE_COUNT) { i ->
+            snowPalette.snowParticleColor.copy(alpha = minA + fieldData.alphaFactors[i] * spanA)
+        }
+    }
+    val rimColors = remember(snowPalette.snowRimColor, snowPalette.snowRimAlpha) {
+        Array(SNOW_PARTICLE_COUNT) { i ->
+            val factor = 0.65f + fieldData.alphaFactors[i] * 0.35f
+            snowPalette.snowRimColor.copy(alpha = snowPalette.snowRimAlpha * factor)
+        }
+    }
 
     WinterSnowCanvas(
         fieldData = fieldData,
@@ -167,7 +167,6 @@ fun WinterSnowLayer(
         rimColors = rimColors,
         progressProvider = {
             if (isResumed) {
-                lastRawProgressRef[0] = rawProgress
                 (pausedOffset + rawProgress) % 1f
             } else {
                 pausedOffset
@@ -232,8 +231,7 @@ fun WarmCharcoalBottomSnowdrift(
 ) {
     if (
         LocalAppTheme.current != AppTheme.WARM_CHARCOAL ||
-        !LocalWinterSnowEnabled.current ||
-        LocalReducedMotion.current
+        !LocalWinterSnowEnabled.current
     ) {
         return
     }

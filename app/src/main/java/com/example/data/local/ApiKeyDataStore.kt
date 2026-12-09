@@ -228,18 +228,14 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    /**
+     * Read-only legacy bridge for backups imported before Room v8 moved deduplication
+     * into the atomic `imported_backups` table.
+     */
     suspend fun isBackupAlreadyImported(backupKey: String): Boolean {
         if (backupKey.isBlank()) return false
         val prefs = context.settingsDataStore.data.first()
         return backupKey in (prefs[importedBackupIdsPref] ?: emptySet())
-    }
-
-    suspend fun markBackupImported(backupKey: String) {
-        if (backupKey.isBlank()) return
-        context.settingsDataStore.edit { prefs ->
-            val current = prefs[importedBackupIdsPref] ?: emptySet()
-            prefs[importedBackupIdsPref] = current + backupKey
-        }
     }
 
     suspend fun updateReminderPreferences(

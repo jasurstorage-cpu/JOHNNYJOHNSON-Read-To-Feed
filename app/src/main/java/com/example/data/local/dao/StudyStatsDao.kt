@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.domain.model.StudyProgressCalculator
@@ -48,6 +49,15 @@ interface StudyStatsDao {
 
     @Query("DELETE FROM qualified_study_days")
     suspend fun deleteAllQualifiedDates()
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertImportedBackupIfAbsent(entry: ImportedBackupEntity): Long
+
+    @Query("SELECT EXISTS(SELECT 1 FROM imported_backups WHERE backupKey = :backupKey)")
+    suspend fun isBackupImported(backupKey: String): Boolean
+
+    @Query("DELETE FROM imported_backups")
+    suspend fun deleteAllImportedBackups()
 
     @Transaction
     suspend fun ensureInitialized(

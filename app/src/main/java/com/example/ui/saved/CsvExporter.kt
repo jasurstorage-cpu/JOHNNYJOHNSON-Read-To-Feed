@@ -35,7 +35,6 @@ object CsvExporter {
         delimiter: Char = DEFAULT_DELIMITER,
         headerColumns: List<String> = HEADER_COLUMNS
     ): String {
-        if (words.isEmpty()) return ""
         val effectiveHeader = if (headerColumns.size == 2) headerColumns else HEADER_COLUMNS
         val sb = StringBuilder(words.size * 48 + 32)
         sb.append(UTF8_BOM)

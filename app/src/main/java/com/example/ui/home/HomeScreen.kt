@@ -84,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -306,6 +307,7 @@ fun HomeScreen(
                 if (isCompactHeight) {
                     CompactHomeLayout(
                         state = state,
+                        displayedRingStageIndex = displayedRingStageIndex,
                         animatedRingProgressState = animatedRingProgressState,
                         animatedWeeklyProgressState = animatedWeeklyProgressState,
                         visibleQuizBonus = visibleQuizBonus,
@@ -320,6 +322,7 @@ fun HomeScreen(
                 } else {
                     SplitEditorialHomeLayout(
                         state = state,
+                        displayedRingStageIndex = displayedRingStageIndex,
                         animatedRingProgressState = animatedRingProgressState,
                         animatedWeeklyProgressState = animatedWeeklyProgressState,
                         visibleQuizBonus = visibleQuizBonus,
@@ -384,6 +387,7 @@ fun HomeScreen(
 @Composable
 private fun SplitEditorialHomeLayout(
     state: HomeUiState.Success,
+    displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
     animatedWeeklyProgressState: State<Float>,
     visibleQuizBonus: QuizBonusEvent?,
@@ -422,6 +426,7 @@ private fun SplitEditorialHomeLayout(
     Column(modifier = Modifier.fillMaxSize()) {
         ParchmentHeaderSection(
             state = state,
+            displayedRingStageIndex = displayedRingStageIndex,
             animatedRingProgressState = animatedRingProgressState,
             animatedWeeklyProgressState = animatedWeeklyProgressState,
             visibleQuizBonus = visibleQuizBonus,
@@ -491,6 +496,7 @@ private fun SplitEditorialHomeLayout(
 @Composable
 private fun CompactHomeLayout(
     state: HomeUiState.Success,
+    displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
     animatedWeeklyProgressState: State<Float>,
     visibleQuizBonus: QuizBonusEvent?,
@@ -542,6 +548,7 @@ private fun CompactHomeLayout(
         item(key = "compact_parchment_header", contentType = "parchment_header") {
             ParchmentHeaderSection(
                 state = state,
+                displayedRingStageIndex = displayedRingStageIndex,
                 animatedRingProgressState = animatedRingProgressState,
                 animatedWeeklyProgressState = animatedWeeklyProgressState,
                 visibleQuizBonus = visibleQuizBonus,
@@ -609,6 +616,7 @@ private fun CompactHomeLayout(
 @Composable
 private fun ParchmentHeaderSection(
     state: HomeUiState.Success,
+    displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
     animatedWeeklyProgressState: State<Float>,
     visibleQuizBonus: QuizBonusEvent?,
@@ -626,6 +634,7 @@ private fun ParchmentHeaderSection(
             )
     ) {
         ReedToFeedTopBar(
+            displayedRingStageIndex = displayedRingStageIndex,
             animatedRingProgressState = animatedRingProgressState,
             onCookieJarClick = onCookieJarClick
         )
@@ -652,12 +661,14 @@ private fun ParchmentHeaderSection(
 
 @Composable
 private fun ReedToFeedTopBar(
+    displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
     onCookieJarClick: () -> Unit
 ) {
     val ringAccent = WarmEditorialColors.InkBlack
     val ringTrack = remember(ringAccent) { ringAccent.copy(alpha = 0.20f) }
     val ringDescription = stringResource(R.string.home_rabbit_logo_desc)
+    val stageStateDescription = "Stage ${displayedRingStageIndex + 1}"
 
     Row(
         modifier = Modifier
@@ -697,7 +708,10 @@ private fun ReedToFeedTopBar(
                     .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onCookieJarClick)
-                    .semantics { contentDescription = ringDescription }
+                    .semantics {
+                        contentDescription = ringDescription
+                        stateDescription = stageStateDescription
+                    }
                     .testTag("home_rabbit_ring_button")
             ) {
                 ReedSurface(

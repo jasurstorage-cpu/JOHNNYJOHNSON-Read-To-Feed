@@ -137,24 +137,33 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             coroutineScope.launch {
-                val jsonResult = viewModel.buildBackupJson()
-                if (jsonResult.isFailure) {
-                    viewModel.reportExportResult(success = false)
-                    return@launch
-                }
-                val writeResult = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val outputStream = runCatching {
-                            context.contentResolver.openOutputStream(uri, "wt")
-                        }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
-                            ?: error("Unable to open backup output stream")
-                        outputStream.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
-                            writer.write(jsonResult.getOrThrow())
-                            writer.flush()
+                var reported = false
+                try {
+                    val jsonResult = viewModel.buildBackupJson()
+                    if (jsonResult.isFailure) {
+                        viewModel.reportExportResult(success = false)
+                        reported = true
+                        return@launch
+                    }
+                    val writeResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val outputStream = runCatching {
+                                context.contentResolver.openOutputStream(uri, "wt")
+                            }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
+                                ?: error("Unable to open backup output stream")
+                            outputStream.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
+                                writer.write(jsonResult.getOrThrow())
+                                writer.flush()
+                            }
                         }
                     }
+                    viewModel.reportExportResult(success = writeResult.isSuccess)
+                    reported = true
+                } finally {
+                    if (!reported) {
+                        viewModel.clearBackupBusy()
+                    }
                 }
-                viewModel.reportExportResult(success = writeResult.isSuccess)
             }
         }
     }
@@ -555,7 +564,8 @@ fun SettingsScreen(
                                     BorderStroke(1.dp, ReedTheme.colors.cardBorder)
                                 },
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
+                                    .reedMinTouchTarget()
                                     .testTag("settings_text_size_${sizeOption.shortLabel}")
                             ) {
                                 Box(
@@ -1185,7 +1195,7 @@ fun SettingsScreen(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(ReedTheme.colors.scrim)
                 .pointerInput(Unit) { detectTapGestures { viewModel.cancelPendingRestore() } }
                 .padding(horizontal = 24.dp)
                 .testTag("restore_confirm_backdrop")
@@ -1535,9 +1545,7 @@ private fun ApiKeySection(
     var isKeyVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(savedKey) {
-        if (apiKeyInput.isEmpty() && savedKey.isNotEmpty()) {
-            apiKeyInput = savedKey
-        }
+        apiKeyInput = savedKey
     }
 
     SettingsSectionGroup(

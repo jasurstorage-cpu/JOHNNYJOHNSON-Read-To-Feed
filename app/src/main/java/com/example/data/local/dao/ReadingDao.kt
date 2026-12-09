@@ -137,7 +137,7 @@ interface ReadingDao {
     suspend fun insertReadings(readings: List<ReadingEntity>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertReadingsIfAbsent(readings: List<ReadingEntity>)
+    suspend fun insertReadingsIfAbsent(readings: List<ReadingEntity>): List<Long>
 
     @Query("DELETE FROM readings WHERE id = :id")
     suspend fun deleteReadingById(id: String)

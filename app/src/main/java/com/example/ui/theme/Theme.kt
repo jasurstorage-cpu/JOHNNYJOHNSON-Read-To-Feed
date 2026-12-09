@@ -156,7 +156,7 @@ fun MyApplicationTheme(
         }
     }
 
-    val effectiveSnowEnabled = winterSnowEnabled && !reducedMotion && appTheme == AppTheme.WARM_CHARCOAL
+    val effectiveSnowEnabled = winterSnowEnabled && appTheme == AppTheme.WARM_CHARCOAL
 
     CompositionLocalProvider(
         LocalAppColors provides palette,
@@ -182,6 +182,11 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     val surface by animateColorAsState(targetPalette.surface, animSpec, label = "surface")
     val cardSurface by animateColorAsState(targetPalette.cardSurface, animSpec, label = "cardSurface")
     val surfaceSoft by animateColorAsState(targetPalette.surfaceSoft, animSpec, label = "surfaceSoft")
+    val textPrimary by animateColorAsState(targetPalette.textPrimary, animSpec, label = "textPrimary")
+    val textSecondary by animateColorAsState(targetPalette.textSecondary, animSpec, label = "textSecondary")
+    val accentDark by animateColorAsState(targetPalette.accentDark, animSpec, label = "accentDark")
+    val onAccentDark by animateColorAsState(targetPalette.onAccentDark, animSpec, label = "onAccentDark")
+    val cardBorder by animateColorAsState(targetPalette.cardBorder, animSpec, label = "cardBorder")
 
     return targetPalette.copy(
         headerBackground = headerBackground,
@@ -189,6 +194,11 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
         sheetBackground = sheetBackground,
         surface = surface,
         cardSurface = cardSurface,
-        surfaceSoft = surfaceSoft
+        surfaceSoft = surfaceSoft,
+        textPrimary = textPrimary,
+        textSecondary = textSecondary,
+        accentDark = accentDark,
+        onAccentDark = onAccentDark,
+        cardBorder = cardBorder
     )
 }

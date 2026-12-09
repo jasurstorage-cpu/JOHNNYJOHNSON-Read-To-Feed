@@ -213,12 +213,6 @@ class MainActivity : ComponentActivity() {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
 
-                        val createReadingViewModel: CreateReadingViewModel = viewModel(
-                            factory = CreateReadingViewModel.Factory(
-                                readingRepository = readingRepository,
-                                apiKeyFlow = settingsDataStore.apiKeyFlow
-                            )
-                        )
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
                             factory = SavedVocabularyViewModel.Factory(readingRepository, vocabularyRepository)
                         )
@@ -317,6 +311,12 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(Routes.CREATE_READING) {
+                            val createReadingViewModel: CreateReadingViewModel = viewModel(
+                                factory = CreateReadingViewModel.Factory(
+                                    readingRepository = readingRepository,
+                                    apiKeyFlow = settingsDataStore.apiKeyFlow
+                                )
+                            )
                             CreateReadingScreen(
                                 viewModel = createReadingViewModel,
                                 onBackClick = navigator::popBackStack,
@@ -380,7 +380,7 @@ class MainActivity : ComponentActivity() {
                             var quizEarnedCookies by remember(readingId) { mutableStateOf<Int?>(null) }
                             var quizBlockedByAntiClicker by remember(readingId) { mutableStateOf(false) }
                             val matchingQuizEvent = latestBonusEvent?.takeIf {
-                                it.readingId == readingId && !it.isReviewBonus
+                                it.readingId == readingId
                             }
                             if (matchingQuizEvent != null) {
                                 if (matchingQuizEvent.blockedByAntiClicker) {
@@ -580,11 +580,14 @@ class MainActivity : ComponentActivity() {
                             val isSnowSuppressedRoute = currentRoute != null && (
                                 currentRoute == Routes.READER ||
                                     currentRoute == Routes.SESSION_REVIEW ||
+                                    currentRoute == Routes.HISTORY_DETAIL ||
                                     currentRoute.startsWith("reader_screen/") ||
-                                    currentRoute.startsWith("session_review/")
+                                    currentRoute.startsWith("session_review/") ||
+                                    currentRoute.startsWith("history_detail/")
                                 )
                             if (
                                 LocalWinterSnowEnabled.current &&
+                                !reducedMotion &&
                                 appTheme == AppTheme.WARM_CHARCOAL &&
                                 !isSnowSuppressedRoute
                             ) {

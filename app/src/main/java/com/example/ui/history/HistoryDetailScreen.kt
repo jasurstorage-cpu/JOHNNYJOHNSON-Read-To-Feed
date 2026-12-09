@@ -105,10 +105,10 @@ fun HistoryDetailScreen(
     val hasExplanations = remember(questions) {
         questions.any { it.explanation.isNotBlank() }
     }
-    var activeReviewTicks by remember(reading.id, hasExplanations) { mutableIntStateOf(0) }
+    var activeReviewTicks by remember(reading.id) { mutableIntStateOf(0) }
     var trackerRef by remember { mutableStateOf<com.example.ui.common.StudySessionTracker?>(null) }
     val studyTracker = rememberStudySessionTracker(
-        sessionKey = reading.id to hasExplanations,
+        sessionKey = reading.id,
         onActiveTick = {
             if (hasExplanations) {
                 activeReviewTicks += 1
@@ -137,7 +137,7 @@ fun HistoryDetailScreen(
     }
     LaunchedEffect(reading.id, hasExplanations, correctCount, questions.size) {
         if (hasExplanations && questions.isNotEmpty() &&
-            correctCount == 10 && correctCount == questions.size
+            correctCount == questions.size
         ) {
             onPerfectScoreReviewReady?.invoke(correctCount, questions.size)
         }

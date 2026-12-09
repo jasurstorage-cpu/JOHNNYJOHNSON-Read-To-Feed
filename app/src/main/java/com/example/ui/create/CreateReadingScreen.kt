@@ -140,7 +140,7 @@ fun CreateReadingScreen(
             modifier = Modifier.testTag("create_screen_title")
         )
 
-        if (!uiState.hasApiKey) {
+        if (uiState.hasApiKey == false) {
             Spacer(modifier = Modifier.height(20.dp))
             ReedSurface(
                 shape = RoundedCornerShape(16.dp),

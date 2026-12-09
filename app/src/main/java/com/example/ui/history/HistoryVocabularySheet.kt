@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -94,6 +95,7 @@ internal fun HistoryVocabularySheet(
                     }
                 }
         ) {
+            val listState = rememberLazyListState()
             ReedSurface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = ReedTheme.colors.surface,
@@ -102,9 +104,11 @@ internal fun HistoryVocabularySheet(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .fillMaxHeight(0.62f)
-                    .pointerInput(Unit) {
+                    .pointerInput(listState) {
                         detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount > 18f) {
+                            val isAtTop = listState.firstVisibleItemIndex == 0 &&
+                                listState.firstVisibleItemScrollOffset == 0
+                            if (isAtTop && dragAmount > 18f) {
                                 onDismiss()
                             }
                         }
@@ -188,6 +192,7 @@ internal fun HistoryVocabularySheet(
                         }
                     } else {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -332,7 +337,7 @@ private fun HistoryEditVocabularyModal(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(ReedTheme.colors.scrim)
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
             .imePadding()
             .padding(horizontal = 24.dp)

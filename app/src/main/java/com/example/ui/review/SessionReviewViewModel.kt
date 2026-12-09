@@ -44,7 +44,7 @@ data class SessionReviewUiState(
  *    persisting results to Room DB, and exposes [retrySessionAnalysis] when offline or failed.
  */
 class SessionReviewViewModel(
-    private val readingId: String,
+    val readingId: String,
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository,
     private val geminiApiClient: GeminiApiClient? = null,

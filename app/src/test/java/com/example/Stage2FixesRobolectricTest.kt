@@ -259,7 +259,10 @@ class Stage2FixesRobolectricTest {
                     level = TopikLevel.LEVEL_4.displayName,
                     passage = "백업 본문입니다.",
                     createdAt = now,
-                    quizBonusClaimed = true
+                    quizBonusClaimed = true,
+                    studySeconds = 360L,
+                    reviewBonusClaimed = true,
+                    reviewActiveSeconds = 95L
                 )
             )
             db.questionDao().insertQuestion(
@@ -342,14 +345,18 @@ class Stage2FixesRobolectricTest {
             val firstOutcome = manager.restoreFromPayload(payload, nowMillis = now).getOrThrow()
             assertFalse(firstOutcome.alreadyImported)
 
-            // 4. Verify all Room tables and non-sensitive prefs merged, API key preserved!
-            assertEquals(1, db.readingDao().getAllReadingsOnce().size)
-            assertEquals(true, db.readingDao().isQuizBonusClaimed(readingId))
+            // 4. Verify all Room tables (including review bonus fields) and non-sensitive prefs merged, API key preserved!
+            val restoredReading = db.readingDao().getAllReadingsOnce().single()
+            assertEquals(true, restoredReading.quizBonusClaimed)
+            assertEquals(true, restoredReading.reviewBonusClaimed)
+            assertEquals(95L, restoredReading.reviewActiveSeconds)
+            assertEquals(360L, restoredReading.studySeconds)
             assertEquals("Agent 2 explanation", db.questionDao().getAllQuestionsOnce().single().explanation)
             assertEquals(1, db.userProgressDao().getAllProgressOnce().size)
             assertEquals("backup", db.vocabularyDao().getAllVocabularyOnce().single().translation)
             assertEquals(11, db.studyStatsDao().getStats()!!.totalCookies)
             assertEquals(listOf(todayStr), db.studyStatsDao().getAllQualifiedDatesOnce())
+            assertEquals(true, db.studyStatsDao().isBackupImported(payload.effectiveBackupKey()))
             assertEquals(AppTheme.WARM_CHARCOAL, dataStore.appThemeFlow.first())
             assertEquals(AppLanguage.RUSSIAN, dataStore.languageFlow.first())
             assertEquals(newSecretKey, dataStore.apiKeyFlow.first())
@@ -359,6 +366,43 @@ class Stage2FixesRobolectricTest {
             assertTrue(duplicateOutcome.alreadyImported)
             assertEquals(11, db.studyStatsDao().getStats()!!.totalCookies)
             assertEquals(1, db.vocabularyDao().getAllVocabularyOnce().size)
+
+            // 6. Re-importing a brand-new export (different backupId) containing the SAME already-existing reading
+            // must NOT inflate totalCookies, totalStudySeconds, or articlesReadCount
+            val freshExportSameReadings = payload.copy(backupId = "new-uuid-same-readings")
+            val overlapOutcome = manager.restoreFromPayload(freshExportSameReadings, nowMillis = now).getOrThrow()
+            assertFalse(overlapOutcome.alreadyImported)
+            val afterOverlap = db.studyStatsDao().getStats()!!
+            assertEquals(11, afterOverlap.totalCookies)
+            assertEquals(360L, afterOverlap.totalStudySeconds)
+            assertEquals(1, afterOverlap.articlesReadCount)
+
+            // 7. Merging when current.lastResetWeekId is stale must run weekly rollover (reset weeklyCookies)
+            db.studyStatsDao().upsert(
+                afterOverlap.copy(
+                    weeklyCookies = 25,
+                    weeklyValidArticlesCount = 2,
+                    weeklySealClaimed = false,
+                    weeklyStreakCount = 2,
+                    spareCarrotsCount = 1,
+                    lastResetWeekId = "2020-W01"
+                )
+            )
+            val staleMergePayload = payload.copy(
+                backupId = "new-uuid-rollover-check",
+                studyStats = payload.studyStats?.copy(
+                    weeklyCookies = 0,
+                    weeklyValidArticlesCount = 0,
+                    lastResetWeekId = "2020-W01"
+                )
+            )
+            manager.restoreFromPayload(staleMergePayload, nowMillis = now).getOrThrow()
+            val afterRollover = db.studyStatsDao().getStats()!!
+            assertEquals(0, afterRollover.weeklyCookies)
+            assertEquals(0, afterRollover.weeklyValidArticlesCount)
+            assertEquals(LocalDayUtil.studyIsoWeekId(now), afterRollover.lastResetWeekId)
+            assertEquals(0, afterRollover.weeklyStreakCount)
+            assertEquals(0, afterRollover.spareCarrotsCount)
         }
     }
 

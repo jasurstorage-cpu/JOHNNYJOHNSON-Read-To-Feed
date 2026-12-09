@@ -272,6 +272,42 @@ class ArticleStatusAndMigrationTest {
     }
 
     @Test
+    fun `MIGRATION_7_8 creates imported_backups table with primary key`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dbName = "migration_7_8_test.db"
+        context.deleteDatabase(dbName)
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(7) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE `readings` (`id` TEXT NOT NULL PRIMARY KEY)")
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        try {
+            val db = helper.writableDatabase
+            TopikDatabase.MIGRATION_7_8.migrate(db)
+            db.execSQL("INSERT OR IGNORE INTO `imported_backups` (`backupKey`, `importedAt`) VALUES ('bk-1', 1000)")
+            db.execSQL("INSERT OR IGNORE INTO `imported_backups` (`backupKey`, `importedAt`) VALUES ('bk-1', 2000)")
+            db.query("SELECT backupKey, importedAt FROM imported_backups").use { cursor ->
+                assertEquals(1, cursor.count)
+                assertTrue(cursor.moveToFirst())
+                assertEquals("bk-1", cursor.getString(0))
+                assertEquals(1000L, cursor.getLong(1))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
     fun `ReadingDao summaries report New, InProgress, Completed states and per-article studySeconds`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)

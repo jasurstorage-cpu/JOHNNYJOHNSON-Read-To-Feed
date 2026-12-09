@@ -3,6 +3,7 @@ package com.example.data.backup
 import androidx.room.withTransaction
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.TopikDatabase
+import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
@@ -10,6 +11,9 @@ import com.example.data.local.entity.StudyStatsEntity
 import com.example.data.local.entity.UserProgressEntity
 import com.example.data.local.entity.VocabularyEntity
 import com.example.data.remote.fallback.TopikSeedData
+import com.example.domain.model.StudyProgressCalculator
+import com.example.domain.model.TopikLevel
+import com.example.domain.model.WeeklyRolloverResult
 import com.example.ui.common.LocalDayUtil
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +53,8 @@ data class ReadingBackupDto(
     val createdAt: Long,
     val quizBonusClaimed: Boolean = false,
     val studySeconds: Long = 0L,
+    val reviewBonusClaimed: Boolean = false,
+    val reviewActiveSeconds: Long = 0L,
     val isSample: Boolean = false
 ) {
     fun toEntity(): ReadingEntity = ReadingEntity(
@@ -59,7 +65,9 @@ data class ReadingBackupDto(
         passage = passage,
         createdAt = createdAt,
         quizBonusClaimed = quizBonusClaimed,
-        studySeconds = studySeconds.coerceAtLeast(0L)
+        studySeconds = studySeconds.coerceAtLeast(0L),
+        reviewBonusClaimed = reviewBonusClaimed,
+        reviewActiveSeconds = reviewActiveSeconds.coerceAtLeast(0L)
     )
 
     companion object {
@@ -72,6 +80,8 @@ data class ReadingBackupDto(
             createdAt = entity.createdAt,
             quizBonusClaimed = entity.quizBonusClaimed,
             studySeconds = entity.studySeconds,
+            reviewBonusClaimed = entity.reviewBonusClaimed,
+            reviewActiveSeconds = entity.reviewActiveSeconds,
             isSample = entity.id == TopikSeedData.SAMPLE_READING_ID
         )
     }
@@ -350,14 +360,15 @@ class BackupManager(
             runCatching {
                 validatePayload(payload)
                 val backupKey = payload.effectiveBackupKey()
-                val alreadyImported = dataStore.isBackupAlreadyImported(backupKey)
+                val legacyAlreadyImported = dataStore.isBackupAlreadyImported(backupKey)
 
                 val readingEntities = payload.readings.map(ReadingBackupDto::toEntity)
                 val questionEntities = payload.questions.map(QuestionBackupDto::toEntity)
                 val progressEntities = payload.userProgress.map(UserProgressBackupDto::toEntity)
+                val progressByReadingId = progressEntities.associateBy { it.readingId }
                 val incomingVocab = payload.vocabulary.map(VocabularyBackupDto::toEntity)
                 val backupStats = payload.studyStats?.toEntity()
-                val currentWeekId = LocalDayUtil.localIsoWeekId(nowMillis)
+                val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis)
 
                 val qualifiedDatesSet = LinkedHashSet<String>()
                 for (date in payload.qualifiedStudyDates) {
@@ -373,9 +384,23 @@ class BackupManager(
                 }
                 val qualifiedEntities = qualifiedDatesSet.map { QualifiedStudyDayEntity(date = it) }
 
-                database.withTransaction {
-                    if (readingEntities.isNotEmpty()) {
+                val alreadyImported = database.withTransaction {
+                    val insertedBackupRow = database.studyStatsDao().insertImportedBackupIfAbsent(
+                        ImportedBackupEntity(
+                            backupKey = backupKey,
+                            importedAt = nowMillis
+                        )
+                    )
+                    val wasAlreadyImported = legacyAlreadyImported || insertedBackupRow == -1L
+
+                    val existingReadingCountBefore = database.readingDao().getReadingCount()
+                    val insertedRowIds = if (readingEntities.isNotEmpty()) {
                         database.readingDao().insertReadingsIfAbsent(readingEntities)
+                    } else {
+                        emptyList()
+                    }
+                    val newlyInsertedReadings = readingEntities.filterIndexed { index, _ ->
+                        insertedRowIds.getOrNull(index)?.let { it != -1L } == true
                     }
                     if (questionEntities.isNotEmpty()) {
                         database.questionDao().insertQuestionsIfAbsent(questionEntities)
@@ -403,20 +428,24 @@ class BackupManager(
                     if (qualifiedEntities.isNotEmpty()) {
                         database.studyStatsDao().insertQualifiedDaysIfAbsent(qualifiedEntities)
                     }
-                    if (!alreadyImported && backupStats != null) {
+                    if (!wasAlreadyImported && backupStats != null) {
                         val current = database.studyStatsDao().getStats()
                         val merged = mergeStudyStats(
                             current = current,
                             backup = backupStats,
+                            totalBackupReadings = readingEntities.size,
+                            newlyInsertedReadings = newlyInsertedReadings,
+                            progressByReadingId = progressByReadingId,
+                            hadLocalReadings = existingReadingCountBefore > 0,
                             currentWeekId = currentWeekId,
                             nowMillis = nowMillis
                         )
                         database.studyStatsDao().upsert(merged)
                     }
+                    wasAlreadyImported
                 }
 
                 if (!alreadyImported) {
-                    dataStore.markBackupImported(backupKey)
                     val prefs = payload.preferences
                     if (prefs != null) {
                         dataStore.restoreNonSensitivePreferences(prefs)
@@ -430,43 +459,173 @@ class BackupManager(
     private fun mergeStudyStats(
         current: StudyStatsEntity?,
         backup: StudyStatsEntity,
+        totalBackupReadings: Int,
+        newlyInsertedReadings: List<ReadingEntity>,
+        progressByReadingId: Map<String, UserProgressEntity>,
+        hadLocalReadings: Boolean,
         currentWeekId: String,
         nowMillis: Long
     ): StudyStatsEntity {
-        val backupWeeklyForCurrentWeek = if (backup.lastResetWeekId == currentWeekId) {
-            backup.weeklyCookies.coerceAtLeast(0)
+        val backupRolledBack = StudyProgressCalculator.isClockRolledBack(nowMillis, backup.maxObservedEpochMillis)
+        val backupRollover = if (backupRolledBack) {
+            WeeklyRolloverResult(
+                weeklyCookies = backup.weeklyCookies.coerceAtLeast(0),
+                weeklyValidArticlesCount = backup.weeklyValidArticlesCount.coerceAtLeast(0),
+                weeklySealClaimed = backup.weeklySealClaimed,
+                weeklyStreakCount = backup.weeklyStreakCount.coerceAtLeast(0),
+                spareCarrotsCount = backup.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS),
+                lastResetWeekId = backup.lastResetWeekId.ifEmpty { currentWeekId },
+                rolledOver = false
+            )
         } else {
-            0
+            StudyProgressCalculator.evaluateWeeklyRollover(
+                lastResetWeekId = backup.lastResetWeekId,
+                currentWeekId = currentWeekId,
+                weeklyCookies = backup.weeklyCookies,
+                weeklyValidArticlesCount = backup.weeklyValidArticlesCount,
+                weeklySealClaimed = backup.weeklySealClaimed,
+                weeklyStreakCount = backup.weeklyStreakCount,
+                spareCarrotsCount = backup.spareCarrotsCount
+            )
         }
+
         if (current == null) {
             return backup.copy(
                 id = StudyStatsEntity.SINGLETON_ID,
-                weeklyCookies = backupWeeklyForCurrentWeek,
-                lastResetWeekId = currentWeekId,
+                weeklyCookies = backupRollover.weeklyCookies,
+                weeklyValidArticlesCount = backupRollover.weeklyValidArticlesCount,
+                weeklySealClaimed = backupRollover.weeklySealClaimed,
+                weeklyStreakCount = backupRollover.weeklyStreakCount,
+                spareCarrotsCount = backupRollover.spareCarrotsCount,
+                lastResetWeekId = backupRollover.lastResetWeekId,
+                maxObservedEpochMillis = maxOf(backup.maxObservedEpochMillis, nowMillis),
                 updatedAt = maxOf(backup.updatedAt, nowMillis)
             )
         }
-        val currentWeeklyForCurrentWeek = if (
-            current.lastResetWeekId.isEmpty() || current.lastResetWeekId == currentWeekId
-        ) {
-            current.weeklyCookies.coerceAtLeast(0)
+
+        val currentRolledBack = StudyProgressCalculator.isClockRolledBack(nowMillis, current.maxObservedEpochMillis)
+        val currentRollover = if (currentRolledBack) {
+            WeeklyRolloverResult(
+                weeklyCookies = current.weeklyCookies.coerceAtLeast(0),
+                weeklyValidArticlesCount = current.weeklyValidArticlesCount.coerceAtLeast(0),
+                weeklySealClaimed = current.weeklySealClaimed,
+                weeklyStreakCount = current.weeklyStreakCount.coerceAtLeast(0),
+                spareCarrotsCount = current.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS),
+                lastResetWeekId = current.lastResetWeekId.ifEmpty { currentWeekId },
+                rolledOver = false
+            )
         } else {
-            0
+            StudyProgressCalculator.evaluateWeeklyRollover(
+                lastResetWeekId = current.lastResetWeekId,
+                currentWeekId = currentWeekId,
+                weeklyCookies = current.weeklyCookies,
+                weeklyValidArticlesCount = current.weeklyValidArticlesCount,
+                weeklySealClaimed = current.weeklySealClaimed,
+                weeklyStreakCount = current.weeklyStreakCount,
+                spareCarrotsCount = current.spareCarrotsCount
+            )
         }
+
+        val isDisjointMerge = hadLocalReadings &&
+            totalBackupReadings > 0 &&
+            newlyInsertedReadings.size == totalBackupReadings
+
+        val newStudySeconds = newlyInsertedReadings.sumOf { it.studySeconds.coerceAtLeast(0L) }
+        val newCompletedReadings = newlyInsertedReadings.filter { it.quizBonusClaimed }
+        val newArticlesReadCount = newCompletedReadings.size
+        val newLevel4PlusCount = newCompletedReadings.count { reading ->
+            val score = progressByReadingId[reading.id]?.score ?: 0
+            val level = TopikLevel.fromDisplayName(reading.level)
+            score >= StudyProgressCalculator.LEVEL_GATE_MIN_SCORE &&
+                (level == TopikLevel.LEVEL_4 || level == TopikLevel.LEVEL_5_6)
+        }
+        val newLevel56Count = newCompletedReadings.count { reading ->
+            val score = progressByReadingId[reading.id]?.score ?: 0
+            val level = TopikLevel.fromDisplayName(reading.level)
+            score >= StudyProgressCalculator.LEVEL_GATE_MIN_SCORE &&
+                level == TopikLevel.LEVEL_5_6
+        }
+
+        val curTotalSeconds = current.totalStudySeconds.coerceAtLeast(0L)
+        val bakTotalSeconds = backup.totalStudySeconds.coerceAtLeast(0L)
+        val curTotalCookies = current.totalCookies.coerceAtLeast(0)
+        val bakTotalCookies = backup.totalCookies.coerceAtLeast(0)
+        val curArticles = current.articlesReadCount.coerceAtLeast(0)
+        val bakArticles = backup.articlesReadCount.coerceAtLeast(0)
+        val curL4Plus = current.completedLevel4PlusCount.coerceAtLeast(0)
+        val bakL4Plus = backup.completedLevel4PlusCount.coerceAtLeast(0)
+        val curL56 = current.completedLevel56Count.coerceAtLeast(0)
+        val bakL56 = backup.completedLevel56Count.coerceAtLeast(0)
+
+        val mergedTotalSeconds: Long
+        val mergedTotalCookies: Int
+        val mergedArticlesRead: Int
+        val mergedL4Plus: Int
+        val mergedL56: Int
+        val mergedWeeklyCookies: Int
+        val mergedWeeklyValidArticles: Int
+
+        when {
+            isDisjointMerge -> {
+                val backupEarnedCookies = if (curTotalCookies >= StudyProgressCalculator.WELCOME_BITE_COOKIES &&
+                    bakTotalCookies >= StudyProgressCalculator.WELCOME_BITE_COOKIES
+                ) {
+                    bakTotalCookies - StudyProgressCalculator.WELCOME_BITE_COOKIES
+                } else {
+                    bakTotalCookies
+                }
+                mergedTotalSeconds = curTotalSeconds + bakTotalSeconds
+                mergedTotalCookies = curTotalCookies + backupEarnedCookies
+                mergedArticlesRead = curArticles + bakArticles
+                mergedL4Plus = curL4Plus + bakL4Plus
+                mergedL56 = curL56 + bakL56
+                mergedWeeklyCookies = currentRollover.weeklyCookies + backupRollover.weeklyCookies
+                mergedWeeklyValidArticles = currentRollover.weeklyValidArticlesCount +
+                    backupRollover.weeklyValidArticlesCount
+            }
+
+            newlyInsertedReadings.isNotEmpty() && hadLocalReadings -> {
+                // Partial overlap: add only deltas from genuinely newly inserted readings
+                // and never double-count already-present articles' cookies or stats.
+                mergedTotalSeconds = maxOf(curTotalSeconds + newStudySeconds, bakTotalSeconds)
+                mergedTotalCookies = maxOf(curTotalCookies, bakTotalCookies)
+                mergedArticlesRead = maxOf(curArticles + newArticlesReadCount, bakArticles)
+                mergedL4Plus = maxOf(curL4Plus + newLevel4PlusCount, bakL4Plus)
+                mergedL56 = maxOf(curL56 + newLevel56Count, bakL56)
+                mergedWeeklyCookies = maxOf(currentRollover.weeklyCookies, backupRollover.weeklyCookies)
+                mergedWeeklyValidArticles = maxOf(
+                    currentRollover.weeklyValidArticlesCount,
+                    backupRollover.weeklyValidArticlesCount
+                )
+            }
+
+            else -> {
+                // Full overlap (0 newly inserted) or restore onto an empty local library:
+                // keep the higher watermark without inflating any cumulative counter.
+                mergedTotalSeconds = maxOf(curTotalSeconds, bakTotalSeconds)
+                mergedTotalCookies = maxOf(curTotalCookies, bakTotalCookies)
+                mergedArticlesRead = maxOf(curArticles, bakArticles)
+                mergedL4Plus = maxOf(curL4Plus, bakL4Plus)
+                mergedL56 = maxOf(curL56, bakL56)
+                mergedWeeklyCookies = maxOf(currentRollover.weeklyCookies, backupRollover.weeklyCookies)
+                mergedWeeklyValidArticles = maxOf(
+                    currentRollover.weeklyValidArticlesCount,
+                    backupRollover.weeklyValidArticlesCount
+                )
+            }
+        }
+
         val latestStreakDate = maxIsoDate(current.lastStreakDate, backup.lastStreakDate)
         val latestQualifiedDate = maxIsoDate(current.lastQualifiedStreakDate, backup.lastQualifiedStreakDate)
-        val backupInCurrentWeek = backup.lastResetWeekId == currentWeekId
-        val currentInCurrentWeek = current.lastResetWeekId.isEmpty() || current.lastResetWeekId == currentWeekId
+        val resolvedWeekId = maxIsoDate(currentRollover.lastResetWeekId, backupRollover.lastResetWeekId)
+            .ifEmpty { currentWeekId }
         return StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
-            totalStudySeconds = current.totalStudySeconds.coerceAtLeast(0L) +
-                backup.totalStudySeconds.coerceAtLeast(0L),
-            totalCookies = current.totalCookies.coerceAtLeast(0) +
-                backup.totalCookies.coerceAtLeast(0),
+            totalStudySeconds = mergedTotalSeconds,
+            totalCookies = mergedTotalCookies,
             pendingSeconds = current.pendingSeconds.coerceAtLeast(0L),
-            weeklyCookies = currentWeeklyForCurrentWeek + backupWeeklyForCurrentWeek,
-            articlesReadCount = current.articlesReadCount.coerceAtLeast(0) +
-                backup.articlesReadCount.coerceAtLeast(0),
+            weeklyCookies = mergedWeeklyCookies,
+            articlesReadCount = mergedArticlesRead,
             currentStreakDays = maxOf(
                 current.currentStreakDays.coerceAtLeast(0),
                 backup.currentStreakDays.coerceAtLeast(0)
@@ -481,27 +640,23 @@ class BackupManager(
             ),
             lastStreakDate = latestStreakDate,
             lastQualifiedStreakDate = latestQualifiedDate,
-            lastResetWeekId = currentWeekId,
+            lastResetWeekId = resolvedWeekId,
             lastFirstBiteDate = maxIsoDate(current.lastFirstBiteDate, backup.lastFirstBiteDate),
             maxObservedEpochMillis = maxOf(current.maxObservedEpochMillis, backup.maxObservedEpochMillis, nowMillis),
             topik3BonusesToday = maxOf(current.topik3BonusesToday, backup.topik3BonusesToday),
             lastTopik3BonusDate = maxIsoDate(current.lastTopik3BonusDate, backup.lastTopik3BonusDate),
-            weeklyValidArticlesCount = (if (currentInCurrentWeek) current.weeklyValidArticlesCount.coerceAtLeast(0) else 0) +
-                (if (backupInCurrentWeek) backup.weeklyValidArticlesCount.coerceAtLeast(0) else 0),
-            weeklySealClaimed = (currentInCurrentWeek && current.weeklySealClaimed) ||
-                (backupInCurrentWeek && backup.weeklySealClaimed),
+            weeklyValidArticlesCount = mergedWeeklyValidArticles,
+            weeklySealClaimed = currentRollover.weeklySealClaimed || backupRollover.weeklySealClaimed,
             weeklyStreakCount = maxOf(
-                current.weeklyStreakCount.coerceAtLeast(0),
-                backup.weeklyStreakCount.coerceAtLeast(0)
+                currentRollover.weeklyStreakCount,
+                backupRollover.weeklyStreakCount
             ),
             spareCarrotsCount = maxOf(
-                current.spareCarrotsCount.coerceIn(0, 2),
-                backup.spareCarrotsCount.coerceIn(0, 2)
+                currentRollover.spareCarrotsCount,
+                backupRollover.spareCarrotsCount
             ),
-            completedLevel4PlusCount = current.completedLevel4PlusCount.coerceAtLeast(0) +
-                backup.completedLevel4PlusCount.coerceAtLeast(0),
-            completedLevel56Count = current.completedLevel56Count.coerceAtLeast(0) +
-                backup.completedLevel56Count.coerceAtLeast(0),
+            completedLevel4PlusCount = mergedL4Plus,
+            completedLevel56Count = mergedL56,
             updatedAt = maxOf(current.updatedAt, backup.updatedAt, nowMillis)
         )
     }

@@ -104,10 +104,10 @@ fun FinalExplanationScreen(
     val hasExplanations = remember(uiState.questions) {
         uiState.questions.any { it.explanation.isNotBlank() }
     }
-    var activeReviewTicks by remember(hasExplanations) { mutableIntStateOf(0) }
+    var activeReviewTicks by remember(viewModel.readingId) { mutableIntStateOf(0) }
     var trackerRef by remember { mutableStateOf<com.example.ui.common.StudySessionTracker?>(null) }
     val studyTracker = rememberStudySessionTracker(
-        sessionKey = hasExplanations,
+        sessionKey = viewModel.readingId,
         onActiveTick = {
             if (hasExplanations) {
                 activeReviewTicks += 1
@@ -130,7 +130,7 @@ fun FinalExplanationScreen(
     }
     LaunchedEffect(hasExplanations, uiState.correctCount, uiState.questions.size) {
         if (hasExplanations && uiState.questions.isNotEmpty() &&
-            uiState.correctCount == 10 && uiState.correctCount == uiState.questions.size
+            uiState.correctCount == uiState.questions.size
         ) {
             onPerfectScoreReviewReady?.invoke(uiState.correctCount, uiState.questions.size)
         }
@@ -406,6 +406,7 @@ fun FinalExplanationScreen(
 
             // Half-Screen Vocabulary Bottom Sheet (50% screen height)
             if (sheetProgress > 0.001f) {
+                val vocabListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 ReedSurface(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                     color = FinalReviewColors.Surface,
@@ -417,9 +418,11 @@ fun FinalExplanationScreen(
                         .graphicsLayer {
                             translationY = (1f - sheetProgress) * sheetHeightPx
                         }
-                        .pointerInput(Unit) {
+                        .pointerInput(vocabListState) {
                             detectVerticalDragGestures { _, dragAmount ->
-                                if (dragAmount > 18f) {
+                                val isAtTop = vocabListState.firstVisibleItemIndex == 0 &&
+                                    vocabListState.firstVisibleItemScrollOffset == 0
+                                if (isAtTop && dragAmount > 18f) {
                                     isVocabSheetOpen = false
                                 }
                             }
@@ -500,6 +503,7 @@ fun FinalExplanationScreen(
                             }
                         } else {
                             LazyColumn(
+                                state = vocabListState,
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {

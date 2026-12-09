@@ -222,8 +222,13 @@ fun BunnysCookieJarScreen(
                     .padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val displayedStage = remember(displayedStageIndex, summary.stage) {
+                    RabbitGrowthStage.entries.firstOrNull { it.index == displayedStageIndex }
+                        ?: summary.stage
+                }
                 CookieJarHeroSection(
                     summary = summary,
+                    displayedStage = displayedStage,
                     language = language,
                     animatedRingProgress = animatedRingProgress
                 )
@@ -240,7 +245,7 @@ fun BunnysCookieJarScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 StageLadderSection(
-                    activeStage = summary.stage,
+                    activeStage = displayedStage,
                     language = language
                 )
 
@@ -323,17 +328,18 @@ private fun CookieJarTopBar(
 @Composable
 private fun CookieJarHeroSection(
     summary: StudyProgressSummary,
+    displayedStage: RabbitGrowthStage,
     language: AppLanguage,
     animatedRingProgress: State<Float>
 ) {
     val ringColor = ReedTheme.colors.accentDark
     val trackColor = remember(ringColor) { ringColor.copy(alpha = 0.20f) }
     val secondaryInk = ReedTheme.colors.textSecondary
-    val stageTitle = stringResource(stageFullLabelRes(summary.stage))
-    val stageCookieProgressText = remember(summary.totalCookies, summary.stage, language) {
+    val stageTitle = stringResource(stageFullLabelRes(displayedStage))
+    val stageCookieProgressText = remember(summary.totalCookies, displayedStage, language) {
         StudyProgressCalculator.formatStageCookieProgress(
             totalCookies = summary.totalCookies,
-            stage = summary.stage,
+            stage = displayedStage,
             language = language
         )
     }
@@ -357,7 +363,7 @@ private fun CookieJarHeroSection(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     EditorialLineArtBunny(
-                        stage = summary.stage,
+                        stage = displayedStage,
                         inkColor = ringColor,
                         accentColor = secondaryInk,
                         modifier = Modifier.size(80.dp)

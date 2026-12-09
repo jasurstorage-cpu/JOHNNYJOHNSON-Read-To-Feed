@@ -32,7 +32,7 @@ data class CreateReadingUiState(
     val topic: String = "",
     val selectedLevel: TopikLevel = TopikLevel.LEVEL_4,
     val isGenerating: Boolean = false,
-    val hasApiKey: Boolean = true,
+    val hasApiKey: Boolean? = null,
     val isMissingApiKey: Boolean = false,
     val error: CreateReadingError? = null
 )
@@ -44,7 +44,7 @@ class CreateReadingViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        CreateReadingUiState(hasApiKey = apiKeyFlow == null)
+        CreateReadingUiState(hasApiKey = if (apiKeyFlow == null) true else null)
     )
     val uiState: StateFlow<CreateReadingUiState> = _uiState.asStateFlow()
 

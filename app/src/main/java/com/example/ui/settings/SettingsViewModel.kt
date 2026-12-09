@@ -208,7 +208,12 @@ class SettingsViewModel(
     suspend fun buildBackupJson(): Result<String> {
         val manager = backupManager ?: return Result.failure(IllegalStateException("Backup unavailable"))
         _backupUiState.update { it.copy(isBusy = true, feedback = null) }
-        return manager.exportToJson()
+        return try {
+            manager.exportToJson()
+        } catch (t: Throwable) {
+            _backupUiState.update { it.copy(isBusy = false) }
+            throw t
+        }
     }
 
     fun reportExportResult(success: Boolean) {
@@ -220,6 +225,10 @@ class SettingsViewModel(
         }
     }
 
+    fun clearBackupBusy() {
+        _backupUiState.update { it.copy(isBusy = false) }
+    }
+
     fun prepareRestoreFromJson(rawJson: String) {
         val manager = backupManager ?: run {
             _backupUiState.update { it.copy(isBusy = false, feedback = BackupFeedback.RESTORE_ERROR) }
@@ -227,23 +236,25 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             _backupUiState.update { it.copy(isBusy = true, feedback = null, pendingRestorePayload = null) }
-            val parsed = manager.parseAndValidate(rawJson)
-            if (parsed.isSuccess) {
-                _backupUiState.update {
-                    it.copy(
-                        isBusy = false,
-                        pendingRestorePayload = parsed.getOrThrow(),
-                        feedback = null
-                    )
+            try {
+                val parsed = manager.parseAndValidate(rawJson)
+                if (parsed.isSuccess) {
+                    _backupUiState.update {
+                        it.copy(
+                            pendingRestorePayload = parsed.getOrThrow(),
+                            feedback = null
+                        )
+                    }
+                } else {
+                    _backupUiState.update {
+                        it.copy(
+                            pendingRestorePayload = null,
+                            feedback = BackupFeedback.INVALID_BACKUP_FILE
+                        )
+                    }
                 }
-            } else {
-                _backupUiState.update {
-                    it.copy(
-                        isBusy = false,
-                        pendingRestorePayload = null,
-                        feedback = BackupFeedback.INVALID_BACKUP_FILE
-                    )
-                }
+            } finally {
+                _backupUiState.update { it.copy(isBusy = false) }
             }
         }
     }
@@ -267,28 +278,31 @@ class SettingsViewModel(
         val payload = _backupUiState.value.pendingRestorePayload ?: return
         viewModelScope.launch {
             _backupUiState.update { it.copy(isBusy = true, pendingRestorePayload = null, feedback = null) }
-            val result = manager.restoreFromPayload(payload)
-            if (result.isSuccess) {
-                runCatching {
-                    reminderScheduler?.syncLanguageChannel(dataStore.getLanguage())
-                    reminderScheduler?.syncScheduleAfterSystemEvent()
+            try {
+                val result = manager.restoreFromPayload(payload)
+                if (result.isSuccess) {
+                    runCatching {
+                        reminderScheduler?.syncLanguageChannel(dataStore.getLanguage())
+                        reminderScheduler?.syncScheduleAfterSystemEvent()
+                    }
                 }
-            }
-            val feedback = if (result.isSuccess) {
-                if (result.getOrThrow().alreadyImported) {
-                    BackupFeedback.RESTORE_ALREADY_IMPORTED
+                val feedback = if (result.isSuccess) {
+                    if (result.getOrThrow().alreadyImported) {
+                        BackupFeedback.RESTORE_ALREADY_IMPORTED
+                    } else {
+                        BackupFeedback.RESTORE_SUCCESS
+                    }
                 } else {
-                    BackupFeedback.RESTORE_SUCCESS
+                    BackupFeedback.RESTORE_ERROR
                 }
-            } else {
-                BackupFeedback.RESTORE_ERROR
-            }
-            _backupUiState.update {
-                it.copy(
-                    isBusy = false,
-                    pendingRestorePayload = null,
-                    feedback = feedback
-                )
+                _backupUiState.update {
+                    it.copy(
+                        pendingRestorePayload = null,
+                        feedback = feedback
+                    )
+                }
+            } finally {
+                _backupUiState.update { it.copy(isBusy = false) }
             }
         }
     }
