@@ -14,6 +14,8 @@ import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPreferences
 import com.example.notifications.ReminderScheduler
 import com.example.ui.theme.AppTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.InputStream
+import java.io.OutputStream
 
 enum class OnboardingGateState {
     LOADING,
@@ -205,31 +210,38 @@ class SettingsViewModel(
         }
     }
 
-    suspend fun buildBackupJson(): Result<String> {
-        val manager = backupManager ?: return Result.failure(IllegalStateException("Backup unavailable"))
-        _backupUiState.update { it.copy(isBusy = true, feedback = null) }
-        return try {
-            manager.exportToJson()
-        } catch (t: Throwable) {
-            _backupUiState.update { it.copy(isBusy = false) }
-            throw t
+    fun exportBackup(openStream: () -> OutputStream?) {
+        val manager = backupManager ?: run {
+            _backupUiState.update { it.copy(isBusy = false, feedback = BackupFeedback.EXPORT_ERROR) }
+            return
+        }
+        viewModelScope.launch {
+            _backupUiState.update { it.copy(isBusy = true, feedback = null) }
+            var success = false
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val outputStream = openStream() ?: error("Unable to open backup output stream")
+                    outputStream.use { stream ->
+                        manager.exportToStream(stream)
+                    }
+                }
+                success = result.isSuccess
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                success = false
+            } finally {
+                _backupUiState.update {
+                    it.copy(
+                        isBusy = false,
+                        feedback = if (success) BackupFeedback.EXPORT_SUCCESS else BackupFeedback.EXPORT_ERROR
+                    )
+                }
+            }
         }
     }
 
-    fun reportExportResult(success: Boolean) {
-        _backupUiState.update {
-            it.copy(
-                isBusy = false,
-                feedback = if (success) BackupFeedback.EXPORT_SUCCESS else BackupFeedback.EXPORT_ERROR
-            )
-        }
-    }
-
-    fun clearBackupBusy() {
-        _backupUiState.update { it.copy(isBusy = false) }
-    }
-
-    fun prepareRestoreFromJson(rawJson: String) {
+    fun prepareRestoreFromStream(openStream: () -> InputStream?) {
         val manager = backupManager ?: run {
             _backupUiState.update { it.copy(isBusy = false, feedback = BackupFeedback.RESTORE_ERROR) }
             return
@@ -237,7 +249,12 @@ class SettingsViewModel(
         viewModelScope.launch {
             _backupUiState.update { it.copy(isBusy = true, feedback = null, pendingRestorePayload = null) }
             try {
-                val parsed = manager.parseAndValidate(rawJson)
+                val parsed = withContext(Dispatchers.IO) {
+                    val inputStream = openStream() ?: error("Unable to open backup input stream")
+                    inputStream.use { stream ->
+                        manager.parseAndValidateStream(stream)
+                    }
+                }
                 if (parsed.isSuccess) {
                     _backupUiState.update {
                         it.copy(
@@ -253,10 +270,32 @@ class SettingsViewModel(
                         )
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _backupUiState.update {
+                    it.copy(
+                        pendingRestorePayload = null,
+                        feedback = BackupFeedback.INVALID_BACKUP_FILE
+                    )
+                }
             } finally {
                 _backupUiState.update { it.copy(isBusy = false) }
             }
         }
+    }
+
+    fun reportExportResult(success: Boolean) {
+        _backupUiState.update {
+            it.copy(
+                isBusy = false,
+                feedback = if (success) BackupFeedback.EXPORT_SUCCESS else BackupFeedback.EXPORT_ERROR
+            )
+        }
+    }
+
+    fun clearBackupBusy() {
+        _backupUiState.update { it.copy(isBusy = false) }
     }
 
     fun reportRestoreReadError() {

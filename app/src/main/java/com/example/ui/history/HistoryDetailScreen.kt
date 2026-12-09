@@ -231,9 +231,16 @@ fun HistoryDetailScreen(
                         }
                     }
 
-                    item {
+                    item(
+                        key = "history_article_header",
+                        contentType = "header"
+                    ) {
                         ReedSurface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = if (paragraphs.isEmpty()) {
+                                RoundedCornerShape(16.dp)
+                            } else {
+                                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+                            },
                             color = HistoryEditorialColors.Surface,
                             border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
                             modifier = Modifier.fillMaxWidth()
@@ -257,16 +264,31 @@ fun HistoryDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 ReedDivider(color = HistoryEditorialColors.CardBorder)
-                                Spacer(modifier = Modifier.height(16.dp))
+                            }
+                        }
+                    }
 
-                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    paragraphs.forEach { paragraph ->
-                                        HighlightedParagraphText(
-                                            paragraph = paragraph,
-                                            highlightedPhrases = highlightedPhrases
-                                        )
-                                    }
-                                }
+                    itemsIndexed(
+                        items = paragraphs,
+                        key = { index, _ -> "history_paragraph_$index" },
+                        contentType = { _, _ -> "paragraph" }
+                    ) { index, paragraph ->
+                        val isLast = index == paragraphs.lastIndex
+                        ReedSurface(
+                            shape = if (isLast) {
+                                RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+                            } else {
+                                RoundedCornerShape(12.dp)
+                            },
+                            color = HistoryEditorialColors.Surface,
+                            border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                                HighlightedParagraphText(
+                                    paragraph = paragraph,
+                                    highlightedPhrases = highlightedPhrases
+                                )
                             }
                         }
                     }
@@ -620,7 +642,14 @@ private fun HighlightedParagraphText(
 ) {
     val highlightBg = HistoryEditorialColors.HighlightSurface
     val highlightFg = HistoryEditorialColors.Accent
-    val annotated = remember(paragraph, highlightedPhrases, highlightBg, highlightFg) {
+    val resolvedPhrases = remember(highlightedPhrases) {
+        highlightedPhrases
+            .mapNotNull { rawPhrase ->
+                parseEditorialMarkup(rawPhrase).text.takeIf { it.isNotBlank() }
+            }
+            .distinct()
+    }
+    val annotated = remember(paragraph, resolvedPhrases, highlightBg, highlightFg) {
         val parsed = parseEditorialMarkup(paragraph)
         val plain = parsed.text
         buildAnnotatedString {
@@ -629,14 +658,11 @@ private fun HighlightedParagraphText(
                 background = highlightBg,
                 color = highlightFg
             )
-            highlightedPhrases.forEach { rawPhrase ->
-                val phrase = parseEditorialMarkup(rawPhrase).text
-                if (phrase.isNotBlank()) {
-                    var startIndex = plain.indexOf(phrase)
-                    while (startIndex >= 0) {
-                        addStyle(style, startIndex, startIndex + phrase.length)
-                        startIndex = plain.indexOf(phrase, startIndex + phrase.length)
-                    }
+            resolvedPhrases.forEach { phrase ->
+                var startIndex = plain.indexOf(phrase)
+                while (startIndex >= 0) {
+                    addStyle(style, startIndex, startIndex + phrase.length)
+                    startIndex = plain.indexOf(phrase, startIndex + phrase.length)
                 }
             }
         }

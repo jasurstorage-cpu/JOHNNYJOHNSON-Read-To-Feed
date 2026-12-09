@@ -15,12 +15,20 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.WeeklyRolloverResult
 import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 
 data class RestoreOutcome(
@@ -339,9 +347,40 @@ class BackupManager(
             }
         }
 
+    @OptIn(ExperimentalSerializationApi::class)
+    suspend fun exportToStream(
+        outputStream: OutputStream,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            val payload = exportBackupPayload(nowMillis)
+            val buffered = if (outputStream is BufferedOutputStream) {
+                outputStream
+            } else {
+                BufferedOutputStream(outputStream)
+            }
+            backupJson.encodeToStream(payload, buffered)
+            buffered.flush()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
     suspend fun parseAndValidate(rawJson: String): Result<BackupPayload> =
         withContext(ioDispatcher) {
             parseAndValidateSync(rawJson, backupJson)
+        }
+
+    suspend fun parseAndValidateStream(inputStream: InputStream): Result<BackupPayload> =
+        withContext(ioDispatcher) {
+            try {
+                parseAndValidateStreamSync(inputStream, backupJson)
+            } catch (ce: CancellationException) {
+                throw ce
+            }
         }
 
     /**
@@ -690,6 +729,28 @@ class BackupManager(
                 "Backup file must be a valid JSON object"
             }
             val payload = json.decodeFromString<BackupPayload>(trimmed)
+            validatePayload(payload)
+            payload
+        }
+
+        @OptIn(ExperimentalSerializationApi::class)
+        fun parseAndValidateStreamSync(
+            inputStream: InputStream,
+            json: Json = defaultValidatorJson
+        ): Result<BackupPayload> = runCatching {
+            val buffered = if (inputStream is BufferedInputStream) {
+                inputStream
+            } else {
+                BufferedInputStream(inputStream)
+            }
+            buffered.mark(8)
+            val b0 = buffered.read()
+            val b1 = buffered.read()
+            val b2 = buffered.read()
+            if (!(b0 == 0xEF && b1 == 0xBB && b2 == 0xBF)) {
+                buffered.reset()
+            }
+            val payload = json.decodeFromStream<BackupPayload>(buffered)
             validatePayload(payload)
             payload
         }

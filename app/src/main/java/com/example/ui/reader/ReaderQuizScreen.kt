@@ -283,22 +283,10 @@ fun ReaderQuizScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ReedSurface(
-                                shape = CircleShape,
-                                color = ReaderEditorialColors.Surface,
-                                border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
+                            ReaderStopwatchChip(
+                                secondsProvider = { activeSessionSeconds },
                                 modifier = Modifier.testTag("reader_live_stopwatch")
-                            ) {
-                                ReedText(
-                                    text = StudyProgressCalculator.formatStopwatch(activeSessionSeconds),
-                                    style = ReedTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = ReaderEditorialColors.SecondaryText,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                )
-                            }
+                            )
 
                             if (state.reading.isSample) {
                                 ReedSurface(
@@ -521,6 +509,29 @@ fun ReaderQuizScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReaderStopwatchChip(
+    secondsProvider: () -> Long,
+    modifier: Modifier = Modifier
+) {
+    ReedSurface(
+        shape = CircleShape,
+        color = ReaderEditorialColors.Surface,
+        border = BorderStroke(1.dp, ReaderEditorialColors.CardBorder),
+        modifier = modifier
+    ) {
+        ReedText(
+            text = StudyProgressCalculator.formatStopwatch(secondsProvider()),
+            style = ReedTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Medium,
+                fontFeatureSettings = "tnum"
+            ),
+            color = ReaderEditorialColors.SecondaryText,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        )
     }
 }
 

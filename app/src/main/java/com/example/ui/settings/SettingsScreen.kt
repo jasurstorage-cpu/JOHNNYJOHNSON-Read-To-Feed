@@ -52,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,10 +97,6 @@ import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.reedMinTouchTarget
 import com.example.data.backup.BackupManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.nio.charset.StandardCharsets
 import java.text.DateFormat as JavaDateFormat
 import java.text.DateFormatSymbols
 import java.util.Calendar
@@ -124,7 +119,6 @@ fun SettingsScreen(
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
-    val coroutineScope = rememberCoroutineScope()
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
@@ -136,34 +130,11 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            coroutineScope.launch {
-                var reported = false
-                try {
-                    val jsonResult = viewModel.buildBackupJson()
-                    if (jsonResult.isFailure) {
-                        viewModel.reportExportResult(success = false)
-                        reported = true
-                        return@launch
-                    }
-                    val writeResult = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val outputStream = runCatching {
-                                context.contentResolver.openOutputStream(uri, "wt")
-                            }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
-                                ?: error("Unable to open backup output stream")
-                            outputStream.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
-                                writer.write(jsonResult.getOrThrow())
-                                writer.flush()
-                            }
-                        }
-                    }
-                    viewModel.reportExportResult(success = writeResult.isSuccess)
-                    reported = true
-                } finally {
-                    if (!reported) {
-                        viewModel.clearBackupBusy()
-                    }
-                }
+            val resolver = context.contentResolver
+            viewModel.exportBackup {
+                runCatching {
+                    resolver.openOutputStream(uri, "wt")
+                }.getOrNull() ?: resolver.openOutputStream(uri)
             }
         }
     }
@@ -172,19 +143,9 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            coroutineScope.launch {
-                val readResult = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val inputStream = context.contentResolver.openInputStream(uri)
-                            ?: error("Unable to open backup input stream")
-                        inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                    }
-                }
-                if (readResult.isSuccess) {
-                    viewModel.prepareRestoreFromJson(readResult.getOrThrow())
-                } else {
-                    viewModel.reportRestoreReadError()
-                }
+            val resolver = context.contentResolver
+            viewModel.prepareRestoreFromStream {
+                resolver.openInputStream(uri)
             }
         }
     }

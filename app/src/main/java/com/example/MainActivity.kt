@@ -581,9 +581,12 @@ class MainActivity : ComponentActivity() {
                                 currentRoute == Routes.READER ||
                                     currentRoute == Routes.SESSION_REVIEW ||
                                     currentRoute == Routes.HISTORY_DETAIL ||
+                                    currentRoute == Routes.ARTICLE_VOCABULARY ||
+                                    currentRoute == Routes.CREATE_READING ||
                                     currentRoute.startsWith("reader_screen/") ||
                                     currentRoute.startsWith("session_review/") ||
-                                    currentRoute.startsWith("history_detail/")
+                                    currentRoute.startsWith("history_detail/") ||
+                                    currentRoute.startsWith("article_vocabulary/")
                                 )
                             if (
                                 LocalWinterSnowEnabled.current &&

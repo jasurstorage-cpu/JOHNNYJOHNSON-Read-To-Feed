@@ -47,6 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -403,6 +406,55 @@ class Stage2FixesRobolectricTest {
             assertEquals(LocalDayUtil.studyIsoWeekId(now), afterRollover.lastResetWeekId)
             assertEquals(0, afterRollover.weeklyStreakCount)
             assertEquals(0, afterRollover.spareCarrotsCount)
+        }
+    }
+
+    @Test
+    fun backupExportToStreamAndParseAndValidateStreamHandleUtf8BomAndInvalidInput() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val manager = BackupManager(db, dataStore)
+
+        runBlocking {
+            db.readingDao().deleteAllReadings()
+            val now = 1_700_000_000_000L
+            db.readingDao().insertReading(
+                ReadingEntity(
+                    id = "stream-r1",
+                    title = "스트리밍 백업 테스트",
+                    topic = "성능",
+                    level = TopikLevel.LEVEL_4.displayName,
+                    passage = "스트리밍 방식으로 JSON을 내보내고 가져옵니다.",
+                    createdAt = now
+                )
+            )
+
+            val output = ByteArrayOutputStream()
+            assertTrue(manager.exportToStream(output, nowMillis = now).isSuccess)
+            val exportedBytes = output.toByteArray()
+
+            // Round-trip directly from stream
+            val parsedDirect = manager.parseAndValidateStream(ByteArrayInputStream(exportedBytes)).getOrThrow()
+            assertEquals("stream-r1", parsedDirect.readings.single().id)
+
+            // Round-trip with UTF-8 BOM prefix
+            val bomBytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + exportedBytes
+            val parsedBom = manager.parseAndValidateStream(ByteArrayInputStream(bomBytes)).getOrThrow()
+            assertEquals("stream-r1", parsedBom.readings.single().id)
+
+            // Reject invalid JSON stream
+            assertTrue(
+                manager.parseAndValidateStream(
+                    ByteArrayInputStream("{broken".toByteArray(StandardCharsets.UTF_8))
+                ).isFailure
+            )
+            // Reject tiny invalid stream (< 3 bytes)
+            assertTrue(
+                manager.parseAndValidateStream(
+                    ByteArrayInputStream("{}".toByteArray(StandardCharsets.UTF_8))
+                ).isFailure
+            )
         }
     }
 

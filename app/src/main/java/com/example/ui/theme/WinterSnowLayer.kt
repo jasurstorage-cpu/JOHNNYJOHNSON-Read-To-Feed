@@ -1,37 +1,36 @@
 package com.example.ui.theme
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val SNOW_PARTICLE_COUNT = 22
-private const val SNOW_CYCLE_DURATION_MS = 60_000
+private const val SNOW_PARTICLE_COUNT = 14
+private const val SNOW_CYCLE_DURATION_MS = 60_000f
+private const val SNOW_FRAME_INTERVAL_NANOS = 33_333_333L
+private const val SIN_LUT_SIZE = 64
 private const val TWO_PI = (2.0 * PI).toFloat()
 
 @Immutable
@@ -42,7 +41,7 @@ private class SnowFieldData(
     val cyclesY: IntArray,
     val swayCycles: IntArray,
     val swayAmpDps: FloatArray,
-    val phases: FloatArray,
+    val phaseFractions: FloatArray,
     val alphaFactors: FloatArray
 )
 
@@ -53,7 +52,7 @@ private fun createSnowFieldData(): SnowFieldData {
     val cyclesY = IntArray(SNOW_PARTICLE_COUNT)
     val swayCycles = IntArray(SNOW_PARTICLE_COUNT)
     val swayAmpDps = FloatArray(SNOW_PARTICLE_COUNT)
-    val phases = FloatArray(SNOW_PARTICLE_COUNT)
+    val phaseFractions = FloatArray(SNOW_PARTICLE_COUNT)
     val alphaFactors = FloatArray(SNOW_PARTICLE_COUNT)
 
     for (i in 0 until SNOW_PARTICLE_COUNT) {
@@ -67,7 +66,7 @@ private fun createSnowFieldData(): SnowFieldData {
         cyclesY[i] = if (i % 3 == 0) 3 else 2
         swayCycles[i] = 3 + (i % 3)
         swayAmpDps[i] = 8f + h2 * 10f
-        phases[i] = h1 * TWO_PI
+        phaseFractions[i] = h1
         alphaFactors[i] = h3.coerceIn(0f, 1f)
     }
 
@@ -78,17 +77,18 @@ private fun createSnowFieldData(): SnowFieldData {
         cyclesY = cyclesY,
         swayCycles = swayCycles,
         swayAmpDps = swayAmpDps,
-        phases = phases,
+        phaseFractions = phaseFractions,
         alphaFactors = alphaFactors
     )
 }
 
 /**
  * Low-end-optimized winter snowfall overlay for Read To Feed.
- * - Completely disabled (0% CPU/GPU, no InfiniteTransition, no Canvas) when theme != WARM_CHARCOAL,
+ * - Completely disabled (0% CPU/GPU, no frame loop, no Canvas) when theme != WARM_CHARCOAL,
  *   snow is turned off, or Reduced Motion is active.
- * - Observes LifecycleOwner and disposes the InfiniteTransition on ON_PAUSE / ON_STOP.
- * - Pre-allocates primitive arrays and Color arrays; reads progress strictly inside DrawScope.
+ * - Caps frame updates at ~30 FPS via `withFrameNanos` inside `LaunchedEffect(isResumed)` and
+ *   reads progress strictly inside `DrawScope` for zero recompositions per frame.
+ * - Isolates its render layer with `Modifier.graphicsLayer {}` and precomputes a 64-entry sine LUT.
  */
 @Composable
 fun WinterSnowLayer(
@@ -106,35 +106,11 @@ fun WinterSnowLayer(
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
 
-    var pausedOffset by remember { mutableFloatStateOf(0f) }
-
-    val rawProgress = if (isResumed) {
-        val infiniteTransition = rememberInfiniteTransition(label = "winter_snow")
-        val animatedProgress by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = SNOW_CYCLE_DURATION_MS, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "winter_snow_progress"
-        )
-        animatedProgress
-    } else {
-        0f
-    }
-    val latestRawProgress by rememberUpdatedState(rawProgress)
-
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> isResumed = true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    if (isResumed) {
-                        pausedOffset = (pausedOffset + latestRawProgress) % 1f
-                        isResumed = false
-                    }
-                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
                 else -> Unit
             }
         }
@@ -144,8 +120,30 @@ fun WinterSnowLayer(
         }
     }
 
+    val progressState = remember { mutableFloatStateOf(0f) }
+    val progressProvider = remember(progressState) { { progressState.floatValue } }
+
+    LaunchedEffect(isResumed) {
+        if (!isResumed) return@LaunchedEffect
+        var lastFrameNanos = withInfiniteAnimationFrameNanos { it }
+        while (isActive) {
+            val frameNanos = withInfiniteAnimationFrameNanos { it }
+            val deltaNanos = frameNanos - lastFrameNanos
+            if (deltaNanos >= SNOW_FRAME_INTERVAL_NANOS) {
+                val deltaProgress = (deltaNanos / 1_000_000f) / SNOW_CYCLE_DURATION_MS
+                progressState.floatValue = (progressState.floatValue + (deltaProgress % 1f)) % 1f
+                lastFrameNanos = frameNanos
+            }
+        }
+    }
+
     val snowPalette = ReedTheme.colors
     val fieldData = remember { createSnowFieldData() }
+    val sinLut = remember {
+        FloatArray(SIN_LUT_SIZE) { i ->
+            sin((i.toFloat() / SIN_LUT_SIZE) * TWO_PI)
+        }
+    }
 
     val coreColors = remember(snowPalette.snowParticleColor, snowPalette.snowAlphaMin, snowPalette.snowAlphaMax) {
         val minA = snowPalette.snowAlphaMin
@@ -154,24 +152,12 @@ fun WinterSnowLayer(
             snowPalette.snowParticleColor.copy(alpha = minA + fieldData.alphaFactors[i] * spanA)
         }
     }
-    val rimColors = remember(snowPalette.snowRimColor, snowPalette.snowRimAlpha) {
-        Array(SNOW_PARTICLE_COUNT) { i ->
-            val factor = 0.65f + fieldData.alphaFactors[i] * 0.35f
-            snowPalette.snowRimColor.copy(alpha = snowPalette.snowRimAlpha * factor)
-        }
-    }
 
     WinterSnowCanvas(
         fieldData = fieldData,
         coreColors = coreColors,
-        rimColors = rimColors,
-        progressProvider = {
-            if (isResumed) {
-                (pausedOffset + rawProgress) % 1f
-            } else {
-                pausedOffset
-            }
-        },
+        sinLut = sinLut,
+        progressProvider = progressProvider,
         modifier = modifier.testTag("winter_snow_canvas")
     )
 }
@@ -180,11 +166,15 @@ fun WinterSnowLayer(
 private fun WinterSnowCanvas(
     fieldData: SnowFieldData,
     coreColors: Array<Color>,
-    rimColors: Array<Color>,
+    sinLut: FloatArray,
     progressProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {}
+    ) {
         val p = progressProvider()
         val width = size.width
         val height = size.height
@@ -193,26 +183,19 @@ private fun WinterSnowCanvas(
         val d = density
         val verticalMargin = 6f * d
         val spanY = height + verticalMargin * 2f
-        val rimExpand = 0.85f * d
 
         for (i in 0 until SNOW_PARTICLE_COUNT) {
             val yNorm = (fieldData.yStarts[i] + p * fieldData.cyclesY[i]) % 1f
             val cy = -verticalMargin + yNorm * spanY
-            val swayAngle = fieldData.phases[i] + p * fieldData.swayCycles[i] * TWO_PI
-            val cx = fieldData.xFractions[i] * width + sin(swayAngle) * (fieldData.swayAmpDps[i] * d)
+            val angleNorm = (fieldData.phaseFractions[i] + p * fieldData.swayCycles[i]) % 1f
+            val lutIdx = ((angleNorm * SIN_LUT_SIZE).toInt()) and (SIN_LUT_SIZE - 1)
+            val cx = fieldData.xFractions[i] * width + sinLut[lutIdx] * (fieldData.swayAmpDps[i] * d)
             val coreRadius = fieldData.radiusDps[i] * d
-            val rimRadius = coreRadius + rimExpand
-            val center = Offset(cx, cy)
 
-            drawCircle(
-                color = rimColors[i],
-                radius = rimRadius,
-                center = center
-            )
             drawCircle(
                 color = coreColors[i],
                 radius = coreRadius,
-                center = center
+                center = Offset(cx, cy)
             )
         }
     }

@@ -11,7 +11,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class EditorialMarkupAndLemmatizationTest {
 
     @Test
@@ -48,6 +53,15 @@ class EditorialMarkupAndLemmatizationTest {
 
         assertEquals(raw, parsed.text)
         assertTrue(parsed.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun `parseEditorialMarkup caches parsed markup strings in LruCache`() {
+        val raw = "<u>반복 호출</u> 테스트 <b>캐시</b>"
+        val first = parseEditorialMarkup(raw)
+        val second = parseEditorialMarkup(raw)
+
+        assertTrue(first === second)
     }
 
     @Test

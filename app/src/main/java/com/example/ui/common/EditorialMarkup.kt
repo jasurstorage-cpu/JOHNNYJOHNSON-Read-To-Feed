@@ -1,5 +1,6 @@
 package com.example.ui.common
 
+import android.util.LruCache
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -16,6 +17,8 @@ private val UNDERLINE_SPAN = SpanStyle(textDecoration = TextDecoration.Underline
 private val BOLD_SPAN = SpanStyle(fontWeight = FontWeight.Bold)
 private val ITALIC_SPAN = SpanStyle(fontStyle = FontStyle.Italic)
 
+private val EDITORIAL_MARKUP_CACHE = LruCache<String, AnnotatedString>(128)
+
 /**
  * Parses lightweight inline HTML emitted by Gemini in TOPIK passages, questions, and evidence:
  * - `<u>...</u>` -> [TextDecoration.Underline]
@@ -28,16 +31,23 @@ private val ITALIC_SPAN = SpanStyle(fontStyle = FontStyle.Italic)
 fun parseEditorialMarkup(text: String): AnnotatedString {
     if ('<' !in text) return AnnotatedString(text)
 
-    val matches = EDITORIAL_TAG_REGEX.findAll(text).toList()
-    if (matches.isEmpty()) return AnnotatedString(text)
+    EDITORIAL_MARKUP_CACHE.get(text)?.let { return it }
 
-    return buildAnnotatedString {
-        val underlineStarts = ArrayDeque<Int>()
-        val boldStarts = ArrayDeque<Int>()
-        val italicStarts = ArrayDeque<Int>()
+    val iterator = EDITORIAL_TAG_REGEX.findAll(text).iterator()
+    if (!iterator.hasNext()) {
+        val plain = AnnotatedString(text)
+        EDITORIAL_MARKUP_CACHE.put(text, plain)
+        return plain
+    }
+
+    val parsed = buildAnnotatedString {
+        var underlineStarts: ArrayDeque<Int>? = null
+        var boldStarts: ArrayDeque<Int>? = null
+        var italicStarts: ArrayDeque<Int>? = null
 
         var cursor = 0
-        for (match in matches) {
+        while (iterator.hasNext()) {
+            val match = iterator.next()
             if (match.range.first > cursor) {
                 append(text.substring(cursor, match.range.first))
             }
@@ -49,26 +59,38 @@ fun parseEditorialMarkup(text: String): AnnotatedString {
                 "br" -> if (!isClosing) append('\n')
                 "u" -> {
                     if (!isClosing) {
-                        underlineStarts.addLast(outPos)
-                    } else if (underlineStarts.isNotEmpty()) {
-                        val start = underlineStarts.removeLast()
-                        if (outPos > start) addStyle(UNDERLINE_SPAN, start, outPos)
+                        val stack = underlineStarts ?: ArrayDeque<Int>().also { underlineStarts = it }
+                        stack.addLast(outPos)
+                    } else {
+                        val stack = underlineStarts
+                        if (stack != null && stack.isNotEmpty()) {
+                            val start = stack.removeLast()
+                            if (outPos > start) addStyle(UNDERLINE_SPAN, start, outPos)
+                        }
                     }
                 }
                 "b", "strong" -> {
                     if (!isClosing) {
-                        boldStarts.addLast(outPos)
-                    } else if (boldStarts.isNotEmpty()) {
-                        val start = boldStarts.removeLast()
-                        if (outPos > start) addStyle(BOLD_SPAN, start, outPos)
+                        val stack = boldStarts ?: ArrayDeque<Int>().also { boldStarts = it }
+                        stack.addLast(outPos)
+                    } else {
+                        val stack = boldStarts
+                        if (stack != null && stack.isNotEmpty()) {
+                            val start = stack.removeLast()
+                            if (outPos > start) addStyle(BOLD_SPAN, start, outPos)
+                        }
                     }
                 }
                 "i", "em" -> {
                     if (!isClosing) {
-                        italicStarts.addLast(outPos)
-                    } else if (italicStarts.isNotEmpty()) {
-                        val start = italicStarts.removeLast()
-                        if (outPos > start) addStyle(ITALIC_SPAN, start, outPos)
+                        val stack = italicStarts ?: ArrayDeque<Int>().also { italicStarts = it }
+                        stack.addLast(outPos)
+                    } else {
+                        val stack = italicStarts
+                        if (stack != null && stack.isNotEmpty()) {
+                            val start = stack.removeLast()
+                            if (outPos > start) addStyle(ITALIC_SPAN, start, outPos)
+                        }
                     }
                 }
             }
@@ -79,4 +101,7 @@ fun parseEditorialMarkup(text: String): AnnotatedString {
             append(text.substring(cursor))
         }
     }
+
+    EDITORIAL_MARKUP_CACHE.put(text, parsed)
+    return parsed
 }
