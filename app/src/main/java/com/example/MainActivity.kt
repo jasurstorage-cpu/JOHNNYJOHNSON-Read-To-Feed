@@ -620,6 +620,7 @@ class MainActivity : ComponentActivity() {
                                 leaderboardAuthUser = leaderboardUiState.currentUser,
                                 isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
                                 leaderboardNotice = leaderboardUiState.notice,
+                                leaderboardNoticeDetail = leaderboardUiState.noticeDetail,
                                 onLeaderboardSignInClick = leaderboardViewModel::signIn,
                                 onLeaderboardSwitchAccountClick = leaderboardViewModel::switchAccount,
                                 onLeaderboardSignOutClick = leaderboardViewModel::signOut,

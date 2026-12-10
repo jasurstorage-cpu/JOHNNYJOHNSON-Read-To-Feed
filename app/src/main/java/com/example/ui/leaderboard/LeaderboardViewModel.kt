@@ -67,7 +67,8 @@ data class LeaderboardUiState(
     val isRefreshing: Boolean = false,
     val isAuthInProgress: Boolean = false,
     val isSavingProfile: Boolean = false,
-    val notice: LeaderboardNotice? = null
+    val notice: LeaderboardNotice? = null,
+    val noticeDetail: String? = null
 ) {
     val activeBoard: LeaderboardBoardData
         get() = when (selectedTab) {
@@ -152,7 +153,8 @@ private data class InternalControlsState(
     val isRefreshing: Boolean = false,
     val isAuthInProgress: Boolean = false,
     val isSavingProfile: Boolean = false,
-    val notice: LeaderboardNotice? = null
+    val notice: LeaderboardNotice? = null,
+    val noticeDetail: String? = null
 )
 
 class LeaderboardViewModel(
@@ -205,7 +207,8 @@ class LeaderboardViewModel(
             isRefreshing = controls.isRefreshing,
             isAuthInProgress = controls.isAuthInProgress,
             isSavingProfile = controls.isSavingProfile,
-            notice = controls.notice
+            notice = controls.notice,
+            noticeDetail = controls.noticeDetail
         )
     }.stateIn(
         scope = viewModelScope,
@@ -222,7 +225,7 @@ class LeaderboardViewModel(
 
     fun selectTab(tab: LeaderboardTab) {
         if (controlsState.value.selectedTab == tab) return
-        controlsState.update { it.copy(selectedTab = tab, notice = null) }
+        controlsState.update { it.copy(selectedTab = tab, notice = null, noticeDetail = null) }
         val existingCache = when (tab) {
             LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value
             LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value
@@ -237,13 +240,13 @@ class LeaderboardViewModel(
     }
 
     fun dismissNotice() {
-        controlsState.update { it.copy(notice = null) }
+        controlsState.update { it.copy(notice = null, noticeDetail = null) }
     }
 
     fun signIn(context: Context) {
         if (controlsState.value.isAuthInProgress) return
         val activityContext = context.findActivity() ?: context
-        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
             val result = authManager.signIn(activityContext)
             when (result) {
@@ -252,27 +255,43 @@ class LeaderboardViewModel(
                     if (uiState.value.leaderboardEnabled) {
                         leaderboardRepository.syncCurrentUserStats(force = true)
                     }
-                    controlsState.update { it.copy(isAuthInProgress = false) }
+                    controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
                     loadBoards(forceRefresh = true)
                 }
                 LeaderboardAuthResult.Cancelled -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGN_IN_CANCELLED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.SIGN_IN_CANCELLED,
+                            noticeDetail = null
+                        )
                     }
                 }
                 LeaderboardAuthResult.NoAccountAvailable -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
+                            noticeDetail = null
+                        )
                     }
                 }
-                LeaderboardAuthResult.NotConfigured -> {
+                is LeaderboardAuthResult.NotConfigured -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NOT_CONFIGURED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.NOT_CONFIGURED,
+                            noticeDetail = sanitizeNoticeDetail(result.reason)
+                        )
                     }
                 }
                 is LeaderboardAuthResult.Error -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.AUTH_FAILED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.AUTH_FAILED,
+                            noticeDetail = sanitizeNoticeDetail(result.message)
+                        )
                     }
                 }
             }
@@ -282,7 +301,7 @@ class LeaderboardViewModel(
     fun switchAccount(context: Context) {
         if (controlsState.value.isAuthInProgress) return
         val activityContext = context.findActivity() ?: context
-        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
             leaderboardRepository.clearCache()
             val result = authManager.switchAccount(activityContext)
@@ -291,28 +310,44 @@ class LeaderboardViewModel(
                     if (uiState.value.leaderboardEnabled) {
                         leaderboardRepository.syncCurrentUserStats(force = true)
                     }
-                    controlsState.update { it.copy(isAuthInProgress = false) }
+                    controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
                     loadBoards(forceRefresh = true)
                 }
                 LeaderboardAuthResult.Cancelled -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGN_IN_CANCELLED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.SIGN_IN_CANCELLED,
+                            noticeDetail = null
+                        )
                     }
                     loadBoards(forceRefresh = true)
                 }
                 LeaderboardAuthResult.NoAccountAvailable -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
+                            noticeDetail = null
+                        )
                     }
                 }
-                LeaderboardAuthResult.NotConfigured -> {
+                is LeaderboardAuthResult.NotConfigured -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NOT_CONFIGURED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.NOT_CONFIGURED,
+                            noticeDetail = sanitizeNoticeDetail(result.reason)
+                        )
                     }
                 }
                 is LeaderboardAuthResult.Error -> {
                     controlsState.update {
-                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.AUTH_FAILED)
+                        it.copy(
+                            isAuthInProgress = false,
+                            notice = LeaderboardNotice.AUTH_FAILED,
+                            noticeDetail = sanitizeNoticeDetail(result.message)
+                        )
                     }
                 }
             }
@@ -321,12 +356,16 @@ class LeaderboardViewModel(
 
     fun signOut() {
         if (controlsState.value.isAuthInProgress) return
-        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
             leaderboardRepository.clearCache()
             authManager.signOut()
             controlsState.update {
-                it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGNED_OUT)
+                it.copy(
+                    isAuthInProgress = false,
+                    notice = LeaderboardNotice.SIGNED_OUT,
+                    noticeDetail = null
+                )
             }
             loadBoards(forceRefresh = true)
         }
@@ -339,7 +378,7 @@ class LeaderboardViewModel(
         avatarColor: Int
     ) {
         if (controlsState.value.isSavingProfile) return
-        controlsState.update { it.copy(isSavingProfile = true, notice = null) }
+        controlsState.update { it.copy(isSavingProfile = true, notice = null, noticeDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             dataStore.saveLeaderboardProfile(
                 displayName = displayName,
@@ -360,11 +399,19 @@ class LeaderboardViewModel(
                     leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh = true)
                 }
                 controlsState.update {
-                    it.copy(isSavingProfile = false, notice = LeaderboardNotice.PROFILE_SAVED)
+                    it.copy(
+                        isSavingProfile = false,
+                        notice = LeaderboardNotice.PROFILE_SAVED,
+                        noticeDetail = null
+                    )
                 }
             } else {
                 controlsState.update {
-                    it.copy(isSavingProfile = false, notice = LeaderboardNotice.PROFILE_SAVE_SYNC_PENDING)
+                    it.copy(
+                        isSavingProfile = false,
+                        notice = LeaderboardNotice.PROFILE_SAVE_SYNC_PENDING,
+                        noticeDetail = formatThrowableDetail(syncResult.exceptionOrNull())
+                    )
                 }
             }
         }
@@ -383,7 +430,8 @@ class LeaderboardViewModel(
                 it.copy(
                     isLoading = activeEmpty && !forceRefresh,
                     isRefreshing = forceRefresh || !activeEmpty,
-                    notice = if (forceRefresh) null else it.notice
+                    notice = if (forceRefresh) null else it.notice,
+                    noticeDetail = if (forceRefresh) null else it.noticeDetail
                 )
             }
 
@@ -406,10 +454,36 @@ class LeaderboardViewModel(
                 current.copy(
                     isLoading = false,
                     isRefreshing = false,
-                    notice = if (result.isFailure) LeaderboardNotice.LOAD_FAILED else current.notice
+                    notice = if (result.isFailure) LeaderboardNotice.LOAD_FAILED else current.notice,
+                    noticeDetail = if (result.isFailure) {
+                        formatThrowableDetail(result.exceptionOrNull())
+                    } else {
+                        current.noticeDetail
+                    }
                 )
             }
         }
+    }
+
+    private fun formatThrowableDetail(error: Throwable?): String? {
+        if (error == null) return null
+        val className = error::class.java.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+        val message = sanitizeNoticeDetail(error.localizedMessage ?: error.message)
+        return sanitizeNoticeDetail(if (message != null) "$className: $message" else className)
+    }
+
+    private fun sanitizeNoticeDetail(raw: String?): String? {
+        return raw
+            ?.replace('\r', ' ')
+            ?.replace('\n', ' ')
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.take(MAX_NOTICE_DETAIL_LENGTH)
+    }
+
+    companion object {
+        private const val MAX_NOTICE_DETAIL_LENGTH = 160
     }
 
     private data class BaseDataSnapshot(

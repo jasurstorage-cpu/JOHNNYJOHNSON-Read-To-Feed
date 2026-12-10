@@ -121,11 +121,14 @@ class LeaderboardPart2RobolectricTest {
         composeRule.onNodeWithTag("leaderboard_tab_all_time").performClick()
         composeRule.waitForIdle()
 
-        // Clicking sign-in when unconfigured triggers safe notice instead of crashing
+        // Clicking sign-in when unconfigured triggers safe notice + diagnostic detail instead of crashing
         composeRule.onNodeWithTag("leaderboard_banner_signin_btn").performClick()
         composeRule.waitUntil(3_000L) {
             composeRule.onAllNodesWithTag("leaderboard_notice_strip").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("leaderboard_notice_detail")
+            .assertIsDisplayed()
+            .assertTextEquals("FirebaseApp not initialized")
 
         composeRule.onNodeWithTag("leaderboard_my_profile_btn").performClick()
         composeRule.onNodeWithTag("leaderboard_back_btn").performClick()

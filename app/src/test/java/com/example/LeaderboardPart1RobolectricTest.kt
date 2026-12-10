@@ -121,8 +121,14 @@ class LeaderboardPart1RobolectricTest {
             assertFalse(authManager.hasGoogleSignInClientId())
             assertNull(authManager.currentUser())
             assertNull(authManager.currentUserId())
-            assertEquals(LeaderboardAuthResult.NotConfigured, authManager.signIn(context))
-            assertEquals(LeaderboardAuthResult.NotConfigured, authManager.switchAccount(context))
+            assertEquals(
+                LeaderboardAuthResult.NotConfigured("FirebaseApp not initialized"),
+                authManager.signIn(context)
+            )
+            assertEquals(
+                LeaderboardAuthResult.NotConfigured("FirebaseApp not initialized"),
+                authManager.switchAccount(context)
+            )
 
             // Sign out must succeed without modifying local Room study progress
             authManager.signOut()

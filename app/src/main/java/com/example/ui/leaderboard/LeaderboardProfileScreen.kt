@@ -200,6 +200,7 @@ fun LeaderboardProfileScreen(
                                 Spacer(modifier = Modifier.height(14.dp))
                                 ProfileNoticeStrip(
                                     notice = notice,
+                                    noticeDetail = uiState.noticeDetail,
                                     onDismiss = viewModel::dismissNotice
                                 )
                             }
@@ -895,6 +896,7 @@ private fun AccountActionsSection(
 @Composable
 private fun ProfileNoticeStrip(
     notice: LeaderboardNotice,
+    noticeDetail: String?,
     onDismiss: () -> Unit
 ) {
     ReedSurface(
@@ -909,14 +911,28 @@ private fun ProfileNoticeStrip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
         ) {
-            ReedText(
-                text = stringResource(notice.messageRes),
-                style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = ReedTheme.colors.textPrimary,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                ReedText(
+                    text = stringResource(notice.messageRes),
+                    style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = ReedTheme.colors.textPrimary
+                )
+                if (!noticeDetail.isNullOrBlank()) {
+                    ReedText(
+                        text = noticeDetail,
+                        style = ReedTheme.typography.labelSmall,
+                        color = ReedTheme.colors.textSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("profile_notice_detail")
+                    )
+                }
+            }
             ReedIconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(48.dp)

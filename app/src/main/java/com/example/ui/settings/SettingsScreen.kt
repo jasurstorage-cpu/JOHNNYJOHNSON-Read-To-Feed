@@ -116,6 +116,7 @@ fun SettingsScreen(
     leaderboardAuthUser: LeaderboardAuthUser? = null,
     isLeaderboardAuthInProgress: Boolean = false,
     leaderboardNotice: LeaderboardNotice? = null,
+    leaderboardNoticeDetail: String? = null,
     onLeaderboardSignInClick: (Context) -> Unit = {},
     onLeaderboardSwitchAccountClick: (Context) -> Unit = {},
     onLeaderboardSignOutClick: () -> Unit = {},
@@ -1116,6 +1117,7 @@ fun SettingsScreen(
                 authUser = leaderboardAuthUser,
                 isAuthInProgress = isLeaderboardAuthInProgress,
                 notice = leaderboardNotice,
+                noticeDetail = leaderboardNoticeDetail,
                 onSignInClick = { onLeaderboardSignInClick(context) },
                 onSwitchAccountClick = { onLeaderboardSwitchAccountClick(context) },
                 onSignOutClick = onLeaderboardSignOutClick,
@@ -1640,6 +1642,7 @@ private fun LeaderboardAccountSection(
     authUser: LeaderboardAuthUser?,
     isAuthInProgress: Boolean,
     notice: LeaderboardNotice?,
+    noticeDetail: String?,
     onSignInClick: () -> Unit,
     onSwitchAccountClick: () -> Unit,
     onSignOutClick: () -> Unit,
@@ -1748,14 +1751,28 @@ private fun LeaderboardAccountSection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        ReedText(
-                            text = stringResource(notice.messageRes),
-                            style = ReedTheme.typography.bodySmall.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = ReedTheme.colors.textPrimary,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            ReedText(
+                                text = stringResource(notice.messageRes),
+                                style = ReedTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = ReedTheme.colors.textPrimary
+                            )
+                            if (!noticeDetail.isNullOrBlank()) {
+                                ReedText(
+                                    text = noticeDetail,
+                                    style = ReedTheme.typography.labelSmall,
+                                    color = ReedTheme.colors.textSecondary,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("settings_leaderboard_notice_detail")
+                                )
+                            }
+                        }
                         ReedIconButton(
                             onClick = onDismissNotice,
                             modifier = Modifier.size(48.dp)

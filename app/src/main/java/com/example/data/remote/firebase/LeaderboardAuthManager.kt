@@ -41,7 +41,7 @@ data class LeaderboardAuthUser(
 sealed interface LeaderboardAuthResult {
     data class Success(val user: LeaderboardAuthUser) : LeaderboardAuthResult
     data object Cancelled : LeaderboardAuthResult
-    data object NotConfigured : LeaderboardAuthResult
+    data class NotConfigured(val reason: String) : LeaderboardAuthResult
     data object NoAccountAvailable : LeaderboardAuthResult
     data class Error(val message: String) : LeaderboardAuthResult
 }
@@ -101,8 +101,10 @@ class LeaderboardAuthManager(
      * no previously authorized account exists yet.
      */
     suspend fun signIn(activityContext: Context): LeaderboardAuthResult {
-        val auth = getFirebaseAuthOrNull() ?: return LeaderboardAuthResult.NotConfigured
-        val clientId = resolveWebClientId() ?: return LeaderboardAuthResult.NotConfigured
+        val auth = getFirebaseAuthOrNull()
+            ?: return LeaderboardAuthResult.NotConfigured("FirebaseApp not initialized")
+        val clientId = resolveWebClientId()
+            ?: return LeaderboardAuthResult.NotConfigured("Missing default_web_client_id")
 
         return try {
             signInWithGoogleIdOption(
@@ -112,7 +114,17 @@ class LeaderboardAuthManager(
                 filterByAuthorizedAccounts = true,
                 autoSelectEnabled = true
             )
-        } catch (_: NoCredentialException) {
+        } catch (e: GetCredentialCancellationException) {
+            Log.w(TAG, "Google Sign-In cancelled: ${e.message}", e)
+            LeaderboardAuthResult.Cancelled
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (firstAttemptError: GetCredentialException) {
+            Log.w(
+                TAG,
+                "Authorized-only Google Sign-In unavailable (${firstAttemptError::class.java.simpleName}), falling back to full account chooser",
+                firstAttemptError
+            )
             try {
                 signInWithGoogleIdOption(
                     activityContext = activityContext,
@@ -129,21 +141,16 @@ class LeaderboardAuthManager(
                 LeaderboardAuthResult.NoAccountAvailable
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: GetCredentialException) {
+                Log.e(TAG, "Credential Manager error during sign-in fallback", e)
+                LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
             } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In failed", e)
-                LeaderboardAuthResult.Error(e.localizedMessage ?: "Sign in failed")
+                Log.e(TAG, "Google Sign-In fallback failed", e)
+                LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
             }
-        } catch (e: GetCredentialCancellationException) {
-            Log.w(TAG, "Google Sign-In cancelled: ${e.message}", e)
-            LeaderboardAuthResult.Cancelled
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: GetCredentialException) {
-            Log.e(TAG, "Credential Manager error during sign-in", e)
-            LeaderboardAuthResult.Error(e.localizedMessage ?: "Sign in failed")
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
-            LeaderboardAuthResult.Error(e.localizedMessage ?: "Sign in failed")
+            LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
         }
     }
 
@@ -153,8 +160,10 @@ class LeaderboardAuthManager(
      * account chooser is presented. Local Room/DataStore study progress is never modified.
      */
     suspend fun switchAccount(activityContext: Context): LeaderboardAuthResult {
-        val auth = getFirebaseAuthOrNull() ?: return LeaderboardAuthResult.NotConfigured
-        val clientId = resolveWebClientId() ?: return LeaderboardAuthResult.NotConfigured
+        val auth = getFirebaseAuthOrNull()
+            ?: return LeaderboardAuthResult.NotConfigured("FirebaseApp not initialized")
+        val clientId = resolveWebClientId()
+            ?: return LeaderboardAuthResult.NotConfigured("Missing default_web_client_id")
 
         withContext(NonCancellable) {
             clearCredentialStateSafely()
@@ -178,9 +187,12 @@ class LeaderboardAuthManager(
             LeaderboardAuthResult.NoAccountAvailable
         } catch (ce: CancellationException) {
             throw ce
+        } catch (e: GetCredentialException) {
+            Log.e(TAG, "Credential Manager error during account switch", e)
+            LeaderboardAuthResult.Error(formatErrorDetail(e, "Account switch failed"))
         } catch (e: Exception) {
             Log.e(TAG, "Google account switch failed", e)
-            LeaderboardAuthResult.Error(e.localizedMessage ?: "Account switch failed")
+            LeaderboardAuthResult.Error(formatErrorDetail(e, "Account switch failed"))
         }
     }
 
@@ -299,8 +311,22 @@ class LeaderboardAuthManager(
         )
     }
 
+    private fun formatErrorDetail(error: Throwable, fallback: String): String {
+        val className = error::class.java.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+        val rawMessage = error.localizedMessage ?: error.message
+        val cleanedMessage = rawMessage
+            ?.replace('\r', ' ')
+            ?.replace('\n', ' ')
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val combined = if (cleanedMessage != null) "$className: $cleanedMessage" else className
+        return combined.ifBlank { fallback }.take(MAX_ERROR_DETAIL_LENGTH)
+    }
+
     companion object {
         private const val TAG = "LeaderboardAuth"
         private const val CLEAR_CREDENTIAL_TIMEOUT_MS = 2_000L
+        private const val MAX_ERROR_DETAIL_LENGTH = 160
     }
 }
