@@ -257,16 +257,15 @@ private fun LeaderboardTopBar(
     onMyProfileClick: () -> Unit
 ) {
     val myProfileDesc = stringResource(R.string.leaderboard_my_profile_desc)
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         ReedIconButton(
             onClick = onBackClick,
             modifier = Modifier
+                .align(Alignment.CenterStart)
                 .size(48.dp)
                 .testTag("leaderboard_back_btn")
         ) {
@@ -288,13 +287,14 @@ private fun LeaderboardTopBar(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp)
+                .align(Alignment.Center)
+                .padding(horizontal = 56.dp)
                 .testTag("leaderboard_title")
         )
 
         Row(
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             ReedIconButton(
                 onClick = onRefreshClick,

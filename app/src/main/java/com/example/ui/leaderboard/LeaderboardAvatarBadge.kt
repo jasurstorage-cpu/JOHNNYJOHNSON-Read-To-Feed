@@ -2,10 +2,14 @@ package com.example.ui.leaderboard
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,8 +20,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -88,38 +97,60 @@ fun LeaderboardAvatarBadge(
         modifier
     }
 
-    Canvas(modifier = semanticModifier.size(size)) {
-        val diameter = this.size.minDimension
-        val radius = diameter / 2f
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val unit = diameter / 100f
-        val originX = center.x - diameter / 2f
-        val originY = center.y - diameter / 2f
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = semanticModifier.size(size)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val diameter = this.size.minDimension
+            val radius = diameter / 2f
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val unit = diameter / 100f
+            val originX = center.x - diameter / 2f
+            val originY = center.y - diameter / 2f
 
-        // Outer solid circle
-        drawCircle(
-            color = badgeBgColor,
-            radius = radius,
-            center = center
-        )
+            // Outer solid circle
+            drawCircle(
+                color = badgeBgColor,
+                radius = radius,
+                center = center
+            )
 
-        // Concentric 1.5.dp inner ring
-        val innerRingStrokePx = 1.5.dp.toPx()
-        val innerRingRadius = (radius * 0.855f).coerceAtLeast(1f)
-        drawCircle(
-            color = LeaderboardEmblemInk,
-            radius = innerRingRadius,
-            center = center,
-            style = Stroke(width = innerRingStrokePx)
-        )
+            // Concentric 1.5.dp inner ring
+            val innerRingStrokePx = 1.5.dp.toPx()
+            val innerRingRadius = (radius * 0.855f).coerceAtLeast(1f)
+            drawCircle(
+                color = LeaderboardEmblemInk,
+                radius = innerRingRadius,
+                center = center,
+                style = Stroke(width = innerRingStrokePx)
+            )
 
-        when (safeIcon) {
-            0 -> drawRunningBunnyEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            1 -> drawDojangStampEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            2 -> drawCarrotEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            3 -> drawOpenBookEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            4 -> drawFountainPenEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            5 -> drawCrescentMoonEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            when (safeIcon) {
+                0 -> drawRunningBunnyEmblem(originX, originY, unit, primaryPath, secondaryPath)
+                1 -> drawDojangStampEmblem(originX, originY, unit)
+                2 -> drawCarrotEmblem(originX, originY, unit, primaryPath, secondaryPath)
+                3 -> drawOpenBookEmblem(originX, originY, unit, primaryPath, secondaryPath)
+                4 -> drawFountainPenEmblem(originX, originY, unit, primaryPath, secondaryPath)
+                5 -> drawCrescentMoonEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            }
+        }
+
+        if (safeIcon == 1) {
+            val glyphFontSize = with(LocalDensity.current) { (size * 0.24f).toSp() }
+            BasicText(
+                text = "독서",
+                style = TextStyle(
+                    color = LeaderboardEmblemInk,
+                    fontSize = glyphFontSize,
+                    lineHeight = glyphFontSize,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
         }
     }
 }
@@ -190,65 +221,20 @@ private fun DrawScope.drawRunningBunnyEmblem(
 private fun DrawScope.drawDojangStampEmblem(
     ox: Float,
     oy: Float,
-    s: Float,
-    glyphPath: Path,
-    auxPath: Path
+    s: Float
 ) {
     fun x(v: Float) = ox + v * s
     fun y(v: Float) = oy + v * s
 
     val frameStroke = 2.8f * s
-    // Square Korean dojang border
+    // Square Korean dojang border ("독서" rendered as crisp centered BasicText)
     drawRoundRect(
         color = LeaderboardEmblemInk,
-        topLeft = Offset(x(27f), y(27f)),
-        size = Size(46f * s, 46f * s),
-        cornerRadius = CornerRadius(3.2f * s, 3.2f * s),
+        topLeft = Offset(x(25f), y(25f)),
+        size = Size(50f * s, 50f * s),
+        cornerRadius = CornerRadius(3.4f * s, 3.4f * s),
         style = Stroke(width = frameStroke, join = StrokeJoin.Round)
     )
-
-    val strokeW = 3.0f * s
-    val hangulStroke = Stroke(
-        width = strokeW,
-        cap = StrokeCap.Butt,
-        join = StrokeJoin.Miter
-    )
-
-    // Left syllable: 독 (ㄷ + ㅗ + ㄱ)
-    glyphPath.reset()
-    glyphPath.apply {
-        // ㄷ top bar, left spine, bottom bar
-        moveTo(x(46.2f), y(36.0f))
-        lineTo(x(34.8f), y(36.0f))
-        lineTo(x(34.8f), y(47.2f))
-        lineTo(x(46.6f), y(47.2f))
-        // ㅗ stem & crossbar
-        moveTo(x(40.5f), y(47.2f))
-        lineTo(x(40.5f), y(54.0f))
-        moveTo(x(32.2f), y(54.0f))
-        lineTo(x(48.2f), y(54.0f))
-        // ㄱ batchim
-        moveTo(x(34.0f), y(60.2f))
-        lineTo(x(46.0f), y(60.2f))
-        lineTo(x(46.0f), y(69.2f))
-    }
-    drawPath(path = glyphPath, color = LeaderboardEmblemInk, style = hangulStroke)
-
-    // Right syllable: 서 (ㅅ + ㅓ)
-    auxPath.reset()
-    auxPath.apply {
-        // ㅅ sweeping left leg (slight curve) and right leg
-        moveTo(x(57.8f), y(35.0f))
-        quadraticTo(x(57.2f), y(48.0f), x(51.4f), y(56.4f))
-        moveTo(x(56.6f), y(44.2f))
-        lineTo(x(62.4f), y(53.2f))
-        // ㅓ middle horizontal tick & tall vertical bar
-        moveTo(x(60.2f), y(48.8f))
-        lineTo(x(66.2f), y(48.8f))
-        moveTo(x(66.2f), y(34.5f))
-        lineTo(x(66.2f), y(69.2f))
-    }
-    drawPath(path = auxPath, color = LeaderboardEmblemInk, style = hangulStroke)
 }
 
 private fun DrawScope.drawCarrotEmblem(
