@@ -127,6 +127,18 @@ class ReedNavigator(
         navigateFromHome(Routes.COOKIE_JAR)
     }
 
+    fun openLeaderboardFromHome() {
+        navigateFromHome(Routes.LEADERBOARD)
+    }
+
+    fun openLeaderboard() {
+        navigateSingleTop(Routes.LEADERBOARD)
+    }
+
+    fun openLeaderboardProfile(uid: String = Routes.LEADERBOARD_PROFILE_SELF_UID) {
+        navigateSingleTop(Routes.leaderboardProfile(uid))
+    }
+
     fun openReaderFromCreate(createdReadingId: String) {
         navigateSingleTop(Routes.reader(createdReadingId)) {
             popUpTo(Routes.HOME)
@@ -184,6 +196,7 @@ class ReedNavigator(
                 title = entry.arguments?.getString("readingTitle").orEmpty()
             )
             Routes.HISTORY_DETAIL -> Routes.historyDetail(entry.arguments?.getString("articleId").orEmpty())
+            Routes.LEADERBOARD_PROFILE -> Routes.leaderboardProfile(entry.arguments?.getString("uid").orEmpty())
             else -> entry.destination.route
         }
     }

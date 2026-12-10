@@ -61,6 +61,9 @@ import com.example.ui.history.HistoryScreen
 import com.example.ui.history.HistoryViewModel
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
+import com.example.ui.leaderboard.LeaderboardProfileScreen
+import com.example.ui.leaderboard.LeaderboardScreen
+import com.example.ui.leaderboard.LeaderboardViewModel
 import com.example.ui.navigation.ReedNavigator
 import com.example.ui.onboarding.OnboardingApiKeyScreen
 import com.example.ui.onboarding.OnboardingLanguageScreen
@@ -119,12 +122,17 @@ object Routes {
     const val SETTINGS = "settings_screen"
     const val ABOUT = "about_screen"
     const val COOKIE_JAR = "cookie_jar_screen"
+    const val LEADERBOARD = "leaderboard_screen"
+    const val LEADERBOARD_PROFILE = "leaderboard_profile_screen/{uid}"
+    const val LEADERBOARD_PROFILE_SELF_UID = "me"
 
     fun reader(readingId: String) = "reader_screen/${Uri.encode(readingId.ifBlank { "unknown" })}"
     fun sessionReview(readingId: String) = "session_review/${Uri.encode(readingId.ifBlank { "unknown" })}"
     fun articleVocabulary(readingId: String, title: String) =
         "article_vocabulary/${Uri.encode(readingId.ifBlank { "unknown" })}?readingTitle=${Uri.encode(title)}"
     fun historyDetail(articleId: String) = "history_detail/${Uri.encode(articleId.ifBlank { "unknown" })}"
+    fun leaderboardProfile(uid: String = LEADERBOARD_PROFILE_SELF_UID) =
+        "leaderboard_profile_screen/${Uri.encode(uid.ifBlank { LEADERBOARD_PROFILE_SELF_UID })}"
 }
 
 class MainActivity : ComponentActivity() {
@@ -219,6 +227,11 @@ class MainActivity : ComponentActivity() {
                         val historyViewModel: HistoryViewModel = viewModel(
                             factory = HistoryViewModel.Factory(readingRepository)
                         )
+                        val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                            factory = LeaderboardViewModel.Factory(applicationContext)
+                        )
+                        val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
+                        val leaderboardEnabled by settingsViewModel.leaderboardEnabled.collectAsStateWithLifecycle()
                         val readerTextSize by settingsViewModel.readerTextSize.collectAsStateWithLifecycle()
 
                         Box(
@@ -292,7 +305,11 @@ class MainActivity : ComponentActivity() {
                                     onSavedClick = navigator::openSavedFromHome,
                                     onHistoryClick = navigator::openHistoryFromHome,
                                     onSettingsClick = navigator::openSettingsFromHome,
-                                    onCookieJarClick = navigator::openCookieJarFromHome
+                                    onCookieJarClick = navigator::openCookieJarFromHome,
+                                    onLeaderboardClick = navigator::openLeaderboardFromHome,
+                                    isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
+                                    isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
+                                    onLeaderboardSignInClick = leaderboardViewModel::signIn
                                 )
                             }
 
@@ -306,7 +323,42 @@ class MainActivity : ComponentActivity() {
                             BunnysCookieJarScreen(
                                 viewModel = cookieJarViewModel,
                                 onBackClick = navigator::popBackStack,
-                                onSettingsClick = navigator::openSettings
+                                onSettingsClick = navigator::openSettings,
+                                showLeaderboardButton = leaderboardEnabled,
+                                onLeaderboardClick = navigator::openLeaderboard
+                            )
+                        }
+
+                        composable(Routes.LEADERBOARD) {
+                            LeaderboardScreen(
+                                viewModel = leaderboardViewModel,
+                                onBackClick = navigator::popBackStack,
+                                onMyProfileClick = {
+                                    navigator.openLeaderboardProfile(Routes.LEADERBOARD_PROFILE_SELF_UID)
+                                },
+                                onUserClick = { uid ->
+                                    navigator.openLeaderboardProfile(uid)
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = Routes.LEADERBOARD_PROFILE,
+                            arguments = listOf(
+                                navArgument("uid") {
+                                    type = NavType.StringType
+                                    defaultValue = Routes.LEADERBOARD_PROFILE_SELF_UID
+                                }
+                            )
+                        ) { backStackEntry ->
+                            val rawUid = backStackEntry.arguments?.getString("uid").orEmpty()
+                            val targetUid = rawUid.takeUnless {
+                                it.isBlank() || it == Routes.LEADERBOARD_PROFILE_SELF_UID
+                            }
+                            LeaderboardProfileScreen(
+                                viewModel = leaderboardViewModel,
+                                targetUid = targetUid,
+                                onBackClick = navigator::popBackStack
                             )
                         }
 
@@ -564,7 +616,14 @@ class MainActivity : ComponentActivity() {
                             SettingsScreen(
                                 viewModel = settingsViewModel,
                                 onBackClick = navigator::popBackStack,
-                                onAboutClick = navigator::openAbout
+                                onAboutClick = navigator::openAbout,
+                                leaderboardAuthUser = leaderboardUiState.currentUser,
+                                isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
+                                leaderboardNotice = leaderboardUiState.notice,
+                                onLeaderboardSignInClick = leaderboardViewModel::signIn,
+                                onLeaderboardSwitchAccountClick = leaderboardViewModel::switchAccount,
+                                onLeaderboardSignOutClick = leaderboardViewModel::signOut,
+                                onDismissLeaderboardNotice = leaderboardViewModel::dismissNotice
                             )
                         }
 
@@ -583,10 +642,13 @@ class MainActivity : ComponentActivity() {
                                     currentRoute == Routes.HISTORY_DETAIL ||
                                     currentRoute == Routes.ARTICLE_VOCABULARY ||
                                     currentRoute == Routes.CREATE_READING ||
+                                    currentRoute == Routes.LEADERBOARD ||
+                                    currentRoute == Routes.LEADERBOARD_PROFILE ||
                                     currentRoute.startsWith("reader_screen/") ||
                                     currentRoute.startsWith("session_review/") ||
                                     currentRoute.startsWith("history_detail/") ||
-                                    currentRoute.startsWith("article_vocabulary/")
+                                    currentRoute.startsWith("article_vocabulary/") ||
+                                    currentRoute.startsWith("leaderboard_profile_screen/")
                                 )
                             if (
                                 LocalWinterSnowEnabled.current &&

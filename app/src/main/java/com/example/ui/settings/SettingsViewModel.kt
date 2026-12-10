@@ -124,6 +124,12 @@ class SettingsViewModel(
         initialValue = ReminderPreferences()
     )
 
+    val leaderboardEnabled: StateFlow<Boolean> = dataStore.leaderboardEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = true
+    )
+
     private val _showSavedFeedback = MutableStateFlow(false)
     val showSavedFeedback: StateFlow<Boolean> = _showSavedFeedback.asStateFlow()
 
@@ -195,6 +201,12 @@ class SettingsViewModel(
     fun setWeeklyCookieTarget(target: WeeklyCookieTarget) {
         viewModelScope.launch {
             dataStore.saveWeeklyCookieTarget(target)
+        }
+    }
+
+    fun setLeaderboardEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            dataStore.saveLeaderboardEnabled(enabled)
         }
     }
 

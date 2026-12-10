@@ -1,5 +1,6 @@
 package com.example.ui.home
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +79,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -107,6 +110,7 @@ import com.example.ui.common.DateFormatUtil
 import com.example.ui.common.WhatsNewModalOverlay
 import com.example.ui.common.articleActionText
 import com.example.ui.common.formatArticleStudyTime
+import com.example.ui.leaderboard.LeaderboardOnboardingModalOverlay
 import androidx.compose.foundation.layout.offset
 import com.example.ui.theme.FestivePineSprig
 import com.example.ui.theme.FestiveSparkleCluster
@@ -148,9 +152,14 @@ fun HomeScreen(
     onSavedClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    onCookieJarClick: () -> Unit = {}
+    onCookieJarClick: () -> Unit = {},
+    onLeaderboardClick: () -> Unit = {},
+    isLeaderboardSignedIn: Boolean = false,
+    isLeaderboardAuthInProgress: Boolean = false,
+    onLeaderboardSignInClick: (Context) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     var isMenuExpanded by remember { mutableStateOf(false) }
 
@@ -313,6 +322,7 @@ fun HomeScreen(
                         visibleQuizBonus = visibleQuizBonus,
                         readings = state.historyReadings,
                         onCookieJarClick = onCookieJarClick,
+                        onLeaderboardClick = onLeaderboardClick,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -328,6 +338,7 @@ fun HomeScreen(
                         visibleQuizBonus = visibleQuizBonus,
                         readings = state.historyReadings,
                         onCookieJarClick = onCookieJarClick,
+                        onLeaderboardClick = onLeaderboardClick,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -380,6 +391,20 @@ fun HomeScreen(
             WhatsNewModalOverlay(
                 onDismiss = viewModel::dismissWhatsNew
             )
+        } else if (
+            successState != null &&
+            successState.leaderboardEnabled &&
+            !successState.hasSeenLeaderboardPrompt &&
+            !isLeaderboardSignedIn
+        ) {
+            LeaderboardOnboardingModalOverlay(
+                isSigningIn = isLeaderboardAuthInProgress,
+                onSignInClick = {
+                    viewModel.markLeaderboardPromptSeen()
+                    onLeaderboardSignInClick(context)
+                },
+                onDismiss = viewModel::markLeaderboardPromptSeen
+            )
         }
     }
 }
@@ -393,6 +418,7 @@ private fun SplitEditorialHomeLayout(
     visibleQuizBonus: QuizBonusEvent?,
     readings: List<ReadingSummary>,
     onCookieJarClick: () -> Unit,
+    onLeaderboardClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -432,6 +458,7 @@ private fun SplitEditorialHomeLayout(
             visibleQuizBonus = visibleQuizBonus,
             isCompact = false,
             onCookieJarClick = onCookieJarClick,
+            onLeaderboardClick = onLeaderboardClick,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -502,6 +529,7 @@ private fun CompactHomeLayout(
     visibleQuizBonus: QuizBonusEvent?,
     readings: List<ReadingSummary>,
     onCookieJarClick: () -> Unit,
+    onLeaderboardClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -554,6 +582,7 @@ private fun CompactHomeLayout(
                 visibleQuizBonus = visibleQuizBonus,
                 isCompact = true,
                 onCookieJarClick = onCookieJarClick,
+                onLeaderboardClick = onLeaderboardClick,
                 onDaySelected = onDaySelected
             )
         }
@@ -622,6 +651,7 @@ private fun ParchmentHeaderSection(
     visibleQuizBonus: QuizBonusEvent?,
     isCompact: Boolean,
     onCookieJarClick: () -> Unit,
+    onLeaderboardClick: () -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -636,6 +666,8 @@ private fun ParchmentHeaderSection(
         ReedToFeedTopBar(
             displayedRingStageIndex = displayedRingStageIndex,
             animatedRingProgressState = animatedRingProgressState,
+            showLeaderboardButton = state.leaderboardEnabled,
+            onLeaderboardClick = onLeaderboardClick,
             onCookieJarClick = onCookieJarClick
         )
 
@@ -663,6 +695,8 @@ private fun ParchmentHeaderSection(
 private fun ReedToFeedTopBar(
     displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
+    showLeaderboardButton: Boolean,
+    onLeaderboardClick: () -> Unit,
     onCookieJarClick: () -> Unit
 ) {
     val ringAccent = WarmEditorialColors.InkBlack
@@ -692,72 +726,101 @@ private fun ReedToFeedTopBar(
                 .testTag("home_title")
         )
 
-        Box(contentAlignment = Alignment.Center) {
-            FestiveSparkleCluster(
-                color = ringAccent,
-                tag = "festive_rabbit_sparkle",
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-18).dp, y = (-2).dp)
-                    .size(20.dp)
-            )
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onCookieJarClick)
-                    .semantics {
-                        contentDescription = ringDescription
-                        stateDescription = stageStateDescription
-                    }
-                    .testTag("home_rabbit_ring_button")
-            ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showLeaderboardButton) {
                 ReedSurface(
+                    onClick = onLeaderboardClick,
                     shape = CircleShape,
-                    color = WarmEditorialColors.ParchmentDeep,
-                    modifier = Modifier.size(40.dp)
+                    color = ReedTheme.colors.surface,
+                    border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("home_leaderboard_btn")
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_reed_rabbit),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(width = 24.dp, height = 18.dp)
-                                .testTag("home_rabbit_logo")
+                        ReedIcon(
+                            imageVector = Icons.Outlined.EmojiEvents,
+                            contentDescription = stringResource(R.string.home_leaderboard_desc),
+                            tint = ReedTheme.colors.textPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
+            }
 
-                Canvas(
+            Box(contentAlignment = Alignment.Center) {
+                FestiveSparkleCluster(
+                    color = ringAccent,
+                    tag = "festive_rabbit_sparkle",
                     modifier = Modifier
-                        .size(46.dp)
-                        .testTag("home_rabbit_progress_ring")
+                        .align(Alignment.TopStart)
+                        .offset(x = (-18).dp, y = (-2).dp)
+                        .size(20.dp)
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onCookieJarClick)
+                        .semantics {
+                            contentDescription = ringDescription
+                            stateDescription = stageStateDescription
+                        }
+                        .testTag("home_rabbit_ring_button")
                 ) {
-                    val strokePx = 2.75.dp.toPx()
-                    val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    drawArc(
-                        color = ringTrack,
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = arcStyle
-                    )
-                    val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
-                    if (progress > 0f) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = WarmEditorialColors.ParchmentDeep,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_reed_rabbit),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(WarmEditorialColors.TextOnParchment),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(width = 24.dp, height = 18.dp)
+                                    .testTag("home_rabbit_logo")
+                            )
+                        }
+                    }
+
+                    Canvas(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .testTag("home_rabbit_progress_ring")
+                    ) {
+                        val strokePx = 2.75.dp.toPx()
+                        val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
                         drawArc(
-                            color = ringAccent,
+                            color = ringTrack,
                             startAngle = -90f,
-                            sweepAngle = 360f * progress,
+                            sweepAngle = 360f,
                             useCenter = false,
                             style = arcStyle
                         )
+                        val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
+                        if (progress > 0f) {
+                            drawArc(
+                                color = ringAccent,
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                style = arcStyle
+                            )
+                        }
                     }
                 }
             }

@@ -53,6 +53,7 @@ class ReaderQuizSheetRobolectricTest {
                     }
                     dataStore.setOnboardingCompleted(true)
                     dataStore.setSampleSeeded(false)
+                    dataStore.setHasSeenLeaderboardPrompt(true)
                     db.clearAllTables()
                     TopikDataLocator.provideSampleArticleSeeder(context).seedIfNeeded()
                 }

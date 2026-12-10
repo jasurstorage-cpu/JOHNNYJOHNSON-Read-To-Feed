@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +85,9 @@ import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 fun BunnysCookieJarScreen(
     viewModel: CookieJarViewModel,
     onBackClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    showLeaderboardButton: Boolean = false,
+    onLeaderboardClick: () -> Unit = {}
 ) {
     val summary by viewModel.uiState.collectAsStateWithLifecycle()
     val reducedMotion = LocalReducedMotion.current
@@ -232,6 +237,40 @@ fun BunnysCookieJarScreen(
                     language = language,
                     animatedRingProgress = animatedRingProgress
                 )
+
+                if (showLeaderboardButton) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ReedSurface(
+                        onClick = onLeaderboardClick,
+                        shape = CircleShape,
+                        color = ReedTheme.colors.surface,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .defaultMinSize(minWidth = 148.dp, minHeight = 48.dp)
+                            .testTag("cookie_jar_leaderboard_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                        ) {
+                            ReedIcon(
+                                imageVector = Icons.Outlined.EmojiEvents,
+                                contentDescription = null,
+                                tint = ReedTheme.colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            ReedText(
+                                text = stringResource(R.string.cookie_jar_leaderboard_cta),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(22.dp))
 

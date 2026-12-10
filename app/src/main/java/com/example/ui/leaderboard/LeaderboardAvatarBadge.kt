@@ -1,0 +1,502 @@
+package com.example.ui.leaderboard
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.local.LeaderboardPreferences
+
+val LeaderboardEmblemInk = Color(0xFFE8E0CC)
+
+@Immutable
+data class LeaderboardAvatarColorSpec(
+    val index: Int,
+    val color: Color,
+    @param:StringRes val nameRes: Int
+)
+
+@Immutable
+data class LeaderboardAvatarIconSpec(
+    val index: Int,
+    @param:StringRes val descriptionRes: Int
+)
+
+val LeaderboardAvatarColors: List<LeaderboardAvatarColorSpec> = listOf(
+    LeaderboardAvatarColorSpec(0, Color(0xFFA65D43), R.string.leaderboard_color_terracotta),
+    LeaderboardAvatarColorSpec(1, Color(0xFF5E7361), R.string.leaderboard_color_sage),
+    LeaderboardAvatarColorSpec(2, Color(0xFFB5894C), R.string.leaderboard_color_ochre),
+    LeaderboardAvatarColorSpec(3, Color(0xFF4F5D73), R.string.leaderboard_color_indigo),
+    LeaderboardAvatarColorSpec(4, Color(0xFF7A4E58), R.string.leaderboard_color_plum),
+    LeaderboardAvatarColorSpec(5, Color(0xFF5C564E), R.string.leaderboard_color_warm_stone)
+)
+
+val LeaderboardAvatarIcons: List<LeaderboardAvatarIconSpec> = listOf(
+    LeaderboardAvatarIconSpec(0, R.string.leaderboard_emblem_bunny),
+    LeaderboardAvatarIconSpec(1, R.string.leaderboard_emblem_stamp),
+    LeaderboardAvatarIconSpec(2, R.string.leaderboard_emblem_carrot),
+    LeaderboardAvatarIconSpec(3, R.string.leaderboard_emblem_book),
+    LeaderboardAvatarIconSpec(4, R.string.leaderboard_emblem_pen),
+    LeaderboardAvatarIconSpec(5, R.string.leaderboard_emblem_moon)
+)
+
+fun leaderboardBadgeColor(colorIndex: Int): Color {
+    val safeIndex = LeaderboardPreferences.clampAvatarIndex(colorIndex)
+    return LeaderboardAvatarColors[safeIndex].color
+}
+
+/**
+ * Pure Compose Canvas circular editorial emblem badge (`34.dp`–`92.dp+`).
+ * Uses 6 earthy colors, `#E8E0CC` ink, a `1.5.dp` concentric inner ring,
+ * and 6 custom vector emblems with zero raster assets or network calls.
+ */
+@Composable
+fun LeaderboardAvatarBadge(
+    iconIndex: Int,
+    colorIndex: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 34.dp,
+    contentDescription: String? = null
+) {
+    val safeIcon = LeaderboardPreferences.clampAvatarIndex(iconIndex)
+    val safeColor = LeaderboardPreferences.clampAvatarIndex(colorIndex)
+    val badgeBgColor = LeaderboardAvatarColors[safeColor].color
+
+    // Reuse Path allocations across draws to avoid GC churn during LazyColumn scrolling.
+    val primaryPath = remember { Path() }
+    val secondaryPath = remember { Path() }
+
+    val semanticModifier = if (contentDescription != null) {
+        modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        modifier
+    }
+
+    Canvas(modifier = semanticModifier.size(size)) {
+        val diameter = this.size.minDimension
+        val radius = diameter / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        val unit = diameter / 100f
+        val originX = center.x - diameter / 2f
+        val originY = center.y - diameter / 2f
+
+        // Outer solid circle
+        drawCircle(
+            color = badgeBgColor,
+            radius = radius,
+            center = center
+        )
+
+        // Concentric 1.5.dp inner ring
+        val innerRingStrokePx = 1.5.dp.toPx()
+        val innerRingRadius = (radius * 0.855f).coerceAtLeast(1f)
+        drawCircle(
+            color = LeaderboardEmblemInk,
+            radius = innerRingRadius,
+            center = center,
+            style = Stroke(width = innerRingStrokePx)
+        )
+
+        when (safeIcon) {
+            0 -> drawRunningBunnyEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            1 -> drawDojangStampEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            2 -> drawCarrotEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            3 -> drawOpenBookEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            4 -> drawFountainPenEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            5 -> drawCrescentMoonEmblem(originX, originY, unit, primaryPath, secondaryPath)
+        }
+    }
+}
+
+private fun DrawScope.drawRunningBunnyEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    bodyPath: Path,
+    hindLegPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    // Main leaping bunny silhouette facing right (head, swept ears, forelegs, arched back, tail, outer hind leg)
+    bodyPath.reset()
+    bodyPath.apply {
+        // Start at base of ears / crown of head
+        moveTo(x(59.5f), y(40.5f))
+        // Upper swept-back ear
+        cubicTo(x(54.5f), y(33.5f), x(48.0f), y(29.8f), x(46.2f), y(31.2f))
+        cubicTo(x(44.8f), y(32.3f), x(50.2f), y(37.2f), x(55.5f), y(41.5f))
+        // Lower tucked ear behind
+        cubicTo(x(50.2f), y(36.2f), x(45.2f), y(33.2f), x(43.6f), y(34.5f))
+        cubicTo(x(42.2f), y(35.8f), x(47.8f), y(40.2f), x(53.2f), y(43.2f))
+        // Arched spine sweeping back toward fluffy short tail
+        cubicTo(x(45.0f), y(42.2f), x(38.2f), y(42.8f), x(34.2f), y(45.2f))
+        // Fluffy upturned tail tuft
+        cubicTo(x(33.2f), y(42.6f), x(31.4f), y(41.0f), x(29.8f), y(42.0f))
+        cubicTo(x(28.5f), y(42.8f), x(29.2f), y(45.6f), x(31.4f), y(47.2f))
+        // Rump curving into leaping upper hind thigh & foot stretched back-left
+        cubicTo(x(29.6f), y(50.2f), x(29.2f), y(53.8f), x(26.5f), y(56.5f))
+        cubicTo(x(23.5f), y(59.4f), x(19.6f), y(61.5f), x(19.8f), y(63.2f))
+        cubicTo(x(20.0f), y(64.6f), x(23.5f), y(63.4f), x(28.4f), y(60.5f))
+        cubicTo(x(32.5f), y(58.0f), x(35.2f), y(56.6f), x(38.8f), y(56.5f))
+        // Slim belly arch forward to chest
+        cubicTo(x(46.2f), y(56.4f), x(52.5f), y(58.8f), x(57.8f), y(59.2f))
+        // Lower leaping foreleg
+        cubicTo(x(62.2f), y(62.4f), x(67.2f), y(66.2f), x(71.5f), y(67.8f))
+        cubicTo(x(73.2f), y(68.4f), x(74.2f), y(67.0f), x(72.5f), y(65.2f))
+        cubicTo(x(69.5f), y(62.2f), x(66.5f), y(60.0f), x(64.2f), y(58.2f))
+        // Upper reaching foreleg
+        cubicTo(x(68.5f), y(59.6f), x(73.2f), y(61.5f), x(76.6f), y(61.8f))
+        cubicTo(x(78.2f), y(62.0f), x(78.5f), y(60.2f), x(76.4f), y(59.0f))
+        cubicTo(x(72.5f), y(56.8f), x(67.5f), y(54.8f), x(64.5f), y(52.5f))
+        // Throat, chin & softly rounded face profile facing right
+        cubicTo(x(67.8f), y(51.6f), x(70.5f), y(49.5f), x(71.2f), y(47.2f))
+        cubicTo(x(71.8f), y(45.2f), x(69.5f), y(42.2f), x(65.8f), y(41.0f))
+        cubicTo(x(63.8f), y(40.4f), x(61.5f), y(40.4f), x(59.5f), y(40.5f))
+        close()
+    }
+    drawPath(path = bodyPath, color = LeaderboardEmblemInk)
+
+    // Tucked second hind leg separated by a crisp editorial negative gap
+    hindLegPath.reset()
+    hindLegPath.apply {
+        moveTo(x(41.8f), y(58.6f))
+        cubicTo(x(37.5f), y(58.5f), x(34.2f), y(59.6f), x(30.2f), y(62.4f))
+        cubicTo(x(26.8f), y(64.8f), x(23.5f), y(67.0f), x(24.0f), y(68.6f))
+        cubicTo(x(24.6f), y(70.0f), x(28.2f), y(67.8f), x(31.8f), y(64.8f))
+        cubicTo(x(35.8f), y(61.6f), x(39.4f), y(60.6f), x(43.2f), y(60.6f))
+        cubicTo(x(44.2f), y(60.6f), x(43.8f), y(58.6f), x(41.8f), y(58.6f))
+        close()
+    }
+    drawPath(path = hindLegPath, color = LeaderboardEmblemInk)
+}
+
+private fun DrawScope.drawDojangStampEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    glyphPath: Path,
+    auxPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    val frameStroke = 2.8f * s
+    // Square Korean dojang border
+    drawRoundRect(
+        color = LeaderboardEmblemInk,
+        topLeft = Offset(x(27f), y(27f)),
+        size = Size(46f * s, 46f * s),
+        cornerRadius = CornerRadius(3.2f * s, 3.2f * s),
+        style = Stroke(width = frameStroke, join = StrokeJoin.Round)
+    )
+
+    val strokeW = 3.0f * s
+    val hangulStroke = Stroke(
+        width = strokeW,
+        cap = StrokeCap.Butt,
+        join = StrokeJoin.Miter
+    )
+
+    // Left syllable: 독 (ㄷ + ㅗ + ㄱ)
+    glyphPath.reset()
+    glyphPath.apply {
+        // ㄷ top bar, left spine, bottom bar
+        moveTo(x(46.2f), y(36.0f))
+        lineTo(x(34.8f), y(36.0f))
+        lineTo(x(34.8f), y(47.2f))
+        lineTo(x(46.6f), y(47.2f))
+        // ㅗ stem & crossbar
+        moveTo(x(40.5f), y(47.2f))
+        lineTo(x(40.5f), y(54.0f))
+        moveTo(x(32.2f), y(54.0f))
+        lineTo(x(48.2f), y(54.0f))
+        // ㄱ batchim
+        moveTo(x(34.0f), y(60.2f))
+        lineTo(x(46.0f), y(60.2f))
+        lineTo(x(46.0f), y(69.2f))
+    }
+    drawPath(path = glyphPath, color = LeaderboardEmblemInk, style = hangulStroke)
+
+    // Right syllable: 서 (ㅅ + ㅓ)
+    auxPath.reset()
+    auxPath.apply {
+        // ㅅ sweeping left leg (slight curve) and right leg
+        moveTo(x(57.8f), y(35.0f))
+        quadraticTo(x(57.2f), y(48.0f), x(51.4f), y(56.4f))
+        moveTo(x(56.6f), y(44.2f))
+        lineTo(x(62.4f), y(53.2f))
+        // ㅓ middle horizontal tick & tall vertical bar
+        moveTo(x(60.2f), y(48.8f))
+        lineTo(x(66.2f), y(48.8f))
+        moveTo(x(66.2f), y(34.5f))
+        lineTo(x(66.2f), y(69.2f))
+    }
+    drawPath(path = auxPath, color = LeaderboardEmblemInk, style = hangulStroke)
+}
+
+private fun DrawScope.drawCarrotEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    carrotPath: Path,
+    leavesPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    // Three splayed wedge leaves at top
+    leavesPath.reset()
+    leavesPath.apply {
+        // Left leaf
+        moveTo(x(44.5f), y(32.8f))
+        lineTo(x(39.0f), y(24.6f))
+        lineTo(x(43.2f), y(22.6f))
+        lineTo(x(47.2f), y(32.8f))
+        close()
+        // Center tallest leaf
+        moveTo(x(48.0f), y(32.8f))
+        lineTo(x(47.4f), y(21.2f))
+        lineTo(x(53.4f), y(19.2f))
+        lineTo(x(51.8f), y(32.8f))
+        close()
+        // Right leaf
+        moveTo(x(52.8f), y(32.8f))
+        lineTo(x(57.4f), y(23.5f))
+        lineTo(x(61.2f), y(25.8f))
+        lineTo(x(55.4f), y(32.8f))
+        close()
+    }
+    drawPath(path = leavesPath, color = LeaderboardEmblemInk)
+
+    // Minimalist carrot body with alternating side wedge notches
+    carrotPath.reset()
+    carrotPath.apply {
+        moveTo(x(38.2f), y(43.5f))
+        // Domed top shoulder
+        cubicTo(x(38.2f), y(37.0f), x(43.0f), y(35.0f), x(50.0f), y(35.0f))
+        cubicTo(x(57.0f), y(35.0f), x(61.8f), y(37.0f), x(61.8f), y(43.5f))
+        // Right flank down to 1st right notch
+        lineTo(x(60.3f), y(50.5f))
+        lineTo(x(53.8f), y(51.4f))
+        lineTo(x(59.9f), y(52.7f))
+        // Right flank down to 2nd right notch
+        lineTo(x(57.2f), y(64.5f))
+        lineTo(x(52.6f), y(65.2f))
+        lineTo(x(56.6f), y(66.5f))
+        // Taper smoothly to rounded bottom tip
+        lineTo(x(52.8f), y(77.2f))
+        cubicTo(x(51.6f), y(80.6f), x(48.4f), y(80.6f), x(47.2f), y(77.2f))
+        // Left flank up to 2nd left notch
+        lineTo(x(43.5f), y(62.8f))
+        lineTo(x(48.2f), y(61.8f))
+        lineTo(x(43.0f), y(60.5f))
+        // Left flank up to 1st left notch
+        lineTo(x(39.8f), y(47.5f))
+        lineTo(x(46.2f), y(46.4f))
+        lineTo(x(39.4f), y(45.2f))
+        close()
+    }
+    drawPath(path = carrotPath, color = LeaderboardEmblemInk)
+}
+
+private fun DrawScope.drawOpenBookEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    pagesPath: Path,
+    coverPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    val strokeStyle = Stroke(
+        width = 2.8f * s,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round
+    )
+
+    // Inner pages & central spine
+    pagesPath.reset()
+    pagesPath.apply {
+        // Left inner page
+        moveTo(x(50.0f), y(38.0f))
+        quadraticTo(x(41.5f), y(32.5f), x(30.5f), y(33.8f))
+        lineTo(x(30.5f), y(61.8f))
+        quadraticTo(x(41.5f), y(60.8f), x(50.0f), y(65.8f))
+        // Right inner page
+        moveTo(x(50.0f), y(38.0f))
+        quadraticTo(x(58.5f), y(32.5f), x(69.5f), y(33.8f))
+        lineTo(x(69.5f), y(61.8f))
+        quadraticTo(x(58.5f), y(60.8f), x(50.0f), y(65.8f))
+        // Center spine
+        moveTo(x(50.0f), y(38.0f))
+        lineTo(x(50.0f), y(65.8f))
+    }
+    drawPath(path = pagesPath, color = LeaderboardEmblemInk, style = strokeStyle)
+
+    // Outer cover wrap & spine cradle at bottom
+    coverPath.reset()
+    coverPath.apply {
+        moveTo(x(30.2f), y(37.8f))
+        lineTo(x(26.5f), y(37.8f))
+        quadraticTo(x(25.2f), y(37.8f), x(25.2f), y(39.4f))
+        lineTo(x(25.2f), y(64.8f))
+        quadraticTo(x(25.2f), y(66.4f), x(26.8f), y(66.4f))
+        lineTo(x(45.5f), y(66.4f))
+        lineTo(x(47.2f), y(68.8f))
+        lineTo(x(52.8f), y(68.8f))
+        lineTo(x(54.5f), y(66.4f))
+        lineTo(x(73.2f), y(66.4f))
+        quadraticTo(x(74.8f), y(66.4f), x(74.8f), y(64.8f))
+        lineTo(x(74.8f), y(39.4f))
+        quadraticTo(x(74.8f), y(37.8f), x(73.5f), y(37.8f))
+        lineTo(x(69.8f), y(37.8f))
+    }
+    drawPath(path = coverPath, color = LeaderboardEmblemInk, style = strokeStyle)
+}
+
+private fun DrawScope.drawFountainPenEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    nibPath: Path,
+    detailPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    val mainStroke = Stroke(
+        width = 2.8f * s,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round
+    )
+    val accentStroke = Stroke(
+        width = 2.0f * s,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round
+    )
+
+    // Nib base collar
+    drawRoundRect(
+        color = LeaderboardEmblemInk,
+        topLeft = Offset(x(38.5f), y(67.5f)),
+        size = Size(23.0f * s, 7.6f * s),
+        cornerRadius = CornerRadius(2.0f * s, 2.0f * s),
+        style = mainStroke
+    )
+
+    // Nib shoulders + upper blades
+    nibPath.reset()
+    nibPath.apply {
+        moveTo(x(40.8f), y(67.2f))
+        cubicTo(x(40.5f), y(59.0f), x(37.8f), y(54.0f), x(34.2f), y(49.5f))
+        cubicTo(x(39.8f), y(41.5f), x(44.8f), y(33.2f), x(48.2f), y(24.8f))
+        moveTo(x(59.2f), y(67.2f))
+        cubicTo(x(59.5f), y(59.0f), x(62.2f), y(54.0f), x(65.8f), y(49.5f))
+        cubicTo(x(60.2f), y(41.5f), x(55.2f), y(33.2f), x(51.8f), y(24.8f))
+    }
+    drawPath(path = nibPath, color = LeaderboardEmblemInk, style = mainStroke)
+
+    // Tip bead circle
+    drawCircle(
+        color = LeaderboardEmblemInk,
+        radius = 3.2f * s,
+        center = Offset(x(50.0f), y(24.2f)),
+        style = mainStroke
+    )
+
+    // Breather hole + center ink slit
+    drawCircle(
+        color = LeaderboardEmblemInk,
+        radius = 2.9f * s,
+        center = Offset(x(50.0f), y(50.8f)),
+        style = mainStroke
+    )
+    drawLine(
+        color = LeaderboardEmblemInk,
+        start = Offset(x(50.0f), y(47.8f)),
+        end = Offset(x(50.0f), y(27.2f)),
+        strokeWidth = 2.4f * s,
+        cap = StrokeCap.Round
+    )
+
+    // Editorial inner cheek accent ticks
+    detailPath.reset()
+    detailPath.apply {
+        moveTo(x(45.5f), y(40.5f))
+        lineTo(x(40.0f), y(49.5f))
+        lineTo(x(42.2f), y(55.5f))
+        moveTo(x(43.2f), y(59.2f))
+        lineTo(x(44.2f), y(63.2f))
+
+        moveTo(x(54.5f), y(40.5f))
+        lineTo(x(60.0f), y(49.5f))
+        lineTo(x(57.8f), y(55.5f))
+        moveTo(x(56.8f), y(59.2f))
+        lineTo(x(55.8f), y(63.2f))
+    }
+    drawPath(path = detailPath, color = LeaderboardEmblemInk, style = accentStroke)
+}
+
+private fun DrawScope.drawCrescentMoonEmblem(
+    ox: Float,
+    oy: Float,
+    s: Float,
+    moonPath: Path,
+    starPath: Path
+) {
+    fun x(v: Float) = ox + v * s
+    fun y(v: Float) = oy + v * s
+
+    val strokeStyle = Stroke(
+        width = 2.8f * s,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round
+    )
+
+    // Crescent moon open toward top-right
+    moonPath.reset()
+    moonPath.apply {
+        moveTo(x(51.5f), y(29.5f))
+        cubicTo(x(37.5f), y(31.2f), x(29.5f), y(43.5f), x(32.5f), y(56.5f))
+        cubicTo(x(35.8f), y(69.5f), x(51.5f), y(75.8f), x(64.8f), y(67.5f))
+        cubicTo(x(67.2f), y(66.0f), x(69.5f), y(63.6f), x(70.6f), y(61.0f))
+        cubicTo(x(61.0f), y(66.0f), x(48.8f), y(63.5f), x(43.8f), y(54.0f))
+        cubicTo(x(39.2f), y(45.5f), x(42.5f), y(35.0f), x(51.5f), y(29.5f))
+        close()
+    }
+    drawPath(path = moonPath, color = LeaderboardEmblemInk, style = strokeStyle)
+
+    // 4-point diamond star in the open crescent curve
+    val cx = 60.5f
+    val cy = 43.0f
+    val r = 7.4f
+    val waist = 1.9f
+    starPath.reset()
+    starPath.apply {
+        moveTo(x(cx), y(cy - r))
+        quadraticTo(x(cx + waist), y(cy - waist), x(cx + r), y(cy))
+        quadraticTo(x(cx + waist), y(cy + waist), x(cx), y(cy + r))
+        quadraticTo(x(cx - waist), y(cy + waist), x(cx - r), y(cy))
+        quadraticTo(x(cx - waist), y(cy - waist), x(cx), y(cy - r))
+        close()
+    }
+    drawPath(path = starPath, color = LeaderboardEmblemInk, style = strokeStyle)
+}

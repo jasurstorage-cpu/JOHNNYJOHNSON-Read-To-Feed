@@ -1,6 +1,7 @@
 package com.example.ui.settings
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Visibility
@@ -81,10 +84,13 @@ import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.notifications.NotificationHelper
 import com.example.notifications.ReminderPolicy
+import com.example.data.remote.firebase.LeaderboardAuthUser
+import com.example.ui.leaderboard.LeaderboardNotice
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
+import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
@@ -106,7 +112,14 @@ import java.util.Locale
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBackClick: () -> Unit,
-    onAboutClick: () -> Unit = {}
+    onAboutClick: () -> Unit = {},
+    leaderboardAuthUser: LeaderboardAuthUser? = null,
+    isLeaderboardAuthInProgress: Boolean = false,
+    leaderboardNotice: LeaderboardNotice? = null,
+    onLeaderboardSignInClick: (Context) -> Unit = {},
+    onLeaderboardSwitchAccountClick: (Context) -> Unit = {},
+    onLeaderboardSignOutClick: () -> Unit = {},
+    onDismissLeaderboardNotice: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val savedKey by viewModel.savedApiKey.collectAsStateWithLifecycle()
@@ -117,6 +130,7 @@ fun SettingsScreen(
     val readerTextSize by viewModel.readerTextSize.collectAsStateWithLifecycle()
     val weeklyCookieTarget by viewModel.weeklyCookieTarget.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
+    val isLeaderboardEnabled by viewModel.leaderboardEnabled.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
 
@@ -1095,7 +1109,20 @@ fun SettingsScreen(
                 }
             }
 
-            // 5) ABOUT
+            // 5) LEADERBOARD & ACCOUNT
+            LeaderboardAccountSection(
+                isLeaderboardEnabled = isLeaderboardEnabled,
+                onToggleLeaderboard = viewModel::setLeaderboardEnabled,
+                authUser = leaderboardAuthUser,
+                isAuthInProgress = isLeaderboardAuthInProgress,
+                notice = leaderboardNotice,
+                onSignInClick = { onLeaderboardSignInClick(context) },
+                onSwitchAccountClick = { onLeaderboardSwitchAccountClick(context) },
+                onSignOutClick = onLeaderboardSignOutClick,
+                onDismissNotice = onDismissLeaderboardNotice
+            )
+
+            // 6) ABOUT
             SettingsSectionGroup(
                 title = stringResource(R.string.settings_about_section)
             ) {
@@ -1600,6 +1627,243 @@ private fun ApiKeySection(
                         color = ReedTheme.colors.onAccentDark,
                         maxLines = 1
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardAccountSection(
+    isLeaderboardEnabled: Boolean,
+    onToggleLeaderboard: (Boolean) -> Unit,
+    authUser: LeaderboardAuthUser?,
+    isAuthInProgress: Boolean,
+    notice: LeaderboardNotice?,
+    onSignInClick: () -> Unit,
+    onSwitchAccountClick: () -> Unit,
+    onSignOutClick: () -> Unit,
+    onDismissNotice: () -> Unit
+) {
+    SettingsSectionGroup(
+        title = stringResource(R.string.settings_leaderboard_section),
+        headerTestTag = "settings_leaderboard_section"
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .reedMinTouchTarget()
+                .clickable { onToggleLeaderboard(!isLeaderboardEnabled) }
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("leaderboard_enabled_row"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 16.dp)
+            ) {
+                ReedText(
+                    text = stringResource(R.string.settings_leaderboard_toggle_title),
+                    style = ReedTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = ReedTheme.colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ReedText(
+                    text = if (isLeaderboardEnabled) {
+                        stringResource(R.string.settings_leaderboard_toggle_on)
+                    } else {
+                        stringResource(R.string.settings_leaderboard_toggle_off)
+                    },
+                    style = ReedTheme.typography.bodySmall,
+                    color = ReedTheme.colors.textSecondary
+                )
+            }
+
+            ReedSwitch(
+                checked = isLeaderboardEnabled,
+                onCheckedChange = onToggleLeaderboard,
+                checkedThumbColor = ReedTheme.colors.onAccentDark,
+                checkedTrackColor = ReedTheme.colors.accentDark,
+                checkedBorderColor = ReedTheme.colors.accentDark,
+                uncheckedThumbColor = ReedTheme.colors.textSecondary,
+                uncheckedTrackColor = ReedTheme.colors.background,
+                uncheckedBorderColor = ReedTheme.colors.textSecondary,
+                modifier = Modifier.testTag("leaderboard_enabled_switch")
+            )
+        }
+
+        ReedDivider(
+            color = ReedTheme.colors.cardBorder,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            ReedText(
+                text = stringResource(R.string.settings_leaderboard_account_title),
+                style = ReedTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = ReedTheme.colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            val accountLabel = authUser?.email?.takeIf { it.isNotBlank() }
+                ?: authUser?.displayName?.takeIf { it.isNotBlank() }
+            val statusText = when {
+                authUser != null && accountLabel != null ->
+                    stringResource(R.string.settings_leaderboard_status_signed_in, accountLabel)
+                authUser != null ->
+                    stringResource(R.string.settings_leaderboard_status_signed_in_generic)
+                else ->
+                    stringResource(R.string.settings_leaderboard_status_signed_out)
+            }
+            ReedText(
+                text = statusText,
+                style = ReedTheme.typography.bodySmall,
+                color = ReedTheme.colors.textSecondary,
+                modifier = Modifier.testTag("settings_leaderboard_account_status")
+            )
+
+            if (notice != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ReedSurface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ReedTheme.colors.background,
+                    border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_leaderboard_notice")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        ReedText(
+                            text = stringResource(notice.messageRes),
+                            style = ReedTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = ReedTheme.colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ReedIconButton(
+                            onClick = onDismissNotice,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            ReedIcon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.common_cancel),
+                                tint = ReedTheme.colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (authUser == null) {
+                ReedButton(
+                    onClick = onSignInClick,
+                    enabled = !isAuthInProgress,
+                    shape = CircleShape,
+                    containerColor = ReedTheme.colors.accentDark,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_leaderboard_signin_btn")
+                ) {
+                    if (isAuthInProgress) {
+                        ReedCircularProgressIndicator(
+                            color = ReedTheme.colors.onAccentDark,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    ReedText(
+                        text = stringResource(R.string.leaderboard_sign_in_google),
+                        style = ReedTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = ReedTheme.colors.onAccentDark
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ReedSurface(
+                        onClick = onSwitchAccountClick,
+                        enabled = !isAuthInProgress,
+                        shape = CircleShape,
+                        color = ReedTheme.colors.background,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_leaderboard_switch_btn")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            ReedText(
+                                text = stringResource(R.string.leaderboard_switch_account),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    ReedSurface(
+                        onClick = onSignOutClick,
+                        enabled = !isAuthInProgress,
+                        shape = CircleShape,
+                        color = ReedTheme.colors.background,
+                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_leaderboard_signout_btn")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 12.dp)
+                        ) {
+                            ReedText(
+                                text = stringResource(R.string.leaderboard_sign_out),
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ReedTheme.colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

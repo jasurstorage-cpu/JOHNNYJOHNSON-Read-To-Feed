@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 class StudyTimeRecorder(
     private val readingRepository: ReadingRepository,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val clockMs: () -> Long = System::currentTimeMillis
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val onCookiesAwarded: (() -> Unit)? = null
 ) {
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + serialDispatcher)
@@ -82,6 +83,9 @@ class StudyTimeRecorder(
                 )
                 if (reviewBonus != null) {
                     _latestQuizBonusEvent.update { reviewBonus }
+                    if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                        onCookiesAwarded?.invoke()
+                    }
                 }
             }
         }
@@ -104,6 +108,9 @@ class StudyTimeRecorder(
                 )
                 if (reviewBonus != null) {
                     _latestQuizBonusEvent.update { reviewBonus }
+                    if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                        onCookiesAwarded?.invoke()
+                    }
                 }
             }
         }
@@ -129,6 +136,9 @@ class StudyTimeRecorder(
                 articleSessionSeconds.remove(readingId)
                 if (bonusEvent != null) {
                     _latestQuizBonusEvent.update { bonusEvent }
+                    if (!bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {
+                        onCookiesAwarded?.invoke()
+                    }
                 }
             }
         }

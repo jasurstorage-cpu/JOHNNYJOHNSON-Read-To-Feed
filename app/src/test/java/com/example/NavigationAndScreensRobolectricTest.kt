@@ -58,6 +58,8 @@ class NavigationAndScreensRobolectricTest {
                     dataStore.updateReminderPreferences { it.copy(enabled = false, ignoredCount = 0, isPausedDueToInactivity = false) }
                     dataStore.setOnboardingCompleted(true)
                     dataStore.setSampleSeeded(true)
+                    dataStore.saveLeaderboardEnabled(true)
+                    dataStore.setHasSeenLeaderboardPrompt(true)
                 }
                 base.evaluate()
             }
@@ -83,6 +85,8 @@ class NavigationAndScreensRobolectricTest {
             dataStore.updateReminderPreferences { it.copy(enabled = false, ignoredCount = 0, isPausedDueToInactivity = false) }
             dataStore.setOnboardingCompleted(true)
             dataStore.setSampleSeeded(true)
+            dataStore.saveLeaderboardEnabled(true)
+            dataStore.setHasSeenLeaderboardPrompt(true)
         }
     }
 

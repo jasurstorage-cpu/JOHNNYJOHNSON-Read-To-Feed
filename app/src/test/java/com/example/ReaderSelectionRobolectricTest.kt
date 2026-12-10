@@ -56,6 +56,7 @@ class ReaderSelectionRobolectricTest {
                     }
                     dataStore.setOnboardingCompleted(true)
                     dataStore.setSampleSeeded(true)
+                    dataStore.setHasSeenLeaderboardPrompt(true)
                     db.clearAllTables()
                     db.readingDao().insertReading(
                         ReadingEntity(

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.compose.runtime.Immutable
 import com.example.BuildConfig
 import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPolicy
@@ -54,6 +55,41 @@ enum class ReaderTextSize(
     }
 }
 
+@Immutable
+data class LeaderboardPreferences(
+    val leaderboardEnabled: Boolean = true,
+    val hasSeenLeaderboardPrompt: Boolean = false,
+    val leaderboardDisplayName: String = "",
+    val leaderboardBio: String = "",
+    val leaderboardAvatarIcon: Int = 0,
+    val leaderboardAvatarColor: Int = 0
+) {
+    companion object {
+        const val MAX_DISPLAY_NAME_LENGTH = 32
+        const val MAX_BIO_LENGTH = 80
+        const val MIN_AVATAR_INDEX = 0
+        const val MAX_AVATAR_INDEX = 5
+
+        fun sanitizeDisplayName(raw: String): String {
+            return raw
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .trim()
+                .take(MAX_DISPLAY_NAME_LENGTH)
+        }
+
+        fun sanitizeBio(raw: String): String {
+            return raw
+                .replace('\r', ' ')
+                .replace('\n', ' ')
+                .trim()
+                .take(MAX_BIO_LENGTH)
+        }
+
+        fun clampAvatarIndex(index: Int): Int = index.coerceIn(MIN_AVATAR_INDEX, MAX_AVATAR_INDEX)
+    }
+}
+
 class ApiKeyDataStore(private val context: Context) {
 
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
@@ -77,6 +113,13 @@ class ApiKeyDataStore(private val context: Context) {
     private val lastReadingActivityAtPref = longPreferencesKey("last_reading_activity_at")
     private val lastReminderSentAtPref = longPreferencesKey("last_reminder_sent_at")
     private val nextReminderTriggerAtPref = longPreferencesKey("next_reminder_trigger_at")
+
+    private val leaderboardEnabledPref = booleanPreferencesKey("leaderboard_enabled")
+    private val hasSeenLeaderboardPromptPref = booleanPreferencesKey("has_seen_leaderboard_prompt")
+    private val leaderboardDisplayNamePref = stringPreferencesKey("leaderboard_display_name")
+    private val leaderboardBioPref = stringPreferencesKey("leaderboard_bio")
+    private val leaderboardAvatarIconPref = intPreferencesKey("leaderboard_avatar_icon")
+    private val leaderboardAvatarColorPref = intPreferencesKey("leaderboard_avatar_color")
 
     val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[geminiApiKeyPref].orEmpty()
@@ -135,11 +178,21 @@ class ApiKeyDataStore(private val context: Context) {
         extractReminderPreferences(prefs)
     }
 
+    val leaderboardPreferencesFlow: Flow<LeaderboardPreferences> = context.settingsDataStore.data.map { prefs ->
+        extractLeaderboardPreferences(prefs)
+    }
+
+    val leaderboardEnabledFlow: Flow<Boolean> = leaderboardPreferencesFlow.map { it.leaderboardEnabled }
+
+    val hasSeenLeaderboardPromptFlow: Flow<Boolean> = leaderboardPreferencesFlow.map { it.hasSeenLeaderboardPrompt }
+
     suspend fun getLanguage(): AppLanguage = languageFlow.first()
 
     suspend fun isSampleSeeded(): Boolean = isSampleSeededFlow.first()
 
     suspend fun getReminderPreferences(): ReminderPreferences = reminderPreferencesFlow.first()
+
+    suspend fun getLeaderboardPreferences(): LeaderboardPreferences = leaderboardPreferencesFlow.first()
 
     suspend fun saveApiKey(apiKey: String) {
         context.settingsDataStore.edit { prefs ->
@@ -225,6 +278,72 @@ class ApiKeyDataStore(private val context: Context) {
     suspend fun saveWeeklyCookieTarget(target: WeeklyCookieTarget) {
         context.settingsDataStore.edit { prefs ->
             prefs[weeklyCookieTargetPref] = target.cookies
+        }
+    }
+
+    suspend fun saveLeaderboardEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardEnabledPref] = enabled
+        }
+    }
+
+    suspend fun setHasSeenLeaderboardPrompt(seen: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[hasSeenLeaderboardPromptPref] = seen
+        }
+    }
+
+    suspend fun saveLeaderboardDisplayName(name: String) {
+        val sanitized = LeaderboardPreferences.sanitizeDisplayName(name)
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardDisplayNamePref] = sanitized
+        }
+    }
+
+    suspend fun seedLeaderboardDisplayNameIfBlank(name: String) {
+        val sanitized = LeaderboardPreferences.sanitizeDisplayName(name)
+        if (sanitized.isEmpty()) return
+        context.settingsDataStore.edit { prefs ->
+            if (prefs[leaderboardDisplayNamePref].isNullOrBlank()) {
+                prefs[leaderboardDisplayNamePref] = sanitized
+            }
+        }
+    }
+
+    suspend fun saveLeaderboardBio(bio: String) {
+        val sanitized = LeaderboardPreferences.sanitizeBio(bio)
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardBioPref] = sanitized
+        }
+    }
+
+    suspend fun saveLeaderboardAvatarIcon(iconIndex: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardAvatarIconPref] = LeaderboardPreferences.clampAvatarIndex(iconIndex)
+        }
+    }
+
+    suspend fun saveLeaderboardAvatarColor(colorIndex: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardAvatarColorPref] = LeaderboardPreferences.clampAvatarIndex(colorIndex)
+        }
+    }
+
+    suspend fun saveLeaderboardProfile(
+        displayName: String,
+        bio: String,
+        avatarIcon: Int,
+        avatarColor: Int
+    ) {
+        val sanitizedName = LeaderboardPreferences.sanitizeDisplayName(displayName)
+        val sanitizedBio = LeaderboardPreferences.sanitizeBio(bio)
+        val clampedIcon = LeaderboardPreferences.clampAvatarIndex(avatarIcon)
+        val clampedColor = LeaderboardPreferences.clampAvatarIndex(avatarColor)
+        context.settingsDataStore.edit { prefs ->
+            prefs[leaderboardDisplayNamePref] = sanitizedName
+            prefs[leaderboardBioPref] = sanitizedBio
+            prefs[leaderboardAvatarIconPref] = clampedIcon
+            prefs[leaderboardAvatarColorPref] = clampedColor
         }
     }
 
@@ -334,6 +453,25 @@ class ApiKeyDataStore(private val context: Context) {
             lastReadingActivityAt = prefs[lastReadingActivityAtPref] ?: 0L,
             lastReminderSentAt = prefs[lastReminderSentAtPref] ?: 0L,
             nextScheduledTriggerAt = prefs[nextReminderTriggerAtPref] ?: 0L
+        )
+    }
+
+    private fun extractLeaderboardPreferences(prefs: Preferences): LeaderboardPreferences {
+        return LeaderboardPreferences(
+            leaderboardEnabled = prefs[leaderboardEnabledPref] ?: true,
+            hasSeenLeaderboardPrompt = prefs[hasSeenLeaderboardPromptPref] ?: false,
+            leaderboardDisplayName = LeaderboardPreferences.sanitizeDisplayName(
+                prefs[leaderboardDisplayNamePref].orEmpty()
+            ),
+            leaderboardBio = LeaderboardPreferences.sanitizeBio(
+                prefs[leaderboardBioPref].orEmpty()
+            ),
+            leaderboardAvatarIcon = LeaderboardPreferences.clampAvatarIndex(
+                prefs[leaderboardAvatarIconPref] ?: 0
+            ),
+            leaderboardAvatarColor = LeaderboardPreferences.clampAvatarIndex(
+                prefs[leaderboardAvatarColorPref] ?: 0
+            )
         )
     }
 }

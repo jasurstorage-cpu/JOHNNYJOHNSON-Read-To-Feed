@@ -59,6 +59,8 @@ class StudyProgressRobolectricTest {
                     }
                     dataStore.setOnboardingCompleted(true)
                     dataStore.setSampleSeeded(false)
+                    dataStore.saveLeaderboardEnabled(true)
+                    dataStore.setHasSeenLeaderboardPrompt(true)
                     db.clearAllTables()
                     TopikDataLocator.provideSampleArticleSeeder(context).seedIfNeeded()
                 }

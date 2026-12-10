@@ -1,0 +1,441 @@
+package com.example.ui.leaderboard
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.R
+import com.example.data.TopikDataLocator
+import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.LeaderboardPreferences
+import com.example.data.remote.firebase.LeaderboardAuthManager
+import com.example.data.remote.firebase.LeaderboardAuthResult
+import com.example.data.remote.firebase.LeaderboardAuthUser
+import com.example.data.remote.firebase.LeaderboardBoardData
+import com.example.data.remote.firebase.LeaderboardEntry
+import com.example.data.remote.firebase.LeaderboardRepository
+import com.example.domain.model.StudyProgressCalculator
+import com.example.domain.model.StudyProgressSummary
+import com.example.domain.model.StudyStatsSnapshot
+import com.example.domain.repository.ReadingRepository
+import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class LeaderboardTab {
+    THIS_WEEK,
+    ALL_TIME
+}
+
+enum class LeaderboardNotice(
+    @param:StringRes val messageRes: Int,
+    val isError: Boolean = false
+) {
+    SIGN_IN_CANCELLED(R.string.leaderboard_notice_cancelled, isError = false),
+    NO_GOOGLE_ACCOUNT(R.string.leaderboard_notice_no_account, isError = true),
+    NOT_CONFIGURED(R.string.leaderboard_notice_not_configured, isError = true),
+    AUTH_FAILED(R.string.leaderboard_notice_auth_error, isError = true),
+    LOAD_FAILED(R.string.leaderboard_notice_load_error, isError = true),
+    PROFILE_SAVED(R.string.leaderboard_profile_saved, isError = false),
+    PROFILE_SAVE_SYNC_PENDING(R.string.leaderboard_notice_save_error, isError = true),
+    SIGNED_OUT(R.string.leaderboard_notice_signed_out, isError = false)
+}
+
+@Immutable
+data class LeaderboardUiState(
+    val selectedTab: LeaderboardTab = LeaderboardTab.THIS_WEEK,
+    val leaderboardEnabled: Boolean = true,
+    val isFirebaseConfigured: Boolean = false,
+    val currentUser: LeaderboardAuthUser? = null,
+    val preferences: LeaderboardPreferences = LeaderboardPreferences(),
+    val localSummary: StudyProgressSummary = StudyProgressCalculator.calculate(StudyStatsSnapshot()),
+    val weeklyBoard: LeaderboardBoardData = LeaderboardBoardData(),
+    val allTimeBoard: LeaderboardBoardData = LeaderboardBoardData(),
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isAuthInProgress: Boolean = false,
+    val isSavingProfile: Boolean = false,
+    val notice: LeaderboardNotice? = null
+) {
+    val activeBoard: LeaderboardBoardData
+        get() = when (selectedTab) {
+            LeaderboardTab.THIS_WEEK -> weeklyBoard
+            LeaderboardTab.ALL_TIME -> allTimeBoard
+        }
+
+    fun scoreForEntry(entry: LeaderboardEntry): Int = when (selectedTab) {
+        LeaderboardTab.THIS_WEEK -> entry.weeklyCookies
+        LeaderboardTab.ALL_TIME -> entry.totalCookies
+    }
+
+    fun resolveProfile(targetUid: String?): LeaderboardProfileUiState {
+        val currentUid = currentUser?.uid
+        val isOwn = targetUid.isNullOrBlank() || (currentUid != null && targetUid == currentUid)
+
+        if (isOwn) {
+            val resolvedName = preferences.leaderboardDisplayName
+                .ifBlank { currentUser?.displayName.orEmpty() }
+                .ifBlank { LeaderboardEntry.DEFAULT_DISPLAY_NAME }
+            val ownFromBoard = currentUid?.let { findEntryByUid(it) }
+            val rank = currentUid?.let { findRankInActiveBoard(it) }
+            val entry = LeaderboardEntry(
+                uid = currentUid.orEmpty(),
+                displayName = resolvedName,
+                bio = preferences.leaderboardBio,
+                avatarIcon = preferences.leaderboardAvatarIcon,
+                avatarColor = preferences.leaderboardAvatarColor,
+                weeklyCookies = localSummary.weeklyCookies.coerceAtLeast(0),
+                totalCookies = localSummary.totalCookies.coerceAtLeast(0),
+                streakDays = localSummary.currentStreakDays.coerceAtLeast(0),
+                bunnyStage = (localSummary.stage.index + 1).coerceIn(1, 5),
+                weekId = ownFromBoard?.weekId ?: LocalDayUtil.studyIsoWeekId(System.currentTimeMillis()),
+                updatedAt = ownFromBoard?.updatedAt ?: 0L
+            )
+            return LeaderboardProfileUiState(
+                entry = entry,
+                rank = rank,
+                isOwnProfile = true,
+                isSignedIn = currentUser != null
+            )
+        }
+
+        val resolvedEntry = findEntryByUid(targetUid!!)
+        val resolvedRank = findRankInActiveBoard(targetUid)
+        return LeaderboardProfileUiState(
+            entry = resolvedEntry,
+            rank = resolvedRank,
+            isOwnProfile = false,
+            isSignedIn = currentUser != null
+        )
+    }
+
+    private fun findEntryByUid(uid: String): LeaderboardEntry? {
+        return activeBoard.entries.firstOrNull { it.uid == uid }
+            ?: activeBoard.ownEntry?.takeIf { it.uid == uid }
+            ?: weeklyBoard.entries.firstOrNull { it.uid == uid }
+            ?: weeklyBoard.ownEntry?.takeIf { it.uid == uid }
+            ?: allTimeBoard.entries.firstOrNull { it.uid == uid }
+            ?: allTimeBoard.ownEntry?.takeIf { it.uid == uid }
+    }
+
+    private fun findRankInActiveBoard(uid: String): Int? {
+        val idx = activeBoard.entries.indexOfFirst { it.uid == uid }
+        if (idx >= 0) return idx + 1
+        if (activeBoard.ownEntry?.uid == uid) return activeBoard.ownRank
+        return null
+    }
+}
+
+@Immutable
+data class LeaderboardProfileUiState(
+    val entry: LeaderboardEntry?,
+    val rank: Int?,
+    val isOwnProfile: Boolean,
+    val isSignedIn: Boolean
+)
+
+private data class InternalControlsState(
+    val selectedTab: LeaderboardTab = LeaderboardTab.THIS_WEEK,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val isAuthInProgress: Boolean = false,
+    val isSavingProfile: Boolean = false,
+    val notice: LeaderboardNotice? = null
+)
+
+class LeaderboardViewModel(
+    private val leaderboardRepository: LeaderboardRepository,
+    private val authManager: LeaderboardAuthManager,
+    private val dataStore: ApiKeyDataStore,
+    private val readingRepository: ReadingRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
+
+    private val controlsState = MutableStateFlow(InternalControlsState())
+
+    private val localSummaryFlow = readingRepository.getStudyStats()
+        .distinctUntilChanged()
+
+    private val baseDataFlow = combine(
+        authManager.authStateFlow,
+        dataStore.leaderboardPreferencesFlow,
+        localSummaryFlow,
+        leaderboardRepository.weeklyBoardFlow,
+        leaderboardRepository.allTimeBoardFlow
+    ) { authUser, prefs, snapshot, weeklyCache, allTimeCache ->
+        BaseDataSnapshot(
+            currentUser = authUser,
+            preferences = prefs,
+            snapshot = snapshot,
+            weeklyBoard = weeklyCache ?: LeaderboardBoardData(),
+            allTimeBoard = allTimeCache ?: LeaderboardBoardData()
+        )
+    }
+
+    val uiState: StateFlow<LeaderboardUiState> = combine(
+        baseDataFlow,
+        controlsState
+    ) { base, controls ->
+        val summary = StudyProgressCalculator.calculate(
+            snapshot = base.snapshot,
+            nowMillis = System.currentTimeMillis()
+        )
+        LeaderboardUiState(
+            selectedTab = controls.selectedTab,
+            leaderboardEnabled = base.preferences.leaderboardEnabled,
+            isFirebaseConfigured = authManager.isFirebaseConfigured(),
+            currentUser = base.currentUser,
+            preferences = base.preferences,
+            localSummary = summary,
+            weeklyBoard = base.weeklyBoard,
+            allTimeBoard = base.allTimeBoard,
+            isLoading = controls.isLoading,
+            isRefreshing = controls.isRefreshing,
+            isAuthInProgress = controls.isAuthInProgress,
+            isSavingProfile = controls.isSavingProfile,
+            notice = controls.notice
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LeaderboardUiState(
+            isFirebaseConfigured = authManager.isFirebaseConfigured(),
+            currentUser = authManager.currentUser()
+        )
+    )
+
+    init {
+        loadBoards(forceRefresh = false)
+    }
+
+    fun selectTab(tab: LeaderboardTab) {
+        if (controlsState.value.selectedTab == tab) return
+        controlsState.update { it.copy(selectedTab = tab, notice = null) }
+        val existingCache = when (tab) {
+            LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value
+            LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value
+        }
+        if (existingCache == null) {
+            loadBoards(forceRefresh = false, targetTab = tab)
+        }
+    }
+
+    fun refresh() {
+        loadBoards(forceRefresh = true)
+    }
+
+    fun dismissNotice() {
+        controlsState.update { it.copy(notice = null) }
+    }
+
+    fun signIn(context: Context) {
+        if (controlsState.value.isAuthInProgress) return
+        val activityContext = context.findActivity() ?: context
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        viewModelScope.launch {
+            val result = authManager.signIn(activityContext)
+            when (result) {
+                is LeaderboardAuthResult.Success -> {
+                    leaderboardRepository.clearCache()
+                    if (uiState.value.leaderboardEnabled) {
+                        leaderboardRepository.syncCurrentUserStats(force = true)
+                    }
+                    controlsState.update { it.copy(isAuthInProgress = false) }
+                    loadBoards(forceRefresh = true)
+                }
+                LeaderboardAuthResult.Cancelled -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGN_IN_CANCELLED)
+                    }
+                }
+                LeaderboardAuthResult.NoAccountAvailable -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT)
+                    }
+                }
+                LeaderboardAuthResult.NotConfigured -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NOT_CONFIGURED)
+                    }
+                }
+                is LeaderboardAuthResult.Error -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.AUTH_FAILED)
+                    }
+                }
+            }
+        }
+    }
+
+    fun switchAccount(context: Context) {
+        if (controlsState.value.isAuthInProgress) return
+        val activityContext = context.findActivity() ?: context
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        viewModelScope.launch {
+            leaderboardRepository.clearCache()
+            val result = authManager.switchAccount(activityContext)
+            when (result) {
+                is LeaderboardAuthResult.Success -> {
+                    if (uiState.value.leaderboardEnabled) {
+                        leaderboardRepository.syncCurrentUserStats(force = true)
+                    }
+                    controlsState.update { it.copy(isAuthInProgress = false) }
+                    loadBoards(forceRefresh = true)
+                }
+                LeaderboardAuthResult.Cancelled -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGN_IN_CANCELLED)
+                    }
+                    loadBoards(forceRefresh = true)
+                }
+                LeaderboardAuthResult.NoAccountAvailable -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT)
+                    }
+                }
+                LeaderboardAuthResult.NotConfigured -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.NOT_CONFIGURED)
+                    }
+                }
+                is LeaderboardAuthResult.Error -> {
+                    controlsState.update {
+                        it.copy(isAuthInProgress = false, notice = LeaderboardNotice.AUTH_FAILED)
+                    }
+                }
+            }
+        }
+    }
+
+    fun signOut() {
+        if (controlsState.value.isAuthInProgress) return
+        controlsState.update { it.copy(isAuthInProgress = true, notice = null) }
+        viewModelScope.launch {
+            leaderboardRepository.clearCache()
+            authManager.signOut()
+            controlsState.update {
+                it.copy(isAuthInProgress = false, notice = LeaderboardNotice.SIGNED_OUT)
+            }
+            loadBoards(forceRefresh = true)
+        }
+    }
+
+    fun saveProfile(
+        displayName: String,
+        bio: String,
+        avatarIcon: Int,
+        avatarColor: Int
+    ) {
+        if (controlsState.value.isSavingProfile) return
+        controlsState.update { it.copy(isSavingProfile = true, notice = null) }
+        viewModelScope.launch(ioDispatcher) {
+            dataStore.saveLeaderboardProfile(
+                displayName = displayName,
+                bio = bio,
+                avatarIcon = avatarIcon,
+                avatarColor = avatarColor
+            )
+            val prefs = dataStore.getLeaderboardPreferences()
+            val syncResult = if (prefs.leaderboardEnabled && authManager.currentUser() != null) {
+                leaderboardRepository.syncCurrentUserStats(force = true)
+            } else {
+                Result.success(false)
+            }
+
+            if (syncResult.isSuccess) {
+                if (prefs.leaderboardEnabled && leaderboardRepository.isFirestoreAvailable()) {
+                    leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh = true)
+                    leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh = true)
+                }
+                controlsState.update {
+                    it.copy(isSavingProfile = false, notice = LeaderboardNotice.PROFILE_SAVED)
+                }
+            } else {
+                controlsState.update {
+                    it.copy(isSavingProfile = false, notice = LeaderboardNotice.PROFILE_SAVE_SYNC_PENDING)
+                }
+            }
+        }
+    }
+
+    private fun loadBoards(
+        forceRefresh: Boolean,
+        targetTab: LeaderboardTab = controlsState.value.selectedTab
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            val activeEmpty = when (targetTab) {
+                LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value?.entries.isNullOrEmpty()
+                LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value?.entries.isNullOrEmpty()
+            }
+            controlsState.update {
+                it.copy(
+                    isLoading = activeEmpty && !forceRefresh,
+                    isRefreshing = forceRefresh || !activeEmpty,
+                    notice = if (forceRefresh) null else it.notice
+                )
+            }
+
+            val prefs = dataStore.getLeaderboardPreferences()
+            if (!prefs.leaderboardEnabled) {
+                controlsState.update { it.copy(isLoading = false, isRefreshing = false) }
+                return@launch
+            }
+
+            if (authManager.currentUser() != null) {
+                leaderboardRepository.syncCurrentUserStats(force = forceRefresh)
+            }
+
+            val result = when (targetTab) {
+                LeaderboardTab.THIS_WEEK -> leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh)
+                LeaderboardTab.ALL_TIME -> leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh)
+            }
+
+            controlsState.update { current ->
+                current.copy(
+                    isLoading = false,
+                    isRefreshing = false,
+                    notice = if (result.isFailure) LeaderboardNotice.LOAD_FAILED else current.notice
+                )
+            }
+        }
+    }
+
+    private data class BaseDataSnapshot(
+        val currentUser: LeaderboardAuthUser?,
+        val preferences: LeaderboardPreferences,
+        val snapshot: StudyStatsSnapshot,
+        val weeklyBoard: LeaderboardBoardData,
+        val allTimeBoard: LeaderboardBoardData
+    )
+
+    class Factory(private val context: Context) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            val appCtx = context.applicationContext
+            return LeaderboardViewModel(
+                leaderboardRepository = TopikDataLocator.provideLeaderboardRepository(appCtx),
+                authManager = TopikDataLocator.provideLeaderboardAuthManager(appCtx),
+                dataStore = TopikDataLocator.provideSettingsDataStore(appCtx),
+                readingRepository = TopikDataLocator.provideReadingRepository(appCtx)
+            ) as T
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

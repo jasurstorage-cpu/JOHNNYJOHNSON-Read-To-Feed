@@ -50,6 +50,7 @@ class SampleArticleSeederRobolectricTest {
                     dataStore.updateReminderPreferences { it.copy(enabled = false, ignoredCount = 0, isPausedDueToInactivity = false, lastReadingActivityAt = 0L) }
                     dataStore.setOnboardingCompleted(true)
                     dataStore.setSampleSeeded(false)
+                    dataStore.setHasSeenLeaderboardPrompt(true)
                     db.clearAllTables()
                 }
                 base.evaluate()

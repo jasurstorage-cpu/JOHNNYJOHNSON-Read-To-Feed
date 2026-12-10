@@ -64,6 +64,8 @@ sealed interface HomeUiState {
         val studyProgress: StudyProgressSummary = StudyProgressCalculator.calculate(StudyStatsSnapshot()),
         val pendingQuizBonus: QuizBonusEvent? = null,
         val showWhatsNewDialog: Boolean = false,
+        val leaderboardEnabled: Boolean = true,
+        val hasSeenLeaderboardPrompt: Boolean = true,
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -146,6 +148,12 @@ class HomeViewModel(
         flowOf(false)
     }
 
+    private val leaderboardEnabledFlow: Flow<Boolean> =
+        settingsDataStore?.leaderboardEnabledFlow?.distinctUntilChanged() ?: flowOf(true)
+
+    private val hasSeenLeaderboardPromptFlow: Flow<Boolean> =
+        settingsDataStore?.hasSeenLeaderboardPromptFlow?.distinctUntilChanged() ?: flowOf(true)
+
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
             readingsFlow,
@@ -162,8 +170,12 @@ class HomeViewModel(
             quizBonusEventsFlow
         ) { currentSelectedDate, generating, studySummary, bonusEvent ->
             Quadruple(currentSelectedDate, generating, studySummary, bonusEvent)
-        }
-    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent) ->
+        },
+        combine(
+            leaderboardEnabledFlow,
+            hasSeenLeaderboardPromptFlow
+        ) { enabled, seen -> enabled to seen }
+    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate
@@ -181,6 +193,8 @@ class HomeViewModel(
             studyProgress = studySummary,
             pendingQuizBonus = bonusEvent,
             showWhatsNewDialog = showWhatsNew,
+            leaderboardEnabled = leaderboardEnabled,
+            hasSeenLeaderboardPrompt = hasSeenPrompt,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -229,6 +243,13 @@ class HomeViewModel(
         val store = settingsDataStore ?: return
         viewModelScope.launch(Dispatchers.IO) {
             store.saveLastSeenVersionCode(BuildConfig.VERSION_CODE)
+        }
+    }
+
+    fun markLeaderboardPromptSeen() {
+        val store = settingsDataStore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            store.setHasSeenLeaderboardPrompt(true)
         }
     }
 

@@ -8,6 +8,8 @@ import com.example.data.local.SampleArticleSeeder
 import com.example.data.local.StudyTimeRecorder
 import com.example.data.local.TopikDatabase
 import com.example.data.remote.client.GeminiApiClient
+import com.example.data.remote.firebase.LeaderboardAuthManager
+import com.example.data.remote.firebase.LeaderboardRepository
 import com.example.data.repository.ReadingRepositoryImpl
 import com.example.data.repository.VocabularyRepositoryImpl
 import com.example.domain.repository.ReadingRepository
@@ -46,6 +48,12 @@ object TopikDataLocator {
 
     @Volatile
     private var backupManager: BackupManager? = null
+
+    @Volatile
+    private var leaderboardAuthManager: LeaderboardAuthManager? = null
+
+    @Volatile
+    private var leaderboardRepository: LeaderboardRepository? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -106,8 +114,10 @@ object TopikDataLocator {
 
     fun provideStudyTimeRecorder(context: Context): StudyTimeRecorder {
         return studyTimeRecorder ?: synchronized(this) {
+            val appCtx = context.applicationContext
             studyTimeRecorder ?: StudyTimeRecorder(
-                readingRepository = provideReadingRepository(context.applicationContext)
+                readingRepository = provideReadingRepository(appCtx),
+                onCookiesAwarded = { provideLeaderboardRepository(appCtx).syncQuietly() }
             ).also { studyTimeRecorder = it }
         }
     }
@@ -128,6 +138,28 @@ object TopikDataLocator {
                 database = provideDatabase(appCtx),
                 dataStore = provideSettingsDataStore(appCtx)
             ).also { backupManager = it }
+        }
+    }
+
+    fun provideLeaderboardAuthManager(context: Context): LeaderboardAuthManager {
+        return leaderboardAuthManager ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            leaderboardAuthManager ?: LeaderboardAuthManager(
+                context = appCtx,
+                dataStore = provideSettingsDataStore(appCtx)
+            ).also { leaderboardAuthManager = it }
+        }
+    }
+
+    fun provideLeaderboardRepository(context: Context): LeaderboardRepository {
+        return leaderboardRepository ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            leaderboardRepository ?: LeaderboardRepository(
+                context = appCtx,
+                studyStatsDao = provideDatabase(appCtx).studyStatsDao(),
+                dataStore = provideSettingsDataStore(appCtx),
+                authManager = provideLeaderboardAuthManager(appCtx)
+            ).also { leaderboardRepository = it }
         }
     }
 }
