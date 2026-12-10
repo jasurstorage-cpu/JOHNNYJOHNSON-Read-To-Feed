@@ -267,12 +267,12 @@ class LeaderboardViewModel(
                         )
                     }
                 }
-                LeaderboardAuthResult.NoAccountAvailable -> {
+                is LeaderboardAuthResult.NoAccountAvailable -> {
                     controlsState.update {
                         it.copy(
                             isAuthInProgress = false,
                             notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
-                            noticeDetail = null
+                            noticeDetail = sanitizeNoticeDetail(result.message)
                         )
                     }
                 }
@@ -323,12 +323,12 @@ class LeaderboardViewModel(
                     }
                     loadBoards(forceRefresh = true)
                 }
-                LeaderboardAuthResult.NoAccountAvailable -> {
+                is LeaderboardAuthResult.NoAccountAvailable -> {
                     controlsState.update {
                         it.copy(
                             isAuthInProgress = false,
                             notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
-                            noticeDetail = null
+                            noticeDetail = sanitizeNoticeDetail(result.message)
                         )
                     }
                 }

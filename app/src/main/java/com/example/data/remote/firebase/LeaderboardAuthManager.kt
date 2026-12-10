@@ -12,7 +12,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.local.ApiKeyDataStore
 import com.google.android.gms.tasks.Task
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -42,7 +42,7 @@ sealed interface LeaderboardAuthResult {
     data class Success(val user: LeaderboardAuthUser) : LeaderboardAuthResult
     data object Cancelled : LeaderboardAuthResult
     data class NotConfigured(val reason: String) : LeaderboardAuthResult
-    data object NoAccountAvailable : LeaderboardAuthResult
+    data class NoAccountAvailable(val message: String? = null) : LeaderboardAuthResult
     data class Error(val message: String) : LeaderboardAuthResult
 }
 
@@ -96,9 +96,9 @@ class LeaderboardAuthManager(
     fun currentUserId(): String? = currentUser()?.uid?.takeIf { it.isNotBlank() }
 
     /**
-     * Launches Google Sign-In via Credential Manager (`GetGoogleIdOption`) and signs into
-     * Firebase Auth. Falls back from authorized-only accounts to the full account chooser if
-     * no previously authorized account exists yet.
+     * Launches Google Sign-In via Credential Manager (`GetSignInWithGoogleOption`) and signs into
+     * Firebase Auth. Always presents the Google Sign-In account chooser modal regardless of device
+     * One Tap / prompt settings.
      */
     suspend fun signIn(activityContext: Context): LeaderboardAuthResult {
         val auth = getFirebaseAuthOrNull()
@@ -107,47 +107,22 @@ class LeaderboardAuthManager(
             ?: return LeaderboardAuthResult.NotConfigured("Missing default_web_client_id")
 
         return try {
-            signInWithGoogleIdOption(
+            signInWithGoogleModalOption(
                 activityContext = activityContext,
                 auth = auth,
-                clientId = clientId,
-                filterByAuthorizedAccounts = true,
-                autoSelectEnabled = true
+                clientId = clientId
             )
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In cancelled: ${e.message}", e)
             LeaderboardAuthResult.Cancelled
+        } catch (e: NoCredentialException) {
+            Log.w(TAG, "No Google account available for sign-in: ${e.message}", e)
+            LeaderboardAuthResult.NoAccountAvailable(formatErrorDetail(e, "No Google account available"))
         } catch (ce: CancellationException) {
             throw ce
-        } catch (firstAttemptError: GetCredentialException) {
-            Log.w(
-                TAG,
-                "Authorized-only Google Sign-In unavailable (${firstAttemptError::class.java.simpleName}), falling back to full account chooser",
-                firstAttemptError
-            )
-            try {
-                signInWithGoogleIdOption(
-                    activityContext = activityContext,
-                    auth = auth,
-                    clientId = clientId,
-                    filterByAuthorizedAccounts = false,
-                    autoSelectEnabled = false
-                )
-            } catch (e: GetCredentialCancellationException) {
-                Log.w(TAG, "Google Sign-In cancelled: ${e.message}", e)
-                LeaderboardAuthResult.Cancelled
-            } catch (e: NoCredentialException) {
-                Log.w(TAG, "No Google account available for sign-in: ${e.message}", e)
-                LeaderboardAuthResult.NoAccountAvailable
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: GetCredentialException) {
-                Log.e(TAG, "Credential Manager error during sign-in fallback", e)
-                LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
-            } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In fallback failed", e)
-                LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
-            }
+        } catch (e: GetCredentialException) {
+            Log.e(TAG, "Credential Manager error during sign-in", e)
+            LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
             LeaderboardAuthResult.Error(formatErrorDetail(e, "Sign in failed"))
@@ -156,8 +131,8 @@ class LeaderboardAuthManager(
 
     /**
      * Switches Google account by clearing Credential Manager state, signing out of Firebase Auth,
-     * and launching `GetGoogleIdOption` with `setFilterByAuthorizedAccounts(false)` so the full
-     * account chooser is presented. Local Room/DataStore study progress is never modified.
+     * and launching `GetSignInWithGoogleOption` so the full Google Sign-In account chooser modal
+     * is presented. Local Room/DataStore study progress is never modified.
      */
     suspend fun switchAccount(activityContext: Context): LeaderboardAuthResult {
         val auth = getFirebaseAuthOrNull()
@@ -172,19 +147,17 @@ class LeaderboardAuthManager(
         }
 
         return try {
-            signInWithGoogleIdOption(
+            signInWithGoogleModalOption(
                 activityContext = activityContext,
                 auth = auth,
-                clientId = clientId,
-                filterByAuthorizedAccounts = false,
-                autoSelectEnabled = false
+                clientId = clientId
             )
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Account switch cancelled: ${e.message}", e)
             LeaderboardAuthResult.Cancelled
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No Google account available for account switch: ${e.message}", e)
-            LeaderboardAuthResult.NoAccountAvailable
+            LeaderboardAuthResult.NoAccountAvailable(formatErrorDetail(e, "No Google account available"))
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: GetCredentialException) {
@@ -223,20 +196,14 @@ class LeaderboardAuthManager(
             ?.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun signInWithGoogleIdOption(
+    private suspend fun signInWithGoogleModalOption(
         activityContext: Context,
         auth: FirebaseAuth,
-        clientId: String,
-        filterByAuthorizedAccounts: Boolean,
-        autoSelectEnabled: Boolean
+        clientId: String
     ): LeaderboardAuthResult {
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(filterByAuthorizedAccounts)
-            .setServerClientId(clientId)
-            .setAutoSelectEnabled(autoSelectEnabled)
-            .build()
+        val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(clientId).build()
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
+            .addCredentialOption(signInWithGoogleOption)
             .build()
 
         val credentialManager = CredentialManager.create(activityContext)
