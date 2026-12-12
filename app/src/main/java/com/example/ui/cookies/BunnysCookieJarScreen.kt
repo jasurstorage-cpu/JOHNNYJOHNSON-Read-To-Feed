@@ -7,6 +7,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,13 +45,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -327,7 +327,6 @@ private fun CookieJarTopBar(
         ReedText(
             text = stringResource(R.string.cookie_jar_title),
             style = ReedTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
                 fontSize = 22.sp
             ),
             color = ReedTheme.colors.textPrimary,
@@ -373,7 +372,7 @@ private fun CookieJarHeroSection(
 ) {
     val ringColor = ReedTheme.colors.accentDark
     val trackColor = remember(ringColor) { ringColor.copy(alpha = 0.20f) }
-    val secondaryInk = ReedTheme.colors.textSecondary
+    val ringTint = remember(ringColor) { ColorFilter.tint(ringColor) }
     val stageTitle = stringResource(stageFullLabelRes(displayedStage))
     val stageCookieProgressText = remember(summary.totalCookies, displayedStage, language) {
         StudyProgressCalculator.formatStageCookieProgress(
@@ -401,11 +400,14 @@ private fun CookieJarHeroSection(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    EditorialLineArtBunny(
-                        stage = displayedStage,
-                        inkColor = ringColor,
-                        accentColor = secondaryInk,
-                        modifier = Modifier.size(80.dp)
+                    Image(
+                        painter = painterResource(stageDrawableRes(displayedStage)),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ringTint,
+                        modifier = Modifier
+                            .size(84.dp)
+                            .testTag("cookie_jar_stage_illustration_${displayedStage.index + 1}")
                     )
                 }
             }
@@ -538,118 +540,6 @@ private fun CookieJarHeroSection(
     }
 }
 
-/**
- * Lightweight minimalist line-art rabbit emblem whose subtle editorial details evolve across the 5 stages.
- */
-@Composable
-private fun EditorialLineArtBunny(
-    stage: RabbitGrowthStage,
-    inkColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(
-            width = 2.dp.toPx(),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-        val fineStroke = Stroke(
-            width = 1.4.dp.toPx(),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-
-        // Left ear
-        val leftEar = Path().apply {
-            moveTo(w * 0.38f, h * 0.36f)
-            cubicTo(w * 0.31f, h * 0.14f, w * 0.42f, h * 0.12f, w * 0.45f, h * 0.33f)
-        }
-        drawPath(leftEar, color = inkColor, style = stroke)
-
-        // Right ear
-        val rightEar = Path().apply {
-            moveTo(w * 0.54f, h * 0.33f)
-            cubicTo(w * 0.58f, h * 0.12f, w * 0.69f, h * 0.15f, w * 0.62f, h * 0.36f)
-        }
-        drawPath(rightEar, color = inkColor, style = stroke)
-
-        // Head & cozy sitting body contour
-        val bodyAndHead = Path().apply {
-            moveTo(w * 0.33f, h * 0.46f)
-            cubicTo(w * 0.30f, h * 0.38f, w * 0.40f, h * 0.34f, w * 0.50f, h * 0.34f)
-            cubicTo(w * 0.61f, h * 0.34f, w * 0.68f, h * 0.40f, w * 0.67f, h * 0.49f)
-            cubicTo(w * 0.67f, h * 0.54f, w * 0.64f, h * 0.58f, w * 0.59f, h * 0.59f)
-            cubicTo(w * 0.67f, h * 0.65f, w * 0.69f, h * 0.78f, w * 0.61f, h * 0.84f)
-            lineTo(w * 0.35f, h * 0.84f)
-            cubicTo(w * 0.27f, h * 0.78f, w * 0.28f, h * 0.63f, w * 0.38f, h * 0.58f)
-            cubicTo(w * 0.33f, h * 0.56f, w * 0.31f, h * 0.51f, w * 0.33f, h * 0.46f)
-        }
-        drawPath(bodyAndHead, color = inkColor, style = stroke)
-
-        // Cotton tail
-        drawCircle(
-            color = inkColor,
-            radius = w * 0.055f,
-            center = Offset(w * 0.27f, h * 0.76f),
-            style = stroke
-        )
-
-        // Gentle eyes & nose
-        drawCircle(color = inkColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.45f, h * 0.46f))
-        drawCircle(color = inkColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.57f, h * 0.46f))
-        drawCircle(color = accentColor, radius = 1.5.dp.toPx(), center = Offset(w * 0.52f, h * 0.51f))
-
-        // Subtle stage-specific editorial motif
-        when (stage) {
-            RabbitGrowthStage.STAGE_1_PAPER_KIT -> {
-                // Soft paper-fold whisker strokes
-                drawLine(accentColor, Offset(w * 0.26f, h * 0.49f), Offset(w * 0.34f, h * 0.50f), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(accentColor, Offset(w * 0.26f, h * 0.53f), Offset(w * 0.34f, h * 0.52f), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
-            }
-            RabbitGrowthStage.STAGE_2_INK_HOPPER -> {
-                // Tiny ink drop floating beside right ear
-                val inkDrop = Path().apply {
-                    moveTo(w * 0.77f, h * 0.27f)
-                    cubicTo(w * 0.82f, h * 0.34f, w * 0.81f, h * 0.40f, w * 0.77f, h * 0.40f)
-                    cubicTo(w * 0.73f, h * 0.40f, w * 0.72f, h * 0.34f, w * 0.77f, h * 0.27f)
-                }
-                drawPath(inkDrop, color = inkColor, style = fineStroke)
-            }
-            RabbitGrowthStage.STAGE_3_PAGE_RUNNER -> {
-                // Open page book curve below the paws
-                val openPages = Path().apply {
-                    moveTo(w * 0.22f, h * 0.91f)
-                    quadraticTo(w * 0.36f, h * 0.87f, w * 0.50f, h * 0.91f)
-                    quadraticTo(w * 0.64f, h * 0.87f, w * 0.78f, h * 0.91f)
-                }
-                drawPath(openPages, color = inkColor, style = fineStroke)
-            }
-            RabbitGrowthStage.STAGE_4_MARGIN_SAGE -> {
-                // Minimalist round spectacles
-                drawCircle(color = inkColor, radius = w * 0.065f, center = Offset(w * 0.44f, h * 0.46f), style = fineStroke)
-                drawCircle(color = inkColor, radius = w * 0.065f, center = Offset(w * 0.58f, h * 0.46f), style = fineStroke)
-                drawLine(inkColor, Offset(w * 0.505f, h * 0.46f), Offset(w * 0.515f, h * 0.46f), strokeWidth = 1.4.dp.toPx())
-            }
-            RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST -> {
-                // Crescent moon & tiny star beside ears
-                drawArc(
-                    color = inkColor,
-                    startAngle = 40f,
-                    sweepAngle = 220f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.71f, h * 0.16f),
-                    size = androidx.compose.ui.geometry.Size(w * 0.14f, w * 0.14f),
-                    style = fineStroke
-                )
-                drawCircle(color = accentColor, radius = 1.5.dp.toPx(), center = Offset(w * 0.21f, h * 0.24f))
-            }
-        }
-    }
-}
-
 @Composable
 private fun CookieJarStatsGrid(
     summary: StudyProgressSummary,
@@ -738,7 +628,6 @@ private fun StatTile(
             ReedText(
                 text = value,
                 style = ReedTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
                     fontSize = 22.sp
                 ),
                 color = ReedTheme.colors.textPrimary,
@@ -975,4 +864,12 @@ private fun stageFullLabelRes(stage: RabbitGrowthStage): Int = when (stage) {
     RabbitGrowthStage.STAGE_3_PAGE_RUNNER -> R.string.home_study_stage_3
     RabbitGrowthStage.STAGE_4_MARGIN_SAGE -> R.string.home_study_stage_4
     RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST -> R.string.home_study_stage_5
+}
+
+internal fun stageDrawableRes(stage: RabbitGrowthStage): Int = when (stage) {
+    RabbitGrowthStage.STAGE_1_PAPER_KIT -> R.drawable.ic_bunny_stage_1
+    RabbitGrowthStage.STAGE_2_INK_HOPPER -> R.drawable.ic_bunny_stage_2
+    RabbitGrowthStage.STAGE_3_PAGE_RUNNER -> R.drawable.ic_bunny_stage_3
+    RabbitGrowthStage.STAGE_4_MARGIN_SAGE -> R.drawable.ic_bunny_stage_4
+    RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST -> R.drawable.ic_bunny_stage_5
 }

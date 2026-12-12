@@ -226,7 +226,6 @@ fun OnboardingLanguageScreen(
                         ReedTheme.typography.headlineLarge
                     } else {
                         ReedTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.Bold,
                             fontSize = 30.sp,
                             letterSpacing = (-0.6).sp
                         )
@@ -406,7 +405,6 @@ fun OnboardingApiKeyScreen(
                         ReedTheme.typography.headlineLarge
                     } else {
                         ReedTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.Bold,
                             fontSize = 30.sp,
                             letterSpacing = (-0.6).sp
                         )

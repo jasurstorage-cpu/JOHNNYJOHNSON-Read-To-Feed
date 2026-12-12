@@ -397,7 +397,6 @@ fun ReaderQuizScreen(
                                     ReedText(
                                         text = state.reading.title,
                                         style = ReedTheme.typography.headlineSmall.copy(
-                                            fontWeight = FontWeight.Bold,
                                             lineHeight = 30.sp
                                         ),
                                         color = ReaderEditorialColors.Accent

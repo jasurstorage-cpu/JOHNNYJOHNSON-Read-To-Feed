@@ -18,8 +18,10 @@ import com.example.data.local.AppLanguage
 import com.example.data.local.ThemeMode
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
+import com.example.domain.model.RabbitGrowthStage
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TopikQuestionType
+import com.example.ui.cookies.stageDrawableRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -126,6 +128,7 @@ class StudyProgressRobolectricTest {
         composeRule.onNodeWithTag("home_rabbit_ring_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("cookie_jar_title").assertIsDisplayed().assertTextEquals("Bunny's Cookie Jar")
+        composeRule.onNodeWithTag("cookie_jar_stage_illustration_1").assertIsDisplayed()
         composeRule.onNodeWithTag("cookie_jar_stage_label").assertTextEquals("Stage 1 · Paper Kit")
         composeRule.onNodeWithTag("cookie_jar_stage_progress_label").assertTextEquals("5 / 25 cookies")
         composeRule.onNodeWithTag("stat_total_cookies").assertTextEquals("5")
@@ -134,7 +137,7 @@ class StudyProgressRobolectricTest {
         composeRule.onNodeWithTag("stat_best_streak").assertTextEquals("0 days")
         composeRule.onNodeWithTag("cookie_jar_stage_ladder").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("cookie_jar_how_it_works").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Effort + Accuracy: +3/+5/+7 base and 1/2/3 cookies per right answer (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
+        composeRule.onNodeWithText("Effort + Accuracy: +3/+5/+7 base and +1/+2/+3 cookies per right answer (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
         composeRule.onNodeWithText("Bonuses: Mastery (8–10/10), Exam Pace (7+/10), Vocab (+1–2), First Bite (+5/day)").assertIsDisplayed()
         composeRule.onNodeWithText("AI Review: +3 cookies once per article (20s+ active review or 10/10 score)").assertIsDisplayed()
         composeRule.onNodeWithText("Weekly stamps: 3 articles/week = +5 cookies · Every 2 weeks earns a Spare Carrot (max 2)").assertIsDisplayed()
@@ -326,9 +329,10 @@ class StudyProgressRobolectricTest {
                 ?.get(SemanticsProperties.Text)
                 ?.joinToString("") == "Баночка с печеньем"
         }
+        composeRule.onNodeWithTag("cookie_jar_stage_illustration_2").assertIsDisplayed()
         composeRule.onNodeWithTag("cookie_jar_stage_label").assertTextEquals("Этап 2 · Чернильный прыгун")
         composeRule.onNodeWithTag("cookie_jar_how_it_works").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("База и точность: +3/+5/+7 и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
+        composeRule.onNodeWithText("База и точность: +3/+5/+7 и +1/+2/+3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)").assertIsDisplayed()
         composeRule.onNodeWithText("Бонусы: мастерство (8–10/10), темп (7+/10), словарь (+1–2), 1-я статья дня (+5)").assertIsDisplayed()
         composeRule.onNodeWithText("Разбор ИИ: +3 печеньки за статью (от 20 с активного разбора или 10/10)").assertIsDisplayed()
         composeRule.onNodeWithText("Штампы недели: 3 статьи = +5 печенек · Каждые 2 недели — запасная морковка (до 2)").assertIsDisplayed()
@@ -345,6 +349,21 @@ class StudyProgressRobolectricTest {
         }
         composeRule.onNodeWithTag("weekly_goal_label", useUnmergedTree = true)
             .assertTextEquals("ЦЕЛЬ НА НЕДЕЛЮ")
+    }
+
+    @Test
+    fun allFiveRabbitGrowthStagesMapToDistinctVectorDrawables() {
+        val drawables = RabbitGrowthStage.entries.map { stageDrawableRes(it) }
+        assertEquals(
+            listOf(
+                R.drawable.ic_bunny_stage_1,
+                R.drawable.ic_bunny_stage_2,
+                R.drawable.ic_bunny_stage_3,
+                R.drawable.ic_bunny_stage_4,
+                R.drawable.ic_bunny_stage_5
+            ),
+            drawables
+        )
     }
 
     private fun Int.dpValue() = androidx.compose.ui.unit.Dp(this.toFloat())

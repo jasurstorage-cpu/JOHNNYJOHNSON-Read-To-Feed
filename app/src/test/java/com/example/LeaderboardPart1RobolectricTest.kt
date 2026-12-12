@@ -8,10 +8,22 @@ import com.example.data.local.LeaderboardPreferences
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.data.remote.firebase.LeaderboardAuthManager
 import com.example.data.remote.firebase.LeaderboardAuthResult
+import com.example.data.remote.firebase.LeaderboardBoardData
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.data.remote.firebase.LeaderboardRepository
 import com.example.ui.common.LocalDayUtil
+import com.example.ui.leaderboard.LeaderboardViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -213,5 +226,194 @@ class LeaderboardPart1RobolectricTest {
         )
         assertEquals("Custom Bunny", activeWeekPayload.displayName)
         assertEquals(65, activeWeekPayload.weeklyCookies)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `refreshIfStale respects leaderboardEnabled, staleness threshold, and preserves cached entries`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val readingRepo = TopikDataLocator.provideReadingRepository(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        var nowMs = 1_700_000_000_000L
+        val testDispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val repo = LeaderboardRepository(
+                context = context,
+                studyStatsDao = db.studyStatsDao(),
+                dataStore = dataStore,
+                authManager = authManager,
+                ioDispatcher = testDispatcher,
+                clockMillis = { nowMs }
+            )
+
+            runBlocking {
+                dataStore.saveLeaderboardEnabled(true)
+                assertEquals(0L, repo.lastWeeklyFetchedAtMillis())
+                assertEquals(0L, repo.lastAllTimeFetchedAtMillis())
+
+                val viewModel = LeaderboardViewModel(
+                    leaderboardRepository = repo,
+                    authManager = authManager,
+                    dataStore = dataStore,
+                    readingRepository = readingRepo,
+                    ioDispatcher = testDispatcher,
+                    clockMillis = { nowMs }
+                )
+
+                val seededEntry = LeaderboardEntry(
+                    uid = "user-seeded",
+                    displayName = "Seeded Reader",
+                    weeklyCookies = 45,
+                    totalCookies = 120
+                )
+                val seededBoard = LeaderboardBoardData(
+                    entries = listOf(seededEntry),
+                    weekId = LocalDayUtil.studyIsoWeekId(nowMs),
+                    fetchedAtMillis = nowMs
+                )
+                repo.seedBoardCacheForTest(
+                    weekly = seededBoard,
+                    allTime = seededBoard,
+                    weeklyFetchedAtMillis = nowMs,
+                    allTimeFetchedAtMillis = nowMs
+                )
+                assertEquals(nowMs, repo.lastWeeklyFetchedAtMillis())
+                assertEquals(nowMs, repo.lastAllTimeFetchedAtMillis())
+
+                // Fresh cache (< 60s): refreshIfStale should be a no-op
+                nowMs += 30_000L
+                viewModel.refreshIfStale(maxAgeMillis = 60_000L)
+                assertFalse(viewModel.uiState.value.isRefreshing)
+
+                // Stale cache (>= 60s): refreshIfStale runs quietly without clearing cached entries
+                nowMs += 35_000L
+                viewModel.refreshIfStale(maxAgeMillis = 60_000L)
+                assertEquals(1, repo.weeklyBoardFlow.value?.entries?.size)
+                assertFalse(viewModel.uiState.value.isRefreshing)
+
+                // Disabled leaderboard: refreshIfStale does nothing
+                dataStore.saveLeaderboardEnabled(false)
+                withTimeout(3_000L) {
+                    viewModel.uiState.first { !it.leaderboardEnabled }
+                }
+                viewModel.refreshIfStale(maxAgeMillis = 60_000L)
+                assertFalse(viewModel.uiState.value.isRefreshing)
+
+                // clearCache resets per-tab timestamps
+                repo.clearCache()
+                assertEquals(0L, repo.lastWeeklyFetchedAtMillis())
+                assertEquals(0L, repo.lastAllTimeFetchedAtMillis())
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `disk cache persists across instances, ignores stale weekly weekId, and timeout returns Result failure`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        val testDispatcher = UnconfinedTestDispatcher()
+        var nowMs = 1_700_000_000_000L
+
+        runBlocking {
+            val writerRepo = LeaderboardRepository(
+                context = context,
+                studyStatsDao = db.studyStatsDao(),
+                dataStore = dataStore,
+                authManager = authManager,
+                ioDispatcher = testDispatcher,
+                clockMillis = { nowMs }
+            )
+            val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMs)
+            val weeklyEntry = LeaderboardEntry(
+                uid = "u-weekly",
+                displayName = "Weekly Star",
+                weeklyCookies = 88,
+                totalCookies = 210,
+                weekId = currentWeekId
+            )
+            val allTimeEntry = LeaderboardEntry(
+                uid = "u-alltime",
+                displayName = "Legend Reader",
+                weeklyCookies = 12,
+                totalCookies = 999,
+                weekId = currentWeekId
+            )
+            writerRepo.seedBoardCacheForTest(
+                weekly = LeaderboardBoardData(
+                    entries = listOf(weeklyEntry),
+                    weekId = currentWeekId,
+                    fetchedAtMillis = nowMs
+                ),
+                allTime = LeaderboardBoardData(
+                    entries = listOf(allTimeEntry),
+                    weekId = currentWeekId,
+                    fetchedAtMillis = nowMs
+                ),
+                weeklyFetchedAtMillis = nowMs,
+                allTimeFetchedAtMillis = nowMs,
+                persistToDisk = true
+            )
+
+            val cacheFile = File(context.filesDir, LeaderboardRepository.CACHE_FILE_NAME)
+            assertTrue(cacheFile.exists())
+
+            // New repository instance on same week loads both weekly and all-time immediately
+            val readerSameWeek = LeaderboardRepository(
+                context = context,
+                studyStatsDao = db.studyStatsDao(),
+                dataStore = dataStore,
+                authManager = authManager,
+                ioDispatcher = testDispatcher,
+                clockMillis = { nowMs }
+            )
+            assertEquals("Weekly Star", readerSameWeek.weeklyBoardFlow.value?.entries?.first()?.displayName)
+            assertEquals("Legend Reader", readerSameWeek.allTimeBoardFlow.value?.entries?.first()?.displayName)
+            assertEquals(nowMs, readerSameWeek.lastWeeklyFetchedAtMillis())
+            assertEquals(nowMs, readerSameWeek.lastAllTimeFetchedAtMillis())
+
+            // Advancing by 14 days changes studyIsoWeekId -> stale weekly is ignored, allTime still loads
+            val twoWeeksLater = nowMs + 14L * 24L * 60L * 60L * 1000L
+            val readerNextWeek = LeaderboardRepository(
+                context = context,
+                studyStatsDao = db.studyStatsDao(),
+                dataStore = dataStore,
+                authManager = authManager,
+                ioDispatcher = testDispatcher,
+                clockMillis = { twoWeeksLater }
+            )
+            assertNull(readerNextWeek.weeklyBoardFlow.value)
+            assertEquals(0L, readerNextWeek.lastWeeklyFetchedAtMillis())
+            assertEquals("Legend Reader", readerNextWeek.allTimeBoardFlow.value?.entries?.first()?.displayName)
+
+            // Timeout returns Result.failure(TimeoutCancellationException), external CancellationException propagates
+            val timedOutResult = readerNextWeek.runWithFirestoreTimeout(timeoutMillis = 25L) {
+                delay(500L)
+                "never"
+            }
+            assertTrue(timedOutResult.isFailure)
+            assertTrue(timedOutResult.exceptionOrNull() is TimeoutCancellationException)
+
+            var externalCancelRethrown = false
+            try {
+                readerNextWeek.runWithFirestoreTimeout(timeoutMillis = 1_000L) {
+                    throw CancellationException("external cancel")
+                }
+            } catch (_: CancellationException) {
+                externalCancelRethrown = true
+            }
+            assertTrue(externalCancelRethrown)
+
+            // clearCache deletes cache file
+            readerNextWeek.clearCache()
+            assertFalse(cacheFile.exists())
+        }
     }
 }

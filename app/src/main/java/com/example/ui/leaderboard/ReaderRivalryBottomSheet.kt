@@ -1,0 +1,741 @@
+package com.example.ui.leaderboard
+
+import android.content.res.Resources
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.local.LeaderboardPreferences
+import com.example.data.remote.firebase.LeaderboardEntry
+import com.example.ui.navigation.FastOutSmoothEasing
+import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.ReedIcon
+import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedText
+import com.example.ui.theme.ReedTheme
+
+private const val MAX_RIVALRY_BIO_LENGTH = 80
+private const val CLOSE_GAP_THRESHOLD = 15
+private const val MIN_TUG_SEGMENT_FRACTION = 0.22f
+private const val MAX_TUG_SEGMENT_FRACTION = 0.78f
+private const val SHEET_SLIDE_DURATION_MS = 220
+private val RivalrySheetTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+private val RivalryCalloutShape = RoundedCornerShape(12.dp)
+private val RivalryScrimColor = Color.Black.copy(alpha = 0.60f)
+
+@Immutable
+internal data class ReaderRivalrySheetUiState(
+    val uid: String,
+    val displayName: String,
+    val subtitle: String,
+    val bio: String?,
+    val avatarIcon: Int,
+    val avatarColor: Int,
+    val myAvatarColor: Int,
+    val weekValue: String,
+    val streakValue: String,
+    val totalValue: String,
+    val myStageLabel: String,
+    val readerStageLabel: String,
+    val myWeeklyLabel: String,
+    val readerWeeklyLabel: String,
+    val myBarWeight: Float,
+    val readerBarWeight: Float,
+    val delta: Int,
+    val calloutText: String,
+    val ctaLabel: String,
+    val isCurrentUser: Boolean
+)
+
+internal fun computeTugOfWarLeftFraction(
+    myWeeklyCookies: Int,
+    readerWeeklyCookies: Int
+): Float {
+    val safeMy = myWeeklyCookies.coerceAtLeast(0)
+    val safeReader = readerWeeklyCookies.coerceAtLeast(0)
+    val total = safeMy + safeReader
+    if (total == 0) return 0.5f
+    return (safeMy.toFloat() / total.toFloat()).coerceIn(
+        MIN_TUG_SEGMENT_FRACTION,
+        MAX_TUG_SEGMENT_FRACTION
+    )
+}
+
+internal fun buildReaderRivalrySheetUiState(
+    entry: LeaderboardEntry,
+    rank: Int?,
+    isCurrentUser: Boolean,
+    myWeeklyCookies: Int,
+    myBunnyStage: Int,
+    myAvatarColor: Int,
+    resources: Resources
+): ReaderRivalrySheetUiState {
+    val safeMyWeekly = myWeeklyCookies.coerceAtLeast(0)
+    val safeReaderWeekly = entry.weeklyCookies.coerceAtLeast(0)
+    val safeTotal = entry.totalCookies.coerceAtLeast(0)
+    val safeStreak = entry.streakDays.coerceAtLeast(0)
+    val safeReaderStage = entry.bunnyStage.coerceIn(1, 5)
+    val safeMyStage = myBunnyStage.coerceIn(1, 5)
+    val rankToken = if (rank != null) {
+        resources.getString(R.string.leaderboard_rank_badge, rank)
+    } else {
+        resources.getString(R.string.leaderboard_rank_outside)
+    }
+    val trimmedBio = entry.bio
+        .replace('\r', ' ')
+        .replace('\n', ' ')
+        .trim()
+        .take(MAX_RIVALRY_BIO_LENGTH)
+        .takeIf { it.isNotEmpty() }
+
+    val delta = safeReaderWeekly - safeMyWeekly
+    val calloutText = when {
+        delta == 0 -> resources.getString(R.string.leaderboard_rivalry_callout_tied)
+        delta in 1..CLOSE_GAP_THRESHOLD ->
+            resources.getString(R.string.leaderboard_rivalry_callout_close, delta)
+        delta > CLOSE_GAP_THRESHOLD ->
+            resources.getString(R.string.leaderboard_rivalry_callout_far, delta)
+        else ->
+            resources.getString(R.string.leaderboard_rivalry_callout_leading, -delta)
+    }
+    val ctaLabel = if (delta < 0) {
+        resources.getString(R.string.leaderboard_rivalry_cta_keep_lead)
+    } else {
+        resources.getString(R.string.leaderboard_rivalry_cta_pass)
+    }
+    val myFraction = computeTugOfWarLeftFraction(safeMyWeekly, safeReaderWeekly)
+
+    return ReaderRivalrySheetUiState(
+        uid = entry.uid,
+        displayName = entry.displayName.ifBlank { LeaderboardEntry.DEFAULT_DISPLAY_NAME },
+        subtitle = resources.getString(R.string.leaderboard_rivalry_subtitle, rankToken, safeReaderStage),
+        bio = trimmedBio,
+        avatarIcon = LeaderboardPreferences.clampAvatarIndex(entry.avatarIcon),
+        avatarColor = LeaderboardPreferences.clampAvatarIndex(entry.avatarColor),
+        myAvatarColor = LeaderboardPreferences.clampAvatarIndex(myAvatarColor),
+        weekValue = safeReaderWeekly.toString(),
+        streakValue = resources.getString(R.string.leaderboard_rivalry_streak_short, safeStreak),
+        totalValue = safeTotal.toString(),
+        myStageLabel = resources.getString(R.string.leaderboard_rivalry_you_stage, safeMyStage),
+        readerStageLabel = resources.getString(R.string.leaderboard_rivalry_reader_stage, safeReaderStage),
+        myWeeklyLabel = safeMyWeekly.toString(),
+        readerWeeklyLabel = safeReaderWeekly.toString(),
+        myBarWeight = myFraction,
+        readerBarWeight = 1f - myFraction,
+        delta = delta,
+        calloutText = calloutText,
+        ctaLabel = ctaLabel,
+        isCurrentUser = isCurrentUser
+    )
+}
+
+/**
+ * Lightweight custom Warm Editorial Rivalry bottom sheet overlay with zero Material 3
+ * components, zero elevation shadows, and a single `graphicsLayer` slide-up transition.
+ */
+@Composable
+internal fun ReaderRivalryBottomSheet(
+    state: ReaderRivalrySheetUiState,
+    onDismiss: () -> Unit,
+    onReadToFeedClick: () -> Unit
+) {
+    BackHandler(onBack = onDismiss)
+
+    val colors = ReedTheme.colors
+    val typography = ReedTheme.typography
+    val reducedMotion = LocalReducedMotion.current
+    val closeDesc = stringResource(R.string.common_close)
+    val topHairlineColor = colors.textPrimary.copy(alpha = 0.35f)
+    val hairlineColor = colors.textPrimary.copy(alpha = 0.14f)
+    val dragPillColor = colors.textPrimary.copy(alpha = 0.28f)
+    val bioRuleColor = colors.textPrimary.copy(alpha = 0.65f)
+    val serifFamily = typography.titleMedium.fontFamily
+    val topBorderPath = remember { Path() }
+    val scrimInteractionSource = remember { MutableInteractionSource() }
+    val fallbackOffsetPx = with(LocalDensity.current) { 420.dp.toPx() }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val slideProgress = remember(state.uid) {
+        Animatable(if (reducedMotion) 0f else 1f)
+    }
+
+    LaunchedEffect(state.uid, reducedMotion) {
+        if (reducedMotion) {
+            slideProgress.snapTo(0f)
+        } else {
+            slideProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = SHEET_SLIDE_DURATION_MS,
+                    easing = FastOutSmoothEasing
+                )
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(RivalryScrimColor)
+                .clickable(
+                    interactionSource = scrimInteractionSource,
+                    indication = null,
+                    onClickLabel = closeDesc,
+                    role = Role.Button,
+                    onClick = onDismiss
+                )
+                .testTag("leaderboard_reader_sheet_scrim")
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                .graphicsLayer {
+                    val distance = if (sheetHeightPx > 0f) sheetHeightPx else fallbackOffsetPx
+                    translationY = slideProgress.value * distance
+                }
+                .clip(RivalrySheetTopShape)
+                .background(colors.background)
+                .drawWithContent {
+                    drawContent()
+                    val stroke = 1.dp.toPx()
+                    val radius = 20.dp.toPx()
+                    val half = stroke / 2f
+                    topBorderPath.reset()
+                    topBorderPath.moveTo(half, radius)
+                    topBorderPath.arcTo(
+                        rect = Rect(half, half, radius * 2f - half, radius * 2f - half),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false
+                    )
+                    topBorderPath.lineTo(size.width - radius, half)
+                    topBorderPath.arcTo(
+                        rect = Rect(
+                            size.width - radius * 2f + half,
+                            half,
+                            size.width - half,
+                            radius * 2f - half
+                        ),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false
+                    )
+                    drawPath(
+                        path = topBorderPath,
+                        color = topHairlineColor,
+                        style = Stroke(width = stroke)
+                    )
+                }
+                .pointerInput(Unit) { detectTapGestures { /* consume interior sheet taps */ } }
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
+                .testTag("leaderboard_reader_sheet")
+        ) {
+            // 1. Centered drag handle & compact header
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(dragPillColor)
+                    .testTag("rivalry_drag_handle")
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                verticalAlignment = if (state.bio == null) Alignment.CenterVertically else Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LeaderboardAvatarBadge(
+                    iconIndex = state.avatarIcon,
+                    colorIndex = state.avatarColor,
+                    size = 52.dp
+                )
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    ReedText(
+                        text = state.displayName,
+                        style = typography.titleMedium.copy(
+                            fontFamily = serifFamily,
+                            fontSize = 18.sp,
+                            lineHeight = 23.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("leaderboard_reader_sheet_name")
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = state.subtitle,
+                        style = typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("leaderboard_reader_sheet_subtitle")
+                    )
+                    if (state.bio != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawBehind {
+                                    val barWidth = 2.dp.toPx()
+                                    val insetY = 1.dp.toPx()
+                                    drawRect(
+                                        color = bioRuleColor,
+                                        topLeft = Offset(0f, insetY),
+                                        size = Size(barWidth, (size.height - insetY * 2f).coerceAtLeast(0f))
+                                    )
+                                }
+                                .padding(start = 10.dp)
+                        ) {
+                            ReedText(
+                                text = state.bio,
+                                style = typography.bodySmall.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                ),
+                                color = colors.textPrimary.copy(alpha = 0.85f),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("leaderboard_reader_sheet_bio")
+                            )
+                        }
+                    }
+                }
+
+                ReedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("leaderboard_reader_sheet_close")
+                ) {
+                    ReedIcon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = closeDesc,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 2. Three-column editorial summary strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        val half = stroke / 2f
+                        val third = size.width / 3f
+                        drawLine(hairlineColor, Offset(0f, half), Offset(size.width, half), stroke)
+                        drawLine(
+                            hairlineColor,
+                            Offset(0f, size.height - half),
+                            Offset(size.width, size.height - half),
+                            stroke
+                        )
+                        drawLine(hairlineColor, Offset(third, 0f), Offset(third, size.height), stroke)
+                        drawLine(hairlineColor, Offset(third * 2f, 0f), Offset(third * 2f, size.height), stroke)
+                    }
+                    .testTag("rivalry_summary_strip")
+            ) {
+                RivalrySummaryCell(
+                    label = stringResource(R.string.leaderboard_rivalry_stat_week),
+                    value = state.weekValue,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("rivalry_stat_week")
+                )
+                RivalrySummaryCell(
+                    label = stringResource(R.string.leaderboard_rivalry_stat_streak),
+                    value = state.streakValue,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("rivalry_stat_streak")
+                )
+                RivalrySummaryCell(
+                    label = stringResource(R.string.leaderboard_rivalry_stat_total),
+                    value = state.totalValue,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("rivalry_stat_total")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (state.isCurrentUser) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RivalryCalloutShape)
+                        .border(1.dp, hairlineColor, RivalryCalloutShape)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("rivalry_self_note")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.leaderboard_rivalry_self_note),
+                        style = typography.bodySmall.copy(fontSize = 13.sp),
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                // 3. Duel section ("YOU VS READER" / "ВЫ VS ЧИТАТЕЛЬ")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rivalry_duel_section")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.leaderboard_rivalry_eyebrow),
+                        style = typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = colors.textSecondary,
+                        maxLines = 1
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            LeaderboardAvatarBadge(
+                                iconIndex = 0,
+                                colorIndex = state.myAvatarColor,
+                                size = 26.dp
+                            )
+                            ReedText(
+                                text = state.myStageLabel,
+                                style = typography.labelMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("rivalry_my_stage")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ReedText(
+                                text = state.readerStageLabel,
+                                style = typography.labelMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.testTag("rivalry_reader_stage")
+                            )
+                            LeaderboardAvatarBadge(
+                                iconIndex = 0,
+                                colorIndex = state.avatarColor,
+                                size = 26.dp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    RivalryTugOfWarBar(
+                        myWeeklyLabel = state.myWeeklyLabel,
+                        readerWeeklyLabel = state.readerWeeklyLabel,
+                        myWeight = state.myBarWeight,
+                        readerWeight = state.readerBarWeight,
+                        borderColor = colors.textPrimary.copy(alpha = 0.28f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rivalry_tug_of_war_bar")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 4. Rivalry callout & warm cream primary CTA
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RivalryCalloutShape)
+                        .background(colors.surface)
+                        .border(1.dp, hairlineColor, RivalryCalloutShape)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("rivalry_callout_box")
+                ) {
+                    ReedText(
+                        text = state.calloutText,
+                        style = typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = colors.textPrimary.copy(alpha = 0.90f),
+                        modifier = Modifier.testTag("rivalry_callout_text")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentDark)
+                        .clickable(role = Role.Button, onClick = onReadToFeedClick)
+                        .padding(horizontal = 16.dp)
+                        .testTag("rivalry_primary_cta")
+                ) {
+                    ReedText(
+                        text = state.ctaLabel,
+                        style = typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colors.onAccentDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RivalrySummaryCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val typography = ReedTheme.typography
+    val colors = ReedTheme.colors
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+    ) {
+        ReedText(
+            text = value,
+            style = typography.titleMedium.copy(
+                fontFamily = typography.titleMedium.fontFamily,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+        ReedText(
+            text = label,
+            style = typography.labelSmall.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.2.sp
+            ),
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun RivalryTugOfWarBar(
+    myWeeklyLabel: String,
+    readerWeeklyLabel: String,
+    myWeight: Float,
+    readerWeight: Float,
+    borderColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    val typography = ReedTheme.typography
+    val vsBg = if (colors.isDark) colors.background else colors.textPrimary
+    val vsFg = if (colors.isDark) colors.textPrimary else colors.background
+
+    Box(
+        modifier = modifier
+            .height(28.dp)
+            .clip(CircleShape)
+            .border(1.dp, borderColor, CircleShape)
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .weight(myWeight)
+                    .fillMaxHeight()
+                    .background(colors.accentDark)
+                    .padding(start = 12.dp, end = 16.dp)
+            ) {
+                ReedText(
+                    text = myWeeklyLabel,
+                    style = typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.onAccentDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.testTag("rivalry_my_weekly_count")
+                )
+            }
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier
+                    .weight(readerWeight)
+                    .fillMaxHeight()
+                    .background(colors.surfaceSoft)
+                    .drawBehind {
+                        val stroke = 1.dp.toPx()
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(stroke / 2f, 0f),
+                            end = Offset(stroke / 2f, size.height),
+                            strokeWidth = stroke
+                        )
+                    }
+                    .padding(start = 8.dp, end = 12.dp)
+            ) {
+                ReedText(
+                    text = readerWeeklyLabel,
+                    style = typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.testTag("rivalry_reader_weekly_count")
+                )
+            }
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .height(20.dp)
+                .clip(CircleShape)
+                .background(vsBg)
+                .border(1.dp, borderColor, CircleShape)
+                .padding(horizontal = 7.dp)
+        ) {
+            ReedText(
+                text = stringResource(R.string.leaderboard_rivalry_vs),
+                style = typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp
+                ),
+                color = vsFg,
+                maxLines = 1
+            )
+        }
+    }
+}

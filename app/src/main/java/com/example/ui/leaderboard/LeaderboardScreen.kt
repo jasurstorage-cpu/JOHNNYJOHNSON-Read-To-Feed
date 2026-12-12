@@ -1,8 +1,12 @@
 package com.example.ui.leaderboard
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,17 +33,28 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,32 +63,267 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.remote.firebase.LeaderboardEntry
-import com.example.ui.theme.ReedButton
+import com.example.ui.common.LocalDayUtil
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
-import com.example.ui.theme.ReedSurface
+import com.example.ui.theme.ReedPalette
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.ReedTypography
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
+import java.util.Calendar
+import java.util.TimeZone
+
+internal const val WEEKLY_COOKIE_GOAL = 150
+private const val FOOTER_MAX_EXCLUSIVE_READERS = 5
+private val RankOchreAccent = LeaderboardAvatarColors[2].color
+private val RankSageAccent = LeaderboardAvatarColors[1].color
+private val BannerShape = RoundedCornerShape(12.dp)
+
+@Immutable
+internal data class WeeklyResetCountdown(
+    val days: Int,
+    val hours: Int,
+    val minutes: Int
+)
+
+@Immutable
+internal data class LeaderboardRowUiModel(
+    val entry: LeaderboardEntry,
+    val competitionRank: Int?,
+    val rankLabel: String,
+    val isTopThree: Boolean,
+    val tiedWithRank: Int?,
+    val metaLine: String,
+    val score: Int,
+    val scoreLabel: String,
+    val isCurrentUser: Boolean,
+    val isOutsideTop30: Boolean
+)
+
+@Immutable
+private data class LeaderboardRowStyles(
+    val rankTopStyle: TextStyle,
+    val rankRegularStyle: TextStyle,
+    val nameRegularStyle: TextStyle,
+    val nameCurrentStyle: TextStyle,
+    val youBadgeStyle: TextStyle,
+    val metaStyle: TextStyle,
+    val scoreStyle: TextStyle
+)
+
+@Composable
+private fun rememberLeaderboardRowStyles(
+    typography: ReedTypography,
+    colors: ReedPalette
+): LeaderboardRowStyles = remember(typography, colors) {
+    val serifFamily = typography.titleMedium.fontFamily
+    LeaderboardRowStyles(
+        rankTopStyle = typography.titleMedium.copy(
+            fontFamily = serifFamily,
+            fontSize = 17.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFeatureSettings = "tnum"
+        ),
+        rankRegularStyle = typography.bodyMedium.copy(
+            fontFamily = serifFamily,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+            color = colors.textSecondary
+        ),
+        nameRegularStyle = typography.bodyMedium.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary
+        ),
+        nameCurrentStyle = typography.bodyMedium.copy(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary
+        ),
+        youBadgeStyle = typography.labelSmall.copy(
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.onAccentDark
+        ),
+        metaStyle = typography.bodySmall.copy(
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = colors.textSecondary
+        ),
+        scoreStyle = typography.labelLarge.copy(
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+            color = colors.textPrimary
+        )
+    )
+}
 
 @Composable
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     onBackClick: () -> Unit,
     onMyProfileClick: () -> Unit,
-    onUserClick: (String) -> Unit
+    @Suppress("UNUSED_PARAMETER") onUserClick: (String) -> Unit,
+    onReadToFeedClick: () -> Unit = onBackClick
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = context.resources
+    val appLanguage = LocalAppLanguage.current
+    val colors = ReedTheme.colors
+    val typography = ReedTheme.typography
+    val rowHairline = colors.textPrimary.copy(alpha = 0.10f)
+    val tabHairline = colors.textPrimary.copy(alpha = 0.16f)
+    val currentUserTint = colors.textPrimary.copy(alpha = 0.045f)
+    val rankFirstColor = if (colors.isDark) LeaderboardEmblemInk else colors.textPrimary
+    val youBadgeText = stringResource(R.string.leaderboard_you_badge)
+    val rowStyles = rememberLeaderboardRowStyles(typography, colors)
+
+    var inspectedRow by remember { mutableStateOf<LeaderboardRowUiModel?>(null) }
 
     BackHandler(onBack = onBackClick)
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshIfStale()
+    }
+
+    val board = uiState.activeBoard
+    val entries = board.entries
+    val currentUid = uiState.currentUser?.uid
+    val selectedTab = uiState.selectedTab
+
+    val rowModels = remember(entries, selectedTab, currentUid, appLanguage, resources) {
+        buildLeaderboardRowModels(
+            entries = entries,
+            selectedTab = selectedTab,
+            currentUid = currentUid,
+            resources = resources
+        )
+    }
+
+    val ownOutsideEntry = if (currentUid != null && board.ownRank == null) board.ownEntry else null
+    val ownOutsideRow = remember(ownOutsideEntry, selectedTab, appLanguage, resources) {
+        ownOutsideEntry?.let { entry ->
+            buildOutsideTop30RowModel(
+                entry = entry,
+                selectedTab = selectedTab,
+                resources = resources
+            )
+        }
+    }
+
+    val ownRowInList = remember(rowModels) { rowModels.firstOrNull { it.isCurrentUser } }
+    val ownCompetitionRank = ownRowInList?.competitionRank ?: if (currentUid != null) board.ownRank else null
+    val hasOwnOutsideRank = currentUid != null && ownOutsideEntry != null && ownCompetitionRank == null
+    val ownWeeklyCookies = remember(currentUid, uiState.weeklyBoard, uiState.localSummary.weeklyCookies) {
+        val boardEntry = if (currentUid != null) {
+            uiState.weeklyBoard.entries.firstOrNull { it.uid == currentUid }
+                ?: uiState.weeklyBoard.ownEntry?.takeIf { it.uid == currentUid }
+        } else {
+            null
+        }
+        (boardEntry?.weeklyCookies ?: uiState.localSummary.weeklyCookies).coerceAtLeast(0)
+    }
+
+    val countdownText = remember(uiState.weeklyBoard.fetchedAtMillis, selectedTab, appLanguage, resources) {
+        formatWeeklyResetCountdown(
+            countdown = computeWeeklyResetCountdown(System.currentTimeMillis()),
+            resources = resources
+        )
+    }
+
+    val readersCountLabel = pluralStringResource(
+        R.plurals.leaderboard_readers_count,
+        entries.size,
+        entries.size
+    )
+
+    val pulseLeftText = when (selectedTab) {
+        LeaderboardTab.THIS_WEEK -> when {
+            ownCompetitionRank != null -> stringResource(
+                R.string.leaderboard_pulse_rank_weekly,
+                ownCompetitionRank,
+                entries.size,
+                countdownText
+            )
+            hasOwnOutsideRank -> stringResource(
+                R.string.leaderboard_pulse_rank_outside_weekly,
+                countdownText
+            )
+            entries.isNotEmpty() -> stringResource(
+                R.string.leaderboard_pulse_readers_weekly,
+                readersCountLabel,
+                countdownText
+            )
+            else -> stringResource(R.string.leaderboard_pulse_reset_only, countdownText)
+        }
+        LeaderboardTab.ALL_TIME -> stringResource(R.string.leaderboard_pulse_all_time, readersCountLabel)
+    }
+
+    val pulseRightText = when (selectedTab) {
+        LeaderboardTab.THIS_WEEK -> stringResource(
+            R.string.leaderboard_pulse_goal_progress,
+            ownWeeklyCookies,
+            WEEKLY_COOKIE_GOAL
+        )
+        LeaderboardTab.ALL_TIME -> when {
+            ownCompetitionRank != null -> stringResource(R.string.leaderboard_rank_badge, ownCompetitionRank)
+            hasOwnOutsideRank -> stringResource(R.string.leaderboard_rank_outside)
+            else -> null
+        }
+    }
+
+    val weeklyGoalFraction = (ownWeeklyCookies.toFloat() / WEEKLY_COOKIE_GOAL.toFloat()).coerceIn(0f, 1f)
+
+    val activeInspectedRow = remember(inspectedRow, rowModels, ownOutsideRow) {
+        val current = inspectedRow ?: return@remember null
+        rowModels.firstOrNull { it.entry.uid == current.entry.uid }
+            ?: ownOutsideRow?.takeIf { it.entry.uid == current.entry.uid }
+            ?: current
+    }
+
+    val footerStatusText = remember(
+        selectedTab,
+        entries,
+        currentUid,
+        ownCompetitionRank,
+        ownWeeklyCookies,
+        appLanguage,
+        resources
+    ) {
+        val remaining = (WEEKLY_COOKIE_GOAL - ownWeeklyCookies).coerceAtLeast(0)
+        val leaderWeekly = entries.firstOrNull()?.weeklyCookies ?: 0
+        when {
+            ownWeeklyCookies >= WEEKLY_COOKIE_GOAL ->
+                resources.getString(R.string.leaderboard_footer_goal_reached, ownWeeklyCookies)
+            selectedTab == LeaderboardTab.THIS_WEEK && currentUid != null && ownCompetitionRank == 1 ->
+                resources.getString(R.string.leaderboard_footer_leading, remaining)
+            selectedTab == LeaderboardTab.THIS_WEEK && currentUid != null && leaderWeekly > ownWeeklyCookies ->
+                resources.getString(R.string.leaderboard_footer_chasing, leaderWeekly - ownWeeklyCookies, remaining)
+            else ->
+                resources.getString(R.string.leaderboard_footer_encourage, remaining)
+        }
+    }
+
+    val inviteChooserTitle = stringResource(R.string.leaderboard_invite_chooser_title)
+    val inviteShareMessage = stringResource(R.string.leaderboard_invite_share_message)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ReedTheme.colors.background)
+            .background(colors.background)
     ) {
         WarmCharcoalBottomSnowdrift(
             modifier = Modifier
@@ -97,60 +347,74 @@ fun LeaderboardScreen(
                 onRefreshClick = viewModel::refresh,
                 onMyProfileClick = onMyProfileClick
             )
-            ReedDivider(color = ReedTheme.colors.cardBorder)
+            ReedDivider(color = rowHairline)
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (!uiState.leaderboardEnabled) {
-                    EditorialInfoBanner(
-                        title = stringResource(R.string.leaderboard_disabled_notice),
-                        body = null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("leaderboard_disabled_banner")
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
                     Spacer(modifier = Modifier.height(12.dp))
-                } else if (uiState.currentUser == null) {
-                    SignedOutLeaderboardBanner(
-                        isSigningIn = uiState.isAuthInProgress,
-                        onSignInClick = { viewModel.signIn(context) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("leaderboard_signed_out_banner")
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
 
-                uiState.notice?.let { notice ->
-                    NoticeStrip(
-                        notice = notice,
-                        noticeDetail = uiState.noticeDetail,
-                        onDismiss = viewModel::dismissNotice,
+                    if (!uiState.leaderboardEnabled) {
+                        EditorialInfoBanner(
+                            title = stringResource(R.string.leaderboard_disabled_notice),
+                            body = null,
+                            borderColor = rowHairline,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("leaderboard_disabled_banner")
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    } else if (uiState.currentUser == null) {
+                        SignedOutLeaderboardBanner(
+                            isSigningIn = uiState.isAuthInProgress,
+                            borderColor = rowHairline,
+                            onSignInClick = { viewModel.signIn(context) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("leaderboard_signed_out_banner")
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    uiState.notice?.let { notice ->
+                        NoticeStrip(
+                            notice = notice,
+                            noticeDetail = uiState.noticeDetail,
+                            borderColor = rowHairline,
+                            onDismiss = viewModel::dismissNotice,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    LeaderboardTabRow(
+                        selectedTab = selectedTab,
+                        unselectedBorderColor = tabHairline,
+                        onSelectTab = viewModel::selectTab,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                LeaderboardTabRow(
-                    selectedTab = uiState.selectedTab,
-                    onSelectTab = viewModel::selectTab,
-                    modifier = Modifier.fillMaxWidth()
+                WeeklyPulseStrip(
+                    leftLabel = pulseLeftText,
+                    rightLabel = pulseRightText,
+                    showProgress = selectedTab == LeaderboardTab.THIS_WEEK,
+                    progressFraction = weeklyGoalFraction,
+                    hairlineColor = rowHairline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("leaderboard_pulse_strip")
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val board = uiState.activeBoard
-                val entries = board.entries
-                val currentUid = uiState.currentUser?.uid
-
                 when {
-                    uiState.isLoading && entries.isEmpty() -> {
+                    uiState.isLoading && rowModels.isEmpty() -> {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -158,7 +422,7 @@ fun LeaderboardScreen(
                                 .weight(1f)
                         ) {
                             ReedCircularProgressIndicator(
-                                color = ReedTheme.colors.accentDark,
+                                color = colors.accentDark,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier
                                     .size(34.dp)
@@ -167,17 +431,18 @@ fun LeaderboardScreen(
                         }
                     }
 
-                    entries.isEmpty() -> {
+                    rowModels.isEmpty() -> {
                         Box(
                             contentAlignment = Alignment.TopCenter,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
-                                .padding(top = 12.dp)
+                                .padding(horizontal = 20.dp, vertical = 18.dp)
                         ) {
                             EditorialInfoBanner(
                                 title = stringResource(R.string.leaderboard_empty_title),
                                 body = stringResource(R.string.leaderboard_empty_body),
+                                borderColor = rowHairline,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("leaderboard_empty_state")
@@ -187,62 +452,130 @@ fun LeaderboardScreen(
 
                     else -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 28.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .testTag("leaderboard_list")
                         ) {
-                            itemsIndexed(
-                                items = entries,
-                                key = { _, entry -> entry.uid },
-                                contentType = { _, _ -> "leaderboard_row" }
-                            ) { index, entry ->
-                                val rank = index + 1
-                                val isCurrentUser = currentUid != null && entry.uid == currentUid
+                            items(
+                                items = rowModels,
+                                key = { row -> row.entry.uid },
+                                contentType = { "leaderboard_row" }
+                            ) { row ->
                                 LeaderboardRow(
-                                    rankLabel = "$rank.",
-                                    entry = entry,
-                                    score = uiState.scoreForEntry(entry),
-                                    isCurrentUser = isCurrentUser,
-                                    onClick = { onUserClick(entry.uid) },
-                                    modifier = Modifier.testTag("leaderboard_row_${entry.uid}")
+                                    row = row,
+                                    styles = rowStyles,
+                                    youBadgeText = youBadgeText,
+                                    hairlineColor = rowHairline,
+                                    currentUserTint = currentUserTint,
+                                    rankFirstColor = rankFirstColor,
+                                    youBadgeBg = colors.accentDark,
+                                    onClick = { inspectedRow = row },
+                                    modifier = Modifier.testTag("leaderboard_row_${row.entry.uid}")
                                 )
                             }
 
-                            val ownEntry = board.ownEntry
-                            if (currentUid != null && ownEntry != null && board.ownRank == null) {
+                            if (ownOutsideRow != null) {
                                 item(
-                                    key = "own_outside_top_30_${ownEntry.uid}",
-                                    contentType = "leaderboard_row"
+                                    key = "own_outside_top_30_${ownOutsideRow.entry.uid}",
+                                    contentType = "leaderboard_outside_row"
                                 ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        ReedText(
-                                            text = "⋯",
-                                            style = ReedTheme.typography.titleMedium,
-                                            color = ReedTheme.colors.textSecondary,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .drawBehind {
+                                                    val stroke = 1.dp.toPx()
+                                                    drawLine(
+                                                        color = rowHairline,
+                                                        start = Offset(0f, size.height - stroke / 2f),
+                                                        end = Offset(size.width, size.height - stroke / 2f),
+                                                        strokeWidth = stroke
+                                                    )
+                                                }
+                                                .padding(vertical = 6.dp)
+                                        ) {
+                                            ReedText(
+                                                text = "⋯",
+                                                style = typography.titleSmall,
+                                                color = colors.textSecondary,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                         LeaderboardRow(
-                                            rankLabel = stringResource(R.string.leaderboard_rank_outside),
-                                            entry = ownEntry,
-                                            score = uiState.scoreForEntry(ownEntry),
-                                            isCurrentUser = true,
-                                            onClick = { onUserClick(ownEntry.uid) },
+                                            row = ownOutsideRow,
+                                            styles = rowStyles,
+                                            youBadgeText = youBadgeText,
+                                            hairlineColor = rowHairline,
+                                            currentUserTint = currentUserTint,
+                                            rankFirstColor = rankFirstColor,
+                                            youBadgeBg = colors.accentDark,
+                                            onClick = { inspectedRow = ownOutsideRow },
                                             modifier = Modifier.testTag("leaderboard_own_outside_row")
                                         )
                                     }
+                                }
+                            }
+
+                            if (rowModels.size < FOOTER_MAX_EXCLUSIVE_READERS) {
+                                item(
+                                    key = "leaderboard_editorial_footer",
+                                    contentType = "leaderboard_footer"
+                                ) {
+                                    EditorialFooterCard(
+                                        statusLine = footerStatusText,
+                                        borderColor = rowHairline,
+                                        onInviteClick = {
+                                            shareLeaderboardInvite(
+                                                context = context,
+                                                chooserTitle = inviteChooserTitle,
+                                                shareMessage = inviteShareMessage
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                                            .testTag("leaderboard_footer_card")
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (activeInspectedRow != null) {
+            val myBunnyStage = (uiState.localSummary.stage.index + 1).coerceIn(1, 5)
+            val myAvatarColor = uiState.preferences.leaderboardAvatarColor
+            val rivalrySheetState = remember(
+                activeInspectedRow,
+                ownWeeklyCookies,
+                myBunnyStage,
+                myAvatarColor,
+                appLanguage,
+                resources
+            ) {
+                buildReaderRivalrySheetUiState(
+                    entry = activeInspectedRow.entry,
+                    rank = activeInspectedRow.competitionRank,
+                    isCurrentUser = activeInspectedRow.isCurrentUser,
+                    myWeeklyCookies = ownWeeklyCookies,
+                    myBunnyStage = myBunnyStage,
+                    myAvatarColor = myAvatarColor,
+                    resources = resources
+                )
+            }
+            ReaderRivalryBottomSheet(
+                state = rivalrySheetState,
+                onDismiss = { inspectedRow = null },
+                onReadToFeedClick = {
+                    inspectedRow = null
+                    onReadToFeedClick()
+                }
+            )
         }
     }
 }
@@ -279,7 +612,6 @@ private fun LeaderboardTopBar(
         ReedText(
             text = stringResource(R.string.leaderboard_title),
             style = ReedTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
                 fontSize = 22.sp
             ),
             color = ReedTheme.colors.textPrimary,
@@ -338,68 +670,9 @@ private fun LeaderboardTopBar(
 }
 
 @Composable
-private fun SignedOutLeaderboardBanner(
-    isSigningIn: Boolean,
-    onSignInClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ReedSurface(
-        shape = RoundedCornerShape(16.dp),
-        color = ReedTheme.colors.surface,
-        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ReedText(
-                text = stringResource(R.string.leaderboard_banner_local_title),
-                style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = ReedTheme.colors.textPrimary
-            )
-            ReedText(
-                text = stringResource(R.string.leaderboard_banner_local_body),
-                style = ReedTheme.typography.bodySmall,
-                color = ReedTheme.colors.textSecondary
-            )
-            ReedButton(
-                onClick = onSignInClick,
-                enabled = !isSigningIn,
-                shape = CircleShape,
-                containerColor = ReedTheme.colors.accentDark,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("leaderboard_banner_signin_btn")
-            ) {
-                if (isSigningIn) {
-                    ReedCircularProgressIndicator(
-                        color = ReedTheme.colors.onAccentDark,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                ReedText(
-                    text = stringResource(
-                        if (isSigningIn) R.string.leaderboard_signing_in else R.string.leaderboard_sign_in_google
-                    ),
-                    style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = ReedTheme.colors.onAccentDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun LeaderboardTabRow(
     selectedTab: LeaderboardTab,
+    unselectedBorderColor: Color,
     onSelectTab: (LeaderboardTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -410,6 +683,7 @@ private fun LeaderboardTabRow(
         LeaderboardPillTab(
             label = stringResource(R.string.leaderboard_tab_weekly),
             isSelected = selectedTab == LeaderboardTab.THIS_WEEK,
+            unselectedBorderColor = unselectedBorderColor,
             onClick = { onSelectTab(LeaderboardTab.THIS_WEEK) },
             modifier = Modifier
                 .weight(1f)
@@ -418,6 +692,7 @@ private fun LeaderboardTabRow(
         LeaderboardPillTab(
             label = stringResource(R.string.leaderboard_tab_all_time),
             isSelected = selectedTab == LeaderboardTab.ALL_TIME,
+            unselectedBorderColor = unselectedBorderColor,
             onClick = { onSelectTab(LeaderboardTab.ALL_TIME) },
             modifier = Modifier
                 .weight(1f)
@@ -430,129 +705,340 @@ private fun LeaderboardTabRow(
 private fun LeaderboardPillTab(
     label: String,
     isSelected: Boolean,
+    unselectedBorderColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    ReedSurface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (isSelected) ReedTheme.colors.accentDark else ReedTheme.colors.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isSelected) ReedTheme.colors.accentDark else ReedTheme.colors.cardBorder
-        ),
+    val colors = ReedTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .height(36.dp)
+            .clip(CircleShape)
+            .then(
+                if (isSelected) {
+                    Modifier.background(colors.accentDark)
+                } else {
+                    Modifier.border(1.dp, unselectedBorderColor, CircleShape)
+                }
+            )
+            .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = isSelected }
+            .padding(horizontal = 14.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ReedText(
+            text = label,
+            style = ReedTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (isSelected) colors.onAccentDark else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun WeeklyPulseStrip(
+    leftLabel: String,
+    rightLabel: String?,
+    showProgress: Boolean,
+    progressFraction: Float,
+    hairlineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    Column(
+        modifier = modifier
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                drawLine(
+                    color = hairlineColor,
+                    start = Offset(0f, size.height - stroke / 2f),
+                    end = Offset(size.width, size.height - stroke / 2f),
+                    strokeWidth = stroke
+                )
+            }
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
             ReedText(
-                text = label,
-                style = ReedTheme.typography.labelLarge.copy(
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                text = leftLabel,
+                style = ReedTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFeatureSettings = "tnum"
                 ),
-                color = if (isSelected) ReedTheme.colors.onAccentDark else ReedTheme.colors.textSecondary,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+                modifier = Modifier.weight(1f)
             )
+            if (!rightLabel.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(10.dp))
+                ReedText(
+                    text = rightLabel,
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (showProgress) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary.copy(alpha = 0.12f))
+                    .testTag("leaderboard_weekly_progress_track")
+            ) {
+                if (progressFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(colors.progressFill)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun LeaderboardRow(
-    rankLabel: String,
-    entry: LeaderboardEntry,
-    score: Int,
-    isCurrentUser: Boolean,
+    row: LeaderboardRowUiModel,
+    styles: LeaderboardRowStyles,
+    youBadgeText: String,
+    hairlineColor: Color,
+    currentUserTint: Color,
+    rankFirstColor: Color,
+    youBadgeBg: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    ReedSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (isCurrentUser) ReedTheme.colors.surfaceSoft else ReedTheme.colors.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isCurrentUser) ReedTheme.colors.accentDark else ReedTheme.colors.cardBorder
-        ),
+    val accentStripeColor = when (row.competitionRank) {
+        1 -> rankFirstColor
+        2 -> RankOchreAccent
+        3 -> RankSageAccent
+        else -> Color.Unspecified
+    }
+    val hasAccentStripe = accentStripeColor != Color.Unspecified
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
+            .defaultMinSize(minHeight = 58.dp)
+            .drawBehind {
+                if (row.isCurrentUser) {
+                    drawRect(color = currentUserTint)
+                }
+                if (hasAccentStripe) {
+                    drawRect(
+                        color = accentStripeColor,
+                        topLeft = Offset.Zero,
+                        size = Size(3.dp.toPx(), size.height)
+                    )
+                }
+                val stroke = 1.dp.toPx()
+                drawLine(
+                    color = hairlineColor,
+                    start = Offset(0f, size.height - stroke / 2f),
+                    end = Offset(size.width, size.height - stroke / 2f),
+                    strokeWidth = stroke
+                )
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ReedText(
+            text = row.rankLabel,
+            style = if (row.isTopThree) styles.rankTopStyle else styles.rankRegularStyle,
+            color = if (hasAccentStripe) accentStripeColor else styles.rankRegularStyle.color,
+            maxLines = 1,
+            modifier = Modifier.width(34.dp)
+        )
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        LeaderboardAvatarBadge(
+            iconIndex = row.entry.avatarIcon,
+            colorIndex = row.entry.avatarColor,
+            size = 34.dp
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f)
         ) {
-            ReedText(
-                text = rankLabel,
-                style = ReedTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = if (isCurrentUser) ReedTheme.colors.textPrimary else ReedTheme.colors.textSecondary,
-                modifier = Modifier.widthIn(min = 32.dp)
-            )
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            LeaderboardAvatarBadge(
-                iconIndex = entry.avatarIcon,
-                colorIndex = entry.avatarColor,
-                size = 34.dp
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ReedText(
-                    text = entry.displayName,
-                    style = ReedTheme.typography.bodyLarge.copy(
-                        fontWeight = if (isCurrentUser) FontWeight.Bold else FontWeight.SemiBold
-                    ),
-                    color = ReedTheme.colors.textPrimary,
+                    text = row.entry.displayName,
+                    style = if (row.isCurrentUser) styles.nameCurrentStyle else styles.nameRegularStyle,
+                    color = styles.nameRegularStyle.color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (isCurrentUser) {
-                    ReedSurface(
-                        shape = CircleShape,
-                        color = ReedTheme.colors.accentDark
+                if (row.isCurrentUser) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(youBadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         ReedText(
-                            text = stringResource(R.string.leaderboard_you_badge),
-                            style = ReedTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = ReedTheme.colors.onAccentDark,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            text = youBadgeText,
+                            style = styles.youBadgeStyle,
+                            color = styles.youBadgeStyle.color,
+                            maxLines = 1
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
-
             ReedText(
-                text = stringResource(R.string.leaderboard_cookies_unit, score),
+                text = row.metaLine,
+                style = styles.metaStyle,
+                color = styles.metaStyle.color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        ReedText(
+            text = row.scoreLabel,
+            style = styles.scoreStyle,
+            color = styles.scoreStyle.color,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun EditorialFooterCard(
+    statusLine: String,
+    borderColor: Color,
+    onInviteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    Column(
+        modifier = modifier
+            .clip(BannerShape)
+            .background(colors.surface)
+            .border(1.dp, borderColor, BannerShape)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
+    ) {
+        ReedText(
+            text = statusLine,
+            style = ReedTheme.typography.bodySmall.copy(
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            color = colors.textSecondary
+        )
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Button, onClick = onInviteClick)
+                .testTag("leaderboard_invite_cta")
+        ) {
+            ReedText(
+                text = stringResource(R.string.leaderboard_invite_cta),
                 style = ReedTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
                 ),
-                color = ReedTheme.colors.textPrimary,
-                maxLines = 1
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignedOutLeaderboardBanner(
+    isSigningIn: Boolean,
+    borderColor: Color,
+    onSignInClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .clip(BannerShape)
+            .background(colors.surface)
+            .border(1.dp, borderColor, BannerShape)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        ReedText(
+            text = stringResource(R.string.leaderboard_banner_local_title),
+            style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary
+        )
+        ReedText(
+            text = stringResource(R.string.leaderboard_banner_local_body),
+            style = ReedTheme.typography.bodySmall,
+            color = colors.textSecondary
+        )
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(CircleShape)
+                .background(if (isSigningIn) colors.accentDark.copy(alpha = 0.72f) else colors.accentDark)
+                .clickable(enabled = !isSigningIn, role = Role.Button, onClick = onSignInClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .testTag("leaderboard_banner_signin_btn")
+        ) {
+            if (isSigningIn) {
+                ReedCircularProgressIndicator(
+                    color = colors.onAccentDark,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            ReedText(
+                text = stringResource(
+                    if (isSigningIn) R.string.leaderboard_signing_in else R.string.leaderboard_sign_in_google
+                ),
+                style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.onAccentDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -562,32 +1048,29 @@ private fun LeaderboardRow(
 private fun EditorialInfoBanner(
     title: String,
     body: String?,
+    borderColor: Color,
     modifier: Modifier = Modifier
 ) {
-    ReedSurface(
-        shape = RoundedCornerShape(16.dp),
-        color = ReedTheme.colors.surface,
-        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+    val colors = ReedTheme.colors
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
+            .clip(BannerShape)
+            .background(colors.surface)
+            .border(1.dp, borderColor, BannerShape)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        ReedText(
+            text = title,
+            style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textPrimary
+        )
+        if (!body.isNullOrBlank()) {
             ReedText(
-                text = title,
-                style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = ReedTheme.colors.textPrimary
+                text = body,
+                style = ReedTheme.typography.bodySmall,
+                color = colors.textSecondary
             )
-            if (!body.isNullOrBlank()) {
-                ReedText(
-                    text = body,
-                    style = ReedTheme.typography.bodySmall,
-                    color = ReedTheme.colors.textSecondary
-                )
-            }
         }
     }
 }
@@ -596,52 +1079,188 @@ private fun EditorialInfoBanner(
 private fun NoticeStrip(
     notice: LeaderboardNotice,
     noticeDetail: String?,
+    borderColor: Color,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    ReedSurface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (notice.isError) ReedTheme.colors.surfaceSoft else ReedTheme.colors.surface,
-        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
-        modifier = modifier.testTag("leaderboard_notice_strip")
+    val colors = ReedTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(BannerShape)
+            .background(if (notice.isError) colors.surfaceSoft else colors.surface)
+            .border(1.dp, borderColor, BannerShape)
+            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+            .testTag("leaderboard_notice_strip")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.weight(1f)
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f)
-            ) {
+            ReedText(
+                text = stringResource(notice.messageRes),
+                style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+            )
+            if (!noticeDetail.isNullOrBlank()) {
                 ReedText(
-                    text = stringResource(notice.messageRes),
-                    style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = ReedTheme.colors.textPrimary
-                )
-                if (!noticeDetail.isNullOrBlank()) {
-                    ReedText(
-                        text = noticeDetail,
-                        style = ReedTheme.typography.labelSmall,
-                        color = ReedTheme.colors.textSecondary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("leaderboard_notice_detail")
-                    )
-                }
-            }
-            ReedIconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(48.dp)
-            ) {
-                ReedIcon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.common_close),
-                    tint = ReedTheme.colors.textSecondary,
-                    modifier = Modifier.size(16.dp)
+                    text = noticeDetail,
+                    style = ReedTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("leaderboard_notice_detail")
                 )
             }
         }
+        ReedIconButton(
+            onClick = onDismiss,
+            modifier = Modifier.size(48.dp)
+        ) {
+            ReedIcon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.common_close),
+                tint = colors.textSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+internal fun computeWeeklyResetCountdown(
+    nowMillis: Long,
+    timeZone: TimeZone = TimeZone.getDefault()
+): WeeklyResetCountdown {
+    val target = Calendar.getInstance(timeZone).apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, LocalDayUtil.STUDY_DAY_OFFSET_HOURS)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        while (get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY || timeInMillis <= nowMillis) {
+            add(Calendar.DAY_OF_MONTH, 1)
+        }
+    }
+    val diffMillis = (target.timeInMillis - nowMillis).coerceAtLeast(0L)
+    val totalMinutes = ((diffMillis + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+    val days = totalMinutes / (24 * 60)
+    val hours = (totalMinutes % (24 * 60)) / 60
+    val minutes = totalMinutes % 60
+    return WeeklyResetCountdown(days = days, hours = hours, minutes = minutes)
+}
+
+internal fun formatWeeklyResetCountdown(
+    countdown: WeeklyResetCountdown,
+    resources: Resources
+): String = when {
+    countdown.days > 0 -> resources.getString(
+        R.string.leaderboard_reset_days_hours,
+        countdown.days,
+        countdown.hours
+    )
+    countdown.hours > 0 -> resources.getString(
+        R.string.leaderboard_reset_hours_minutes,
+        countdown.hours,
+        countdown.minutes
+    )
+    else -> resources.getString(
+        R.string.leaderboard_reset_minutes,
+        countdown.minutes.coerceAtLeast(1)
+    )
+}
+
+internal fun buildLeaderboardRowModels(
+    entries: List<LeaderboardEntry>,
+    selectedTab: LeaderboardTab,
+    currentUid: String?,
+    resources: Resources
+): List<LeaderboardRowUiModel> {
+    if (entries.isEmpty()) return emptyList()
+    val indicesByScore = HashMap<Int, MutableList<Int>>(entries.size)
+    entries.forEachIndexed { index, entry ->
+        val score = entryScore(entry, selectedTab)
+        indicesByScore.getOrPut(score) { ArrayList(2) }.add(index)
+    }
+    return entries.mapIndexed { index, entry ->
+        val score = entryScore(entry, selectedTab)
+        val group = indicesByScore.getValue(score)
+        val competitionRank = group.first() + 1
+        val tiedPeerIndex = if (group.size > 1) group.firstOrNull { it != index } else null
+        val tiedWithRank = tiedPeerIndex?.plus(1)
+        val isTopThree = competitionRank in 1..3
+        val rankLabel = if (isTopThree) "0$competitionRank" else competitionRank.toString()
+        LeaderboardRowUiModel(
+            entry = entry,
+            competitionRank = competitionRank,
+            rankLabel = rankLabel,
+            isTopThree = isTopThree,
+            tiedWithRank = tiedWithRank,
+            metaLine = formatRowMetaLine(entry, tiedWithRank, resources),
+            score = score,
+            scoreLabel = resources.getString(R.string.leaderboard_cookies_unit, score),
+            isCurrentUser = currentUid != null && entry.uid == currentUid,
+            isOutsideTop30 = false
+        )
+    }
+}
+
+private fun buildOutsideTop30RowModel(
+    entry: LeaderboardEntry,
+    selectedTab: LeaderboardTab,
+    resources: Resources
+): LeaderboardRowUiModel {
+    val score = entryScore(entry, selectedTab)
+    return LeaderboardRowUiModel(
+        entry = entry,
+        competitionRank = null,
+        rankLabel = resources.getString(R.string.leaderboard_rank_outside),
+        isTopThree = false,
+        tiedWithRank = null,
+        metaLine = formatRowMetaLine(entry, tiedWithRank = null, resources = resources),
+        score = score,
+        scoreLabel = resources.getString(R.string.leaderboard_cookies_unit, score),
+        isCurrentUser = true,
+        isOutsideTop30 = true
+    )
+}
+
+private fun entryScore(entry: LeaderboardEntry, tab: LeaderboardTab): Int = when (tab) {
+    LeaderboardTab.THIS_WEEK -> entry.weeklyCookies.coerceAtLeast(0)
+    LeaderboardTab.ALL_TIME -> entry.totalCookies.coerceAtLeast(0)
+}
+
+private fun formatRowMetaLine(
+    entry: LeaderboardEntry,
+    tiedWithRank: Int?,
+    resources: Resources
+): String {
+    val base = resources.getString(
+        R.string.leaderboard_row_meta,
+        entry.bunnyStage.coerceIn(1, 5),
+        entry.streakDays.coerceAtLeast(0)
+    )
+    return when {
+        tiedWithRank != null -> "$base · ${resources.getString(R.string.leaderboard_row_tied_with, tiedWithRank)}"
+        entry.bio.isNotBlank() -> "$base · ${entry.bio.trim()}"
+        else -> base
+    }
+}
+
+private fun shareLeaderboardInvite(
+    context: Context,
+    chooserTitle: String,
+    shareMessage: String
+) {
+    runCatching {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareMessage)
+        }
+        val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        context.startActivity(chooser)
     }
 }

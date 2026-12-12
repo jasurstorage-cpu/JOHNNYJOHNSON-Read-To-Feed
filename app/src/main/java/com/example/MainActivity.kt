@@ -338,7 +338,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onUserClick = { uid ->
                                     navigator.openLeaderboardProfile(uid)
-                                }
+                                },
+                                onReadToFeedClick = navigator::popToHome
                             )
                         }
 
@@ -643,12 +644,14 @@ class MainActivity : ComponentActivity() {
                                     currentRoute == Routes.HISTORY_DETAIL ||
                                     currentRoute == Routes.ARTICLE_VOCABULARY ||
                                     currentRoute == Routes.CREATE_READING ||
+                                    currentRoute == Routes.COOKIE_JAR ||
                                     currentRoute == Routes.LEADERBOARD ||
                                     currentRoute == Routes.LEADERBOARD_PROFILE ||
                                     currentRoute.startsWith("reader_screen/") ||
                                     currentRoute.startsWith("session_review/") ||
                                     currentRoute.startsWith("history_detail/") ||
                                     currentRoute.startsWith("article_vocabulary/") ||
+                                    currentRoute.startsWith("cookie_jar") ||
                                     currentRoute.startsWith("leaderboard_profile_screen/")
                                 )
                             if (

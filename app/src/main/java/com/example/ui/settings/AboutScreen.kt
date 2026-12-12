@@ -119,7 +119,6 @@ fun AboutScreen(
                 ReedText(
                     text = stringResource(R.string.about_title),
                     style = ReedTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Bold,
                         fontSize = 32.sp,
                         letterSpacing = (-0.8).sp
                     ),

@@ -282,7 +282,6 @@ fun SettingsScreen(
         ReedText(
             text = stringResource(R.string.settings_title),
             style = ReedTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.Bold,
                 fontSize = 32.sp,
                 letterSpacing = (-0.8).sp
             ),
@@ -1341,9 +1340,7 @@ fun SettingsScreen(
 
                         ReedText(
                             text = ":",
-                            style = ReedTheme.typography.headlineLarge.copy(
-                                fontWeight = FontWeight.Bold
-                            ),
+                            style = ReedTheme.typography.headlineLarge,
                             color = ReedTheme.colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp)
                         )
@@ -1470,9 +1467,7 @@ private fun TimeUnitStepper(
         ) {
             ReedText(
                 text = value,
-                style = ReedTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
+                style = ReedTheme.typography.headlineLarge,
                 color = ReedTheme.colors.textPrimary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier

@@ -73,7 +73,7 @@
     <string name="cookie_jar_golden_carrots">Golden Carrots: %1$d</string>
     <string name="cookie_jar_spare_carrots">Spare Carrots: %1$d/2</string>
     <string name="cookie_jar_weekly_streak">Weekly streak: %1$d</string>
-    <string name="cookie_jar_rule_1">Effort + Accuracy: +3/+5/+7 base and 1/2/3 cookies per right answer (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_1">Effort + Accuracy: +3/+5/+7 base and +1/+2/+3 cookies per right answer (TOPIK 3 / 4 / 5–6)</string>
     <string name="cookie_jar_rule_2">Bonuses: Mastery (8–10/10), Exam Pace (7+/10), Vocab (+1–2), First Bite (+5/day)</string>
     <string name="cookie_jar_rule_3">AI Review: +3 cookies once per article (20s+ active review or 10/10 score)</string>
     <string name="cookie_jar_rule_4">Weekly stamps: 3 articles/week = +5 cookies · Every 2 weeks earns a Spare Carrot (max 2)</string>
@@ -320,8 +320,8 @@
     <string name="leaderboard_title">Leaderboard</string>
     <string name="leaderboard_refresh_desc">Refresh leaderboard</string>
     <string name="leaderboard_my_profile_desc">My profile</string>
-    <string name="leaderboard_tab_weekly">This Week</string>
-    <string name="leaderboard_tab_all_time">All Time</string>
+    <string name="leaderboard_tab_weekly">This week</string>
+    <string name="leaderboard_tab_all_time">All time</string>
     <string name="leaderboard_banner_local_title">Local by default</string>
     <string name="leaderboard_banner_local_body">Your reading history and notes always stay private on this device. Sign in with Google to share your cookie score.</string>
     <string name="leaderboard_sign_in_google">Sign in with Google</string>
@@ -391,4 +391,43 @@
     <string name="leaderboard_prompt_body">Sign in with Google to pick your emblem and compare study cookies in the weekly and all-time rankings. Your reading history and notes always stay private on this device.</string>
     <string name="leaderboard_prompt_not_now">Not now</string>
     <string name="leaderboard_prompt_back_desc">Close leaderboard prompt</string>
+    <plurals name="leaderboard_readers_count">
+        <item quantity="one">%1$d reader</item>
+        <item quantity="other">%1$d readers</item>
+    </plurals>
+    <string name="leaderboard_pulse_rank_weekly">Rank #%1$d of %2$d · Resets in %3$s</string>
+    <string name="leaderboard_pulse_rank_outside_weekly">Rank 30+ · Resets in %1$s</string>
+    <string name="leaderboard_pulse_readers_weekly">%1$s · Resets in %2$s</string>
+    <string name="leaderboard_pulse_reset_only">Resets in %1$s</string>
+    <string name="leaderboard_pulse_all_time">All-time · %1$s</string>
+    <string name="leaderboard_pulse_goal_progress">%1$d / %2$d cookies</string>
+    <string name="leaderboard_reset_days_hours">%1$dd %2$dh</string>
+    <string name="leaderboard_reset_hours_minutes">%1$dh %2$dm</string>
+    <string name="leaderboard_reset_minutes">%1$dm</string>
+    <string name="leaderboard_row_meta">Stage %1$d · 🔥 %2$dd</string>
+    <string name="leaderboard_row_tied_with">Tied with #%1$d</string>
+    <string name="leaderboard_footer_leading">Leading this week · %1$d cookies to goal</string>
+    <string name="leaderboard_footer_chasing">%1$d cookies behind #1 · %2$d to goal</string>
+    <string name="leaderboard_footer_goal_reached">Weekly goal reached · %1$d cookies earned</string>
+    <string name="leaderboard_footer_encourage">Read together each week · %1$d cookies to goal</string>
+    <string name="leaderboard_invite_cta">Invite friends to read →</string>
+    <string name="leaderboard_invite_chooser_title">Invite friends to read</string>
+    <string name="leaderboard_invite_share_message">Join me on the weekly Korean reading leaderboard and earn study cookies together!</string>
+    <string name="leaderboard_sheet_edit_profile">Edit my profile</string>
+    <string name="leaderboard_rivalry_subtitle">%1$s · Stage %2$d</string>
+    <string name="leaderboard_rivalry_stat_week">Week</string>
+    <string name="leaderboard_rivalry_stat_streak">Streak</string>
+    <string name="leaderboard_rivalry_stat_total">Total</string>
+    <string name="leaderboard_rivalry_streak_short">%1$dd</string>
+    <string name="leaderboard_rivalry_eyebrow">YOU VS READER</string>
+    <string name="leaderboard_rivalry_you_stage">You: Stage %1$d</string>
+    <string name="leaderboard_rivalry_reader_stage">Reader: Stage %1$d</string>
+    <string name="leaderboard_rivalry_vs">vs</string>
+    <string name="leaderboard_rivalry_callout_tied">Neck and neck — who grabs today’s first bite?</string>
+    <string name="leaderboard_rivalry_callout_close">Only %1$d cookies behind — one timed read closes the gap</string>
+    <string name="leaderboard_rivalry_callout_far">+%1$d cookies ahead. Keep your streak alive to catch up</string>
+    <string name="leaderboard_rivalry_callout_leading">You lead by +%1$d cookies. Lock in your lead today</string>
+    <string name="leaderboard_rivalry_cta_pass">Read to pass</string>
+    <string name="leaderboard_rivalry_cta_keep_lead">Read to keep lead</string>
+    <string name="leaderboard_rivalry_self_note">Your leaderboard profile</string>
 </resources>

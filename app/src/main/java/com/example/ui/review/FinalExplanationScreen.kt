@@ -232,7 +232,6 @@ fun FinalExplanationScreen(
                         ReedText(
                             text = stringResource(R.string.review_session_title),
                             style = ReedTheme.typography.headlineLarge.copy(
-                                fontWeight = FontWeight.Bold,
                                 fontSize = 30.sp,
                                 letterSpacing = (-0.6).sp
                             ),
@@ -555,9 +554,7 @@ private fun SessionSummaryCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 ReedText(
                     text = stringResource(R.string.review_summary_ratio, correctCount, totalCount),
-                    style = ReedTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
+                    style = ReedTheme.typography.headlineMedium,
                     color = FinalReviewColors.Accent,
                     modifier = Modifier.testTag("review_summary_score")
                 )

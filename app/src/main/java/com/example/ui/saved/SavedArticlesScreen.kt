@@ -127,7 +127,6 @@ fun SavedArticlesScreen(
                 ReedTheme.typography.headlineLarge
             } else {
                 ReedTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
                     fontSize = 32.sp,
                     letterSpacing = (-0.8).sp
                 )

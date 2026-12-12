@@ -309,7 +309,6 @@ private fun ProfileTopBar(
                 if (isOwnProfile) R.string.leaderboard_own_profile_title else R.string.leaderboard_profile_title
             ),
             style = ReedTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Bold,
                 fontSize = 22.sp
             ),
             color = ReedTheme.colors.textPrimary,
@@ -370,7 +369,7 @@ private fun ProfileHeroHeader(
         ) {
             ReedText(
                 text = displayName,
-                style = ReedTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style = ReedTheme.typography.headlineSmall,
                 color = ReedTheme.colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -497,7 +496,6 @@ private fun ProfileStatCard(
             ReedText(
                 text = value,
                 style = ReedTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     fontFeatureSettings = "tnum"
                 ),

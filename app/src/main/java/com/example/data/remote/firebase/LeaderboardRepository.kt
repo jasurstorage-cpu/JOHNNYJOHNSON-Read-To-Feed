@@ -4,12 +4,14 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.Keep
 import androidx.compose.runtime.Immutable
+import com.example.data.SharedJsonProvider
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.LeaderboardPreferences
 import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.domain.model.StudyProgressCalculator
 import com.example.ui.common.LocalDayUtil
+import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
@@ -21,16 +23,22 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.TimeZone
 
 @Keep
 @IgnoreExtraProperties
 @Immutable
+@Serializable
 data class LeaderboardEntry(
     val uid: String = "",
     val displayName: String = DEFAULT_DISPLAY_NAME,
@@ -65,12 +73,19 @@ data class LeaderboardEntry(
 }
 
 @Immutable
+@Serializable
 data class LeaderboardBoardData(
     val entries: List<LeaderboardEntry> = emptyList(),
     val ownEntry: LeaderboardEntry? = null,
     val ownRank: Int? = null,
     val weekId: String = "",
     val fetchedAtMillis: Long = 0L
+)
+
+@Serializable
+private data class LeaderboardDiskCache(
+    val weekly: LeaderboardBoardData? = null,
+    val allTime: LeaderboardBoardData? = null
 )
 
 private data class SyncPayloadSignature(
@@ -112,18 +127,138 @@ class LeaderboardRepository(
     private val _allTimeBoardCache = MutableStateFlow<LeaderboardBoardData?>(null)
     val allTimeBoardFlow: StateFlow<LeaderboardBoardData?> = _allTimeBoardCache.asStateFlow()
 
+    private val cacheLock = Any()
+
+    @Volatile
+    private var diskCacheLoaded: Boolean = false
+
+    @Volatile
+    private var cacheGeneration: Long = 0L
+
     @Volatile
     private var lastSyncedSignature: SyncPayloadSignature? = null
+
+    @Volatile
+    private var lastWeeklyFetchedAtMillis: Long = 0L
+
+    @Volatile
+    private var lastAllTimeFetchedAtMillis: Long = 0L
+
+    init {
+        backgroundScope.launch {
+            ensureDiskCacheLoaded()
+        }
+    }
+
+    fun lastWeeklyFetchedAtMillis(): Long = lastWeeklyFetchedAtMillis
+
+    fun lastAllTimeFetchedAtMillis(): Long = lastAllTimeFetchedAtMillis
 
     fun isFirestoreAvailable(): Boolean {
         return runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }
             .getOrDefault(false)
     }
 
+    internal suspend fun ensureDiskCacheLoaded() {
+        if (diskCacheLoaded) return
+        withContext(ioDispatcher) {
+            ensureDiskCacheLoadedSync()
+        }
+    }
+
+    private fun ensureDiskCacheLoadedSync() {
+        synchronized(cacheLock) {
+            if (diskCacheLoaded) return
+            diskCacheLoaded = true
+            val file = cacheFile()
+            if (!file.exists()) return
+            val decoded = runCatching {
+                file.inputStream().bufferedReader(Charsets.UTF_8).use { reader ->
+                    SharedJsonProvider.json.decodeFromString<LeaderboardDiskCache>(reader.readText())
+                }
+            }.getOrNull() ?: return
+
+            val currentWeekId = LocalDayUtil.studyIsoWeekId(clockMillis(), timeZone)
+            val validWeekly = decoded.weekly?.takeIf { board ->
+                board.weekId == currentWeekId
+            }
+            val validAllTime = decoded.allTime
+            if (_weeklyBoardCache.value == null && validWeekly != null) {
+                _weeklyBoardCache.value = validWeekly
+                lastWeeklyFetchedAtMillis = validWeekly.fetchedAtMillis.coerceAtLeast(0L)
+            }
+            if (_allTimeBoardCache.value == null && validAllTime != null) {
+                _allTimeBoardCache.value = validAllTime
+                lastAllTimeFetchedAtMillis = validAllTime.fetchedAtMillis.coerceAtLeast(0L)
+            }
+        }
+    }
+
+    private fun persistDiskCacheLocked() {
+        cacheGeneration += 1L
+        val payload = LeaderboardDiskCache(
+            weekly = _weeklyBoardCache.value,
+            allTime = _allTimeBoardCache.value
+        )
+        runCatching {
+            val dir = appContext.filesDir
+            if (!dir.exists()) dir.mkdirs()
+            val tempFile = File(dir, "$CACHE_FILE_NAME.tmp")
+            val targetFile = cacheFile()
+            val encoded = SharedJsonProvider.json.encodeToString(payload)
+            tempFile.outputStream().bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(encoded)
+                writer.flush()
+            }
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.copyTo(targetFile, overwrite = true)
+                tempFile.delete()
+            }
+        }.onFailure { error ->
+            Log.w(TAG, "Failed persisting leaderboard disk cache: ${error.message}")
+        }
+    }
+
+    private fun cacheFile(): File = File(appContext.filesDir, CACHE_FILE_NAME)
+
     fun clearCache() {
-        _weeklyBoardCache.value = null
-        _allTimeBoardCache.value = null
-        lastSyncedSignature = null
+        val clearedGeneration = synchronized(cacheLock) {
+            diskCacheLoaded = true
+            cacheGeneration += 1L
+            _weeklyBoardCache.value = null
+            _allTimeBoardCache.value = null
+            lastWeeklyFetchedAtMillis = 0L
+            lastAllTimeFetchedAtMillis = 0L
+            lastSyncedSignature = null
+            cacheGeneration
+        }
+        backgroundScope.launch {
+            synchronized(cacheLock) {
+                if (cacheGeneration == clearedGeneration) {
+                    runCatching { cacheFile().delete() }
+                    runCatching { File(appContext.filesDir, "$CACHE_FILE_NAME.tmp").delete() }
+                }
+            }
+        }
+    }
+
+    internal fun seedBoardCacheForTest(
+        weekly: LeaderboardBoardData? = _weeklyBoardCache.value,
+        allTime: LeaderboardBoardData? = _allTimeBoardCache.value,
+        weeklyFetchedAtMillis: Long = weekly?.fetchedAtMillis ?: 0L,
+        allTimeFetchedAtMillis: Long = allTime?.fetchedAtMillis ?: 0L,
+        persistToDisk: Boolean = false
+    ) {
+        synchronized(cacheLock) {
+            diskCacheLoaded = true
+            _weeklyBoardCache.value = weekly
+            _allTimeBoardCache.value = allTime
+            lastWeeklyFetchedAtMillis = weeklyFetchedAtMillis
+            lastAllTimeFetchedAtMillis = allTimeFetchedAtMillis
+            if (persistToDisk) {
+                persistDiskCacheLocked()
+            }
+        }
     }
 
     /**
@@ -176,9 +311,12 @@ class LeaderboardRepository(
             db.collection(COLLECTION_LEADERBOARD)
                 .document(authUser.uid)
                 .set(payload.toFirestoreMap())
-                .awaitTask()
+                .awaitFirestore()
             lastSyncedSignature = signature
             Result.success(true)
+        } catch (te: TimeoutCancellationException) {
+            Log.w(TAG, "Leaderboard sync timed out for uid=${authUser.uid}: ${te.message}")
+            Result.failure(te)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -199,6 +337,8 @@ class LeaderboardRepository(
                 return@withContext Result.success(LeaderboardBoardData())
             }
 
+            ensureDiskCacheLoadedSync()
+
             val nowMillis = clockMillis()
             val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
             val cached = _weeklyBoardCache.value
@@ -216,7 +356,7 @@ class LeaderboardRepository(
                     .orderBy("weeklyCookies", Query.Direction.DESCENDING)
                     .limit(LeaderboardEntry.TOP_LIMIT)
                     .get()
-                    .awaitTask()
+                    .awaitFirestore()
 
                 val topEntries = querySnapshot.documents.mapNotNull { doc ->
                     documentToEntry(doc, expectedStudyWeekId = currentWeekId)
@@ -244,8 +384,16 @@ class LeaderboardRepository(
                     weekId = currentWeekId,
                     fetchedAtMillis = nowMillis
                 )
-                _weeklyBoardCache.value = board
+                synchronized(cacheLock) {
+                    diskCacheLoaded = true
+                    lastWeeklyFetchedAtMillis = nowMillis
+                    _weeklyBoardCache.value = board
+                    persistDiskCacheLocked()
+                }
                 Result.success(board)
+            } catch (te: TimeoutCancellationException) {
+                Log.w(TAG, "Weekly leaderboard fetch timed out: ${te.message}")
+                Result.failure(te)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -266,6 +414,8 @@ class LeaderboardRepository(
                 return@withContext Result.success(LeaderboardBoardData())
             }
 
+            ensureDiskCacheLoadedSync()
+
             val nowMillis = clockMillis()
             val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
             val cached = _allTimeBoardCache.value
@@ -282,7 +432,7 @@ class LeaderboardRepository(
                     .orderBy("totalCookies", Query.Direction.DESCENDING)
                     .limit(LeaderboardEntry.TOP_LIMIT)
                     .get()
-                    .awaitTask()
+                    .awaitFirestore()
 
                 val topEntries = querySnapshot.documents.mapNotNull { doc ->
                     documentToEntry(doc, expectedStudyWeekId = currentWeekId)
@@ -310,8 +460,16 @@ class LeaderboardRepository(
                     weekId = currentWeekId,
                     fetchedAtMillis = nowMillis
                 )
-                _allTimeBoardCache.value = board
+                synchronized(cacheLock) {
+                    diskCacheLoaded = true
+                    lastAllTimeFetchedAtMillis = nowMillis
+                    _allTimeBoardCache.value = board
+                    persistDiskCacheLocked()
+                }
                 Result.success(board)
+            } catch (te: TimeoutCancellationException) {
+                Log.w(TAG, "All-time leaderboard fetch timed out: ${te.message}")
+                Result.failure(te)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -337,7 +495,10 @@ class LeaderboardRepository(
             db.collection(COLLECTION_LEADERBOARD)
                 .document(currentUid)
                 .get()
-                .awaitTask()
+                .awaitFirestore()
+        } catch (te: TimeoutCancellationException) {
+            Log.w(TAG, "Timed out fetching own leaderboard document for uid=$currentUid: ${te.message}")
+            null
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -348,6 +509,27 @@ class LeaderboardRepository(
             ?.takeIf { it.exists() }
             ?.let { documentToEntry(it, expectedStudyWeekId = expectedStudyWeekId) }
         return parsedOwn to null
+    }
+
+    internal suspend fun <T> runWithFirestoreTimeout(
+        timeoutMillis: Long = FIRESTORE_TIMEOUT_MS,
+        block: suspend () -> T
+    ): Result<T> {
+        return try {
+            Result.success(withTimeout(timeoutMillis) { block() })
+        } catch (te: TimeoutCancellationException) {
+            Result.failure(te)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun <T> Task<T>.awaitFirestore(
+        timeoutMillis: Long = FIRESTORE_TIMEOUT_MS
+    ): T = withTimeout(timeoutMillis) {
+        awaitTask()
     }
 
     private fun getFirestoreOrNull(): FirebaseFirestore? {
@@ -386,6 +568,8 @@ class LeaderboardRepository(
 
     companion object {
         const val COLLECTION_LEADERBOARD = "leaderboard"
+        internal const val CACHE_FILE_NAME = "leaderboard_cache.json"
+        internal const val FIRESTORE_TIMEOUT_MS = 10_000L
         private const val TAG = "LeaderboardRepo"
 
         /**

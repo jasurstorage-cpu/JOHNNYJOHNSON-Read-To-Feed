@@ -75,7 +75,7 @@
     <string name="cookie_jar_golden_carrots">Золотые морковки: %1$d</string>
     <string name="cookie_jar_spare_carrots">Запасные морковки: %1$d/2</string>
     <string name="cookie_jar_weekly_streak">Недель подряд: %1$d</string>
-    <string name="cookie_jar_rule_1">База и точность: +3/+5/+7 и 1/2/3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)</string>
+    <string name="cookie_jar_rule_1">База и точность: +3/+5/+7 и +1/+2/+3 печеньки за верный ответ (TOPIK 3 / 4 / 5–6)</string>
     <string name="cookie_jar_rule_2">Бонусы: мастерство (8–10/10), темп (7+/10), словарь (+1–2), 1-я статья дня (+5)</string>
     <string name="cookie_jar_rule_3">Разбор ИИ: +3 печеньки за статью (от 20 с активного разбора или 10/10)</string>
     <string name="cookie_jar_rule_4">Штампы недели: 3 статьи = +5 печенек · Каждые 2 недели — запасная морковка (до 2)</string>
@@ -399,4 +399,45 @@
     <string name="leaderboard_prompt_body">Войдите через Google, чтобы выбрать эмблему и участвовать в рейтинге за неделю и всё время. Ваши статьи и заметки всегда остаются приватными на устройстве.</string>
     <string name="leaderboard_prompt_not_now">Не сейчас</string>
     <string name="leaderboard_prompt_back_desc">Закрыть окно рейтинга</string>
+    <plurals name="leaderboard_readers_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участника</item>
+    </plurals>
+    <string name="leaderboard_pulse_rank_weekly">Место #%1$d из %2$d · До сброса %3$s</string>
+    <string name="leaderboard_pulse_rank_outside_weekly">Место 30+ · До сброса %1$s</string>
+    <string name="leaderboard_pulse_readers_weekly">%1$s · До сброса %2$s</string>
+    <string name="leaderboard_pulse_reset_only">До сброса %1$s</string>
+    <string name="leaderboard_pulse_all_time">Общий зачёт · %1$s</string>
+    <string name="leaderboard_pulse_goal_progress">%1$d / %2$d печ.</string>
+    <string name="leaderboard_reset_days_hours">%1$d дн. %2$d ч.</string>
+    <string name="leaderboard_reset_hours_minutes">%1$d ч. %2$d мин.</string>
+    <string name="leaderboard_reset_minutes">%1$d мин.</string>
+    <string name="leaderboard_row_meta">Ст. %1$d · 🔥 %2$d дн.</string>
+    <string name="leaderboard_row_tied_with">Наравне с #%1$d</string>
+    <string name="leaderboard_footer_leading">Вы в лидерах недели · До цели %1$d печ.</string>
+    <string name="leaderboard_footer_chasing">До #1 осталось %1$d печ. · До цели %2$d печ.</string>
+    <string name="leaderboard_footer_goal_reached">Цель недели достигнута · %1$d печ.</string>
+    <string name="leaderboard_footer_encourage">Читайте вместе каждую неделю · До цели %1$d печ.</string>
+    <string name="leaderboard_invite_cta">Пригласить друзей к чтению →</string>
+    <string name="leaderboard_invite_chooser_title">Пригласить друзей</string>
+    <string name="leaderboard_invite_share_message">Присоединяйтесь к нашему еженедельному рейтингу чтения на корейском — собираем печеньки вместе!</string>
+    <string name="leaderboard_sheet_edit_profile">Редактировать профиль</string>
+    <string name="leaderboard_rivalry_subtitle">%1$s · Стадия %2$d</string>
+    <string name="leaderboard_rivalry_stat_week">Неделя</string>
+    <string name="leaderboard_rivalry_stat_streak">Стрик</string>
+    <string name="leaderboard_rivalry_stat_total">Всего</string>
+    <string name="leaderboard_rivalry_streak_short">%1$d дн.</string>
+    <string name="leaderboard_rivalry_eyebrow">ВЫ VS ЧИТАТЕЛЬ</string>
+    <string name="leaderboard_rivalry_you_stage">Вы: Ст. %1$d</string>
+    <string name="leaderboard_rivalry_reader_stage">Читатель: Ст. %1$d</string>
+    <string name="leaderboard_rivalry_vs">vs</string>
+    <string name="leaderboard_rivalry_callout_tied">Ноздря в ноздрю — кто заберёт первую печеньку сегодня?</string>
+    <string name="leaderboard_rivalry_callout_close">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</string>
+    <string name="leaderboard_rivalry_callout_far">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</string>
+    <string name="leaderboard_rivalry_callout_leading">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</string>
+    <string name="leaderboard_rivalry_cta_pass">К чтению — обогнать</string>
+    <string name="leaderboard_rivalry_cta_keep_lead">К чтению — удержать отрыв</string>
+    <string name="leaderboard_rivalry_self_note">Ваш профиль в рейтинге</string>
 </resources>

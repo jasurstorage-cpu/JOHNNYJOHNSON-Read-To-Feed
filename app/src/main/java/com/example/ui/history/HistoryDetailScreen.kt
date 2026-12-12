@@ -257,7 +257,6 @@ fun HistoryDetailScreen(
                                 ReedText(
                                     text = reading.title,
                                     style = ReedTheme.typography.headlineSmall.copy(
-                                        fontWeight = FontWeight.Bold,
                                         lineHeight = 30.sp
                                     ),
                                     color = HistoryEditorialColors.Accent

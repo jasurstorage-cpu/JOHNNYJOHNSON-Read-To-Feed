@@ -25,6 +25,9 @@ import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -162,10 +165,21 @@ class LeaderboardViewModel(
     private val authManager: LeaderboardAuthManager,
     private val dataStore: ApiKeyDataStore,
     private val readingRepository: ReadingRepository,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clockMillis: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
     private val controlsState = MutableStateFlow(InternalControlsState())
+
+    private var loadJob: Job? = null
+    private var loadJobTab: LeaderboardTab? = null
+    private var loadGeneration: Long = 0L
+
+    @Volatile
+    private var weeklyLoadFailed: Boolean = false
+
+    @Volatile
+    private var allTimeLoadFailed: Boolean = false
 
     private val localSummaryFlow = readingRepository.getStudyStats()
         .distinctUntilChanged()
@@ -226,17 +240,39 @@ class LeaderboardViewModel(
     fun selectTab(tab: LeaderboardTab) {
         if (controlsState.value.selectedTab == tab) return
         controlsState.update { it.copy(selectedTab = tab, notice = null, noticeDetail = null) }
-        val existingCache = when (tab) {
-            LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value
-            LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value
-        }
-        if (existingCache == null) {
-            loadBoards(forceRefresh = false, targetTab = tab)
-        }
+        refreshIfStale()
     }
 
     fun refresh() {
         loadBoards(forceRefresh = true)
+    }
+
+    fun refreshIfStale(maxAgeMillis: Long = DEFAULT_REFRESH_MAX_AGE_MILLIS) {
+        if (!uiState.value.leaderboardEnabled) return
+        val controls = controlsState.value
+        val activeTab = controls.selectedTab
+        if (loadJob?.isActive == true && loadJobTab == activeTab) return
+
+        val (cachedBoard, repoLastFetchedAt, tabLoadFailed) = when (activeTab) {
+            LeaderboardTab.THIS_WEEK -> Triple(
+                leaderboardRepository.weeklyBoardFlow.value,
+                leaderboardRepository.lastWeeklyFetchedAtMillis(),
+                weeklyLoadFailed
+            )
+            LeaderboardTab.ALL_TIME -> Triple(
+                leaderboardRepository.allTimeBoardFlow.value,
+                leaderboardRepository.lastAllTimeFetchedAtMillis(),
+                allTimeLoadFailed
+            )
+        }
+        val hasLoadError = tabLoadFailed || controls.notice == LeaderboardNotice.LOAD_FAILED
+        val isCacheEmpty = cachedBoard == null || cachedBoard.entries.isEmpty()
+        val lastFetchedAtMillis = maxOf(repoLastFetchedAt, cachedBoard?.fetchedAtMillis ?: 0L)
+        val isStale = lastFetchedAtMillis <= 0L || (clockMillis() - lastFetchedAtMillis) >= maxAgeMillis
+
+        if (isCacheEmpty || hasLoadError || isStale) {
+            loadBoards(forceRefresh = true, targetTab = activeTab)
+        }
     }
 
     fun dismissNotice() {
@@ -252,6 +288,8 @@ class LeaderboardViewModel(
             when (result) {
                 is LeaderboardAuthResult.Success -> {
                     leaderboardRepository.clearCache()
+                    weeklyLoadFailed = false
+                    allTimeLoadFailed = false
                     if (uiState.value.leaderboardEnabled) {
                         leaderboardRepository.syncCurrentUserStats(force = true)
                     }
@@ -304,6 +342,8 @@ class LeaderboardViewModel(
         controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
             leaderboardRepository.clearCache()
+            weeklyLoadFailed = false
+            allTimeLoadFailed = false
             val result = authManager.switchAccount(activityContext)
             when (result) {
                 is LeaderboardAuthResult.Success -> {
@@ -359,6 +399,8 @@ class LeaderboardViewModel(
         controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
             leaderboardRepository.clearCache()
+            weeklyLoadFailed = false
+            allTimeLoadFailed = false
             authManager.signOut()
             controlsState.update {
                 it.copy(
@@ -421,46 +463,67 @@ class LeaderboardViewModel(
         forceRefresh: Boolean,
         targetTab: LeaderboardTab = controlsState.value.selectedTab
     ) {
-        viewModelScope.launch(ioDispatcher) {
-            val activeEmpty = when (targetTab) {
-                LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value?.entries.isNullOrEmpty()
-                LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value?.entries.isNullOrEmpty()
-            }
-            controlsState.update {
-                it.copy(
-                    isLoading = activeEmpty && !forceRefresh,
-                    isRefreshing = forceRefresh || !activeEmpty,
-                    notice = if (forceRefresh) null else it.notice,
-                    noticeDetail = if (forceRefresh) null else it.noticeDetail
-                )
-            }
+        loadJob?.cancel()
+        loadJobTab = targetTab
+        val currentGeneration = ++loadGeneration
+        loadJob = viewModelScope.launch(ioDispatcher) {
+            try {
+                val prefs = dataStore.getLeaderboardPreferences()
+                if (!prefs.leaderboardEnabled) {
+                    return@launch
+                }
 
-            val prefs = dataStore.getLeaderboardPreferences()
-            if (!prefs.leaderboardEnabled) {
-                controlsState.update { it.copy(isLoading = false, isRefreshing = false) }
-                return@launch
-            }
+                leaderboardRepository.ensureDiskCacheLoaded()
 
-            if (authManager.currentUser() != null) {
-                leaderboardRepository.syncCurrentUserStats(force = forceRefresh)
-            }
+                val activeEmpty = when (targetTab) {
+                    LeaderboardTab.THIS_WEEK -> leaderboardRepository.weeklyBoardFlow.value?.entries.isNullOrEmpty()
+                    LeaderboardTab.ALL_TIME -> leaderboardRepository.allTimeBoardFlow.value?.entries.isNullOrEmpty()
+                }
+                controlsState.update {
+                    it.copy(
+                        isLoading = activeEmpty && !forceRefresh,
+                        isRefreshing = forceRefresh || !activeEmpty,
+                        notice = if (forceRefresh) null else it.notice,
+                        noticeDetail = if (forceRefresh) null else it.noticeDetail
+                    )
+                }
 
-            val result = when (targetTab) {
-                LeaderboardTab.THIS_WEEK -> leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh)
-                LeaderboardTab.ALL_TIME -> leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh)
-            }
-
-            controlsState.update { current ->
-                current.copy(
-                    isLoading = false,
-                    isRefreshing = false,
-                    notice = if (result.isFailure) LeaderboardNotice.LOAD_FAILED else current.notice,
-                    noticeDetail = if (result.isFailure) {
-                        formatThrowableDetail(result.exceptionOrNull())
+                val result = coroutineScope {
+                    val syncDeferred = if (authManager.currentUser() != null) {
+                        async { leaderboardRepository.syncCurrentUserStats(force = forceRefresh) }
                     } else {
-                        current.noticeDetail
+                        null
                     }
-                )
+                    val fetchDeferred = async {
+                        when (targetTab) {
+                            LeaderboardTab.THIS_WEEK -> leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh)
+                            LeaderboardTab.ALL_TIME -> leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh)
+                        }
+                    }
+                    val fetchResult = fetchDeferred.await()
+                    syncDeferred?.await()
+                    fetchResult
+                }
+
+                when (targetTab) {
+                    LeaderboardTab.THIS_WEEK -> weeklyLoadFailed = result.isFailure
+                    LeaderboardTab.ALL_TIME -> allTimeLoadFailed = result.isFailure
+                }
+
+                controlsState.update { current ->
+                    current.copy(
+                        notice = if (result.isFailure) LeaderboardNotice.LOAD_FAILED else current.notice,
+                        noticeDetail = if (result.isFailure) {
+                            formatThrowableDetail(result.exceptionOrNull())
+                        } else {
+                            current.noticeDetail
+                        }
+                    )
+                }
+            } finally {
+                if (loadGeneration == currentGeneration) {
+                    controlsState.update { it.copy(isLoading = false, isRefreshing = false) }
+                }
             }
         }
     }
@@ -483,6 +546,7 @@ class LeaderboardViewModel(
     }
 
     companion object {
+        const val DEFAULT_REFRESH_MAX_AGE_MILLIS = 60_000L
         private const val MAX_NOTICE_DETAIL_LENGTH = 160
     }
 

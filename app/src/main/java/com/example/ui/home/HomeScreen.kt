@@ -1029,7 +1029,6 @@ private fun WeeklyGoalBlock(
                 ReedText(
                     text = counterLabel,
                     style = ReedTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
                         fontSize = 21.sp,
                         lineHeight = 26.sp
                     ),

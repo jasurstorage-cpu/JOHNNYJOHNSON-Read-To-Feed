@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -14,11 +15,16 @@ val PatuaOneFontFamily = FontFamily(
 )
 
 val BitterFontFamily = FontFamily(
-    Font(R.font.bitter, FontWeight.Normal)
+    Font(R.font.bitter_cyrillic, FontWeight.Normal),
+    Font(R.font.bitter_cyrillic_semibold, FontWeight.SemiBold),
+    Font(R.font.bitter_cyrillic_bold, FontWeight.Bold)
 )
 
 val DmSansFontFamily = FontFamily(
-    Font(R.font.dm_sans, FontWeight.Normal)
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
 )
 
 val CyrillicSlabDisplayFontFamily = FontFamily(
@@ -60,6 +66,7 @@ val Typography = ReedTypography(
     headlineLarge = TextStyle(
         fontFamily = PatuaOneFontFamily,
         fontWeight = FontWeight.Normal,
+        fontSynthesis = FontSynthesis.None,
         fontSize = 32.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.4).sp
@@ -67,6 +74,7 @@ val Typography = ReedTypography(
     headlineMedium = TextStyle(
         fontFamily = PatuaOneFontFamily,
         fontWeight = FontWeight.Normal,
+        fontSynthesis = FontSynthesis.None,
         fontSize = 24.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.2).sp
@@ -74,6 +82,7 @@ val Typography = ReedTypography(
     headlineSmall = TextStyle(
         fontFamily = PatuaOneFontFamily,
         fontWeight = FontWeight.Normal,
+        fontSynthesis = FontSynthesis.None,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.2).sp
