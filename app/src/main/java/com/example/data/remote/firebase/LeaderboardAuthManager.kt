@@ -69,6 +69,10 @@ class LeaderboardAuthManager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     private val appContext = context.applicationContext
+    @Volatile
+    private var hasTestUserOverride: Boolean = false
+    @Volatile
+    private var testUserOverride: LeaderboardAuthUser? = null
     private val _authState = MutableStateFlow(readCurrentUser())
     val authStateFlow: StateFlow<LeaderboardAuthUser?> = _authState.asStateFlow()
 
@@ -261,7 +265,14 @@ class LeaderboardAuthManager(
         runCatching { auth.addAuthStateListener(listener) }
     }
 
+    internal fun seedUserForTest(user: LeaderboardAuthUser?) {
+        hasTestUserOverride = true
+        testUserOverride = user
+        _authState.value = user
+    }
+
     private fun readCurrentUser(): LeaderboardAuthUser? {
+        if (hasTestUserOverride) return testUserOverride
         return getFirebaseAuthOrNull()?.currentUser?.toLeaderboardAuthUser()
     }
 

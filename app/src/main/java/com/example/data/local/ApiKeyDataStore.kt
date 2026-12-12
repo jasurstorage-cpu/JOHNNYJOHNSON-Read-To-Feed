@@ -120,6 +120,8 @@ class ApiKeyDataStore(private val context: Context) {
     private val leaderboardBioPref = stringPreferencesKey("leaderboard_bio")
     private val leaderboardAvatarIconPref = intPreferencesKey("leaderboard_avatar_icon")
     private val leaderboardAvatarColorPref = intPreferencesKey("leaderboard_avatar_color")
+    private val dismissedAnnouncementSignaturePref = stringPreferencesKey("dismissed_announcement_signature")
+    private val dismissedUpdateSignaturePref = stringPreferencesKey("dismissed_update_signature")
 
     val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[geminiApiKeyPref].orEmpty()
@@ -185,6 +187,14 @@ class ApiKeyDataStore(private val context: Context) {
     val leaderboardEnabledFlow: Flow<Boolean> = leaderboardPreferencesFlow.map { it.leaderboardEnabled }
 
     val hasSeenLeaderboardPromptFlow: Flow<Boolean> = leaderboardPreferencesFlow.map { it.hasSeenLeaderboardPrompt }
+
+    val dismissedAnnouncementSignatureFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[dismissedAnnouncementSignaturePref].orEmpty()
+    }
+
+    val dismissedUpdateSignatureFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
+        prefs[dismissedUpdateSignaturePref].orEmpty()
+    }
 
     suspend fun getLanguage(): AppLanguage = languageFlow.first()
 
@@ -290,6 +300,18 @@ class ApiKeyDataStore(private val context: Context) {
     suspend fun setHasSeenLeaderboardPrompt(seen: Boolean) {
         context.settingsDataStore.edit { prefs ->
             prefs[hasSeenLeaderboardPromptPref] = seen
+        }
+    }
+
+    suspend fun saveDismissedAnnouncementSignature(signature: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[dismissedAnnouncementSignaturePref] = signature
+        }
+    }
+
+    suspend fun saveDismissedUpdateSignature(signature: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[dismissedUpdateSignaturePref] = signature
         }
     }
 

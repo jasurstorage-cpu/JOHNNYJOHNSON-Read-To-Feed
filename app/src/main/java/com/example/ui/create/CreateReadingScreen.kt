@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextField
@@ -350,7 +350,7 @@ fun CreateReadingScreen(
                 )
             } else {
                 ReedIcon(
-                    imageVector = Icons.Default.AutoAwesome,
+                    imageVector = ReedIcons.AutoAwesome,
                     contentDescription = null,
                     tint = CreateEditorialColors.PureWhite,
                     modifier = Modifier.size(20.dp)

@@ -29,8 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -565,9 +564,9 @@ fun OnboardingApiKeyScreen(
                                 ) {
                                     ReedIcon(
                                         imageVector = if (isKeyVisible) {
-                                            Icons.Default.VisibilityOff
+                                            ReedIcons.VisibilityOff
                                         } else {
-                                            Icons.Default.Visibility
+                                            ReedIcons.Visibility
                                         },
                                         contentDescription = if (isKeyVisible) {
                                             stringResource(R.string.settings_hide_api_key)

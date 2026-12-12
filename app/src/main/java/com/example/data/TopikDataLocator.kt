@@ -8,6 +8,7 @@ import com.example.data.local.SampleArticleSeeder
 import com.example.data.local.StudyTimeRecorder
 import com.example.data.local.TopikDatabase
 import com.example.data.remote.client.GeminiApiClient
+import com.example.data.remote.firebase.AdminRepository
 import com.example.data.remote.firebase.LeaderboardAuthManager
 import com.example.data.remote.firebase.LeaderboardRepository
 import com.example.data.repository.ReadingRepositoryImpl
@@ -54,6 +55,9 @@ object TopikDataLocator {
 
     @Volatile
     private var leaderboardRepository: LeaderboardRepository? = null
+
+    @Volatile
+    private var adminRepository: AdminRepository? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -160,6 +164,16 @@ object TopikDataLocator {
                 dataStore = provideSettingsDataStore(appCtx),
                 authManager = provideLeaderboardAuthManager(appCtx)
             ).also { leaderboardRepository = it }
+        }
+    }
+
+    fun provideAdminRepository(context: Context): AdminRepository {
+        return adminRepository ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            adminRepository ?: AdminRepository(
+                context = appCtx,
+                authManager = provideLeaderboardAuthManager(appCtx)
+            ).also { adminRepository = it }
         }
     }
 }

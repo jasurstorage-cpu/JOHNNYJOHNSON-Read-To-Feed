@@ -42,13 +42,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Schedule
+import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -920,7 +916,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ReedIcon(
-                            imageVector = Icons.Outlined.Schedule,
+                            imageVector = ReedIcons.Schedule,
                             contentDescription = null,
                             tint = ReedTheme.colors.textSecondary,
                             modifier = Modifier
@@ -1016,7 +1012,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 ReedIcon(
-                                    imageVector = Icons.Default.FileDownload,
+                                    imageVector = ReedIcons.FileDownload,
                                     contentDescription = null,
                                     tint = ReedTheme.colors.onAccentDark,
                                     modifier = Modifier.size(16.dp)
@@ -1060,7 +1056,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
                                 ReedIcon(
-                                    imageVector = Icons.Default.FileUpload,
+                                    imageVector = ReedIcons.FileUpload,
                                     contentDescription = null,
                                     tint = ReedTheme.colors.textPrimary,
                                     modifier = Modifier.size(16.dp)
@@ -1579,9 +1575,9 @@ private fun ApiKeySection(
                         ReedIconButton(onClick = { isKeyVisible = !isKeyVisible }) {
                             ReedIcon(
                                 imageVector = if (isKeyVisible) {
-                                    Icons.Default.VisibilityOff
+                                    ReedIcons.VisibilityOff
                                 } else {
-                                    Icons.Default.Visibility
+                                    ReedIcons.Visibility
                                 },
                                 contentDescription = if (isKeyVisible) {
                                     stringResource(R.string.settings_hide_api_key)

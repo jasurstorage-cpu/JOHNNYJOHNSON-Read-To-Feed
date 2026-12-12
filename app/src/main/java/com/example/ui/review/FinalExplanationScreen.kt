@@ -36,8 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
+import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -381,7 +381,7 @@ fun FinalExplanationScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         ReedIcon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            imageVector = ReedIcons.MenuBook,
                             contentDescription = stringResource(R.string.review_open_vocab_desc),
                             tint = FinalReviewColors.OnAccent,
                             modifier = Modifier.size(24.dp)

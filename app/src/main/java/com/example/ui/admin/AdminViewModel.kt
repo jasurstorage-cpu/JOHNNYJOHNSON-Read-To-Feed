@@ -1,0 +1,638 @@
+package com.example.ui.admin
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.R
+import com.example.data.TopikDataLocator
+import com.example.data.remote.firebase.AdminDashboardSummary
+import com.example.data.remote.firebase.AdminReaderRecord
+import com.example.data.remote.firebase.AdminRepository
+import com.example.data.remote.firebase.BanRecord
+import com.example.data.remote.firebase.LeaderboardEntry
+import com.example.data.remote.firebase.UpdatePromptConfig
+import com.example.data.remote.firebase.WeeklyChallengeConfig
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+@Immutable
+data class AdminPanelUiState(
+    val isAdmin: Boolean = false,
+    val isLoading: Boolean = false,
+    val isSavingAnnouncement: Boolean = false,
+    val isSavingMaintenance: Boolean = false,
+    val isSavingUpdate: Boolean = false,
+    val isSavingChallenge: Boolean = false,
+    val isModeratingReader: Boolean = false,
+    val summary: AdminDashboardSummary = AdminDashboardSummary(),
+    val allReaders: List<AdminReaderRecord> = emptyList(),
+    val filteredReaders: List<AdminReaderRecord> = emptyList(),
+    val searchQuery: String = "",
+    val showBannedOnly: Boolean = false,
+    val announcementEnabled: Boolean = false,
+    val announcementEn: String = "",
+    val announcementRu: String = "",
+    val maintenanceEnabled: Boolean = false,
+    val maintenanceEn: String = "",
+    val maintenanceRu: String = "",
+    val updateEnabled: Boolean = false,
+    val updateMinVersionCodeText: String = "0",
+    val updateDownloadUrl: String = "",
+    val challengeTargetCookiesText: String = WeeklyChallengeConfig.DEFAULT_TARGET_COOKIES.toString(),
+    val challengeTitleEn: String = "",
+    val challengeTitleRu: String = "",
+    val selectedReader: AdminReaderRecord? = null,
+    @param:StringRes val feedbackMessageRes: Int? = null,
+    val feedbackDetail: String? = null,
+    val feedbackIsError: Boolean = false
+)
+
+class AdminViewModel(
+    private val adminRepository: AdminRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clockMillis: () -> Long = System::currentTimeMillis
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        AdminPanelUiState(isAdmin = adminRepository.isAdminFlow.value)
+    )
+    val uiState: StateFlow<AdminPanelUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            adminRepository.isAdminFlow.collectLatest { isAdmin ->
+                _uiState.update { it.copy(isAdmin = isAdmin) }
+                if (isAdmin) {
+                    refreshDashboard()
+                }
+            }
+        }
+    }
+
+    fun refreshDashboard() {
+        if (_uiState.value.isLoading) return
+        _uiState.update { it.copy(isLoading = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    val verified = adminRepository.verifyAdminStatus(forceRefresh = true)
+                    if (!verified) {
+                        _uiState.update { it.copy(isAdmin = false) }
+                        return@withTimeout
+                    }
+                    val (config, moderationResult) = coroutineScope {
+                        val configDeferred = async { adminRepository.refreshAppConfig() }
+                        val modDeferred = async { adminRepository.fetchModerationDashboard() }
+                        configDeferred.await() to modDeferred.await()
+                    }
+                    val dashboard = moderationResult.getOrNull()
+                    _uiState.update { current ->
+                        val readers = dashboard?.readers ?: current.allReaders
+                        val updatedSelected = current.selectedReader?.let { sel ->
+                            readers.firstOrNull { it.uid == sel.uid }
+                        }
+                        current.copy(
+                            isAdmin = true,
+                            summary = dashboard?.summary ?: current.summary,
+                            allReaders = readers,
+                            filteredReaders = filterReaders(
+                                readers = readers,
+                                query = current.searchQuery,
+                                bannedOnly = current.showBannedOnly
+                            ),
+                            selectedReader = updatedSelected,
+                            announcementEnabled = config.announcement.enabled,
+                            announcementEn = config.announcement.messageEn,
+                            announcementRu = config.announcement.messageRu,
+                            maintenanceEnabled = config.maintenance.enabled,
+                            maintenanceEn = config.maintenance.messageEn,
+                            maintenanceRu = config.maintenance.messageRu,
+                            updateEnabled = config.update.enabled,
+                            updateMinVersionCodeText = config.update.minVersionCode.toString(),
+                            updateDownloadUrl = config.update.downloadUrl,
+                            challengeTargetCookiesText = config.weeklyChallenge.effectiveTargetCookies().toString(),
+                            challengeTitleEn = config.weeklyChallenge.titleEn,
+                            challengeTitleRu = config.weeklyChallenge.titleRu,
+                            feedbackMessageRes = if (moderationResult.isFailure) {
+                                R.string.admin_feedback_error
+                            } else {
+                                current.feedbackMessageRes
+                            },
+                            feedbackDetail = moderationResult.exceptionOrNull()?.message,
+                            feedbackIsError = moderationResult.isFailure
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        feedbackMessageRes = R.string.admin_feedback_error,
+                        feedbackDetail = e.message,
+                        feedbackIsError = true
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun onAnnouncementEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(announcementEnabled = enabled) }
+    }
+
+    fun onAnnouncementEnChange(value: String) {
+        _uiState.update { it.copy(announcementEn = value) }
+    }
+
+    fun onAnnouncementRuChange(value: String) {
+        _uiState.update { it.copy(announcementRu = value) }
+    }
+
+    fun publishAnnouncement() {
+        val state = _uiState.value
+        if (state.isSavingAnnouncement) return
+        _uiState.update { it.copy(isSavingAnnouncement = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.publishAnnouncement(
+                        enabled = state.announcementEnabled,
+                        messageEn = state.announcementEn,
+                        messageRu = state.announcementRu
+                    )
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isSavingAnnouncement = false) }
+            }
+        }
+    }
+
+    fun onMaintenanceEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(maintenanceEnabled = enabled) }
+    }
+
+    fun onMaintenanceEnChange(value: String) {
+        _uiState.update { it.copy(maintenanceEn = value) }
+    }
+
+    fun onMaintenanceRuChange(value: String) {
+        _uiState.update { it.copy(maintenanceRu = value) }
+    }
+
+    fun saveMaintenance() {
+        val state = _uiState.value
+        if (state.isSavingMaintenance) return
+        _uiState.update { it.copy(isSavingMaintenance = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.saveMaintenance(
+                        enabled = state.maintenanceEnabled,
+                        messageEn = state.maintenanceEn,
+                        messageRu = state.maintenanceRu
+                    )
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isSavingMaintenance = false) }
+            }
+        }
+    }
+
+    fun onUpdateEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(updateEnabled = enabled) }
+    }
+
+    fun onUpdateMinVersionCodeChange(value: String) {
+        val digitsOnly = value.filter { it.isDigit() }.take(6)
+        _uiState.update { it.copy(updateMinVersionCodeText = digitsOnly) }
+    }
+
+    fun onUpdateDownloadUrlChange(value: String) {
+        _uiState.update { it.copy(updateDownloadUrl = value) }
+    }
+
+    fun saveUpdatePrompt() {
+        val state = _uiState.value
+        if (state.isSavingUpdate) return
+        val minVersion = state.updateMinVersionCodeText.trim().toIntOrNull()
+        if (minVersion == null || minVersion < 0) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_number,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return
+        }
+        val trimmedUrl = state.updateDownloadUrl.trim()
+        if (state.updateEnabled && !UpdatePromptConfig.isSafeHttpUrl(trimmedUrl)) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_url,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isSavingUpdate = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.saveUpdatePrompt(
+                        enabled = state.updateEnabled,
+                        minVersionCode = minVersion,
+                        downloadUrl = trimmedUrl
+                    )
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isSavingUpdate = false) }
+            }
+        }
+    }
+
+    fun onChallengeTargetCookiesChange(value: String) {
+        val digitsOnly = value.filter { it.isDigit() }.take(5)
+        _uiState.update { it.copy(challengeTargetCookiesText = digitsOnly) }
+    }
+
+    fun onChallengeTitleEnChange(value: String) {
+        _uiState.update { it.copy(challengeTitleEn = value) }
+    }
+
+    fun onChallengeTitleRuChange(value: String) {
+        _uiState.update { it.copy(challengeTitleRu = value) }
+    }
+
+    fun saveWeeklyChallenge() {
+        val state = _uiState.value
+        if (state.isSavingChallenge) return
+        val parsedTarget = state.challengeTargetCookiesText.trim().toIntOrNull()
+        if (parsedTarget == null || parsedTarget < WeeklyChallengeConfig.MIN_TARGET_COOKIES) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_number,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isSavingChallenge = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.saveWeeklyChallenge(
+                        targetCookies = parsedTarget,
+                        titleEn = state.challengeTitleEn,
+                        titleRu = state.challengeTitleRu
+                    )
+                }
+                result.onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            challengeTargetCookiesText = saved.effectiveTargetCookies().toString(),
+                            challengeTitleEn = saved.titleEn,
+                            challengeTitleRu = saved.titleRu
+                        )
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isSavingChallenge = false) }
+            }
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { current ->
+            current.copy(
+                searchQuery = query,
+                filteredReaders = filterReaders(
+                    readers = current.allReaders,
+                    query = query,
+                    bannedOnly = current.showBannedOnly
+                )
+            )
+        }
+    }
+
+    fun onToggleShowBannedOnly() {
+        _uiState.update { current ->
+            val next = !current.showBannedOnly
+            current.copy(
+                showBannedOnly = next,
+                filteredReaders = filterReaders(
+                    readers = current.allReaders,
+                    query = current.searchQuery,
+                    bannedOnly = next
+                )
+            )
+        }
+    }
+
+    fun openReaderModeration(record: AdminReaderRecord) {
+        _uiState.update { it.copy(selectedReader = record) }
+    }
+
+    fun dismissReaderModeration() {
+        _uiState.update { it.copy(selectedReader = null) }
+    }
+
+    fun updateReaderStats(
+        uid: String,
+        weeklyCookies: Int,
+        totalCookies: Int,
+        streakDays: Int
+    ) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.updateReaderStats(
+                        uid = uid,
+                        weeklyCookies = weeklyCookies,
+                        totalCookies = totalCookies,
+                        streakDays = streakDays
+                    )
+                }
+                if (result.isSuccess) {
+                    transformReader(uid) { rec ->
+                        rec.copy(
+                            entry = rec.entry.copy(
+                                weeklyCookies = weeklyCookies.coerceAtLeast(0),
+                                totalCookies = totalCookies.coerceAtLeast(0),
+                                streakDays = streakDays.coerceAtLeast(0),
+                                updatedAt = clockMillis()
+                            )
+                        )
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun clearReaderBio(uid: String) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.clearReaderBio(uid)
+                }
+                if (result.isSuccess) {
+                    transformReader(uid) { rec ->
+                        rec.copy(entry = rec.entry.copy(bio = "", updatedAt = clockMillis()))
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun resetReaderDisplayName(uid: String) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.resetReaderDisplayName(uid)
+                }
+                if (result.isSuccess) {
+                    transformReader(uid) { rec ->
+                        rec.copy(
+                            entry = rec.entry.copy(
+                                displayName = LeaderboardEntry.DEFAULT_DISPLAY_NAME,
+                                updatedAt = clockMillis()
+                            )
+                        )
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun deleteReaderFromLeaderboard(uid: String) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.deleteReaderFromLeaderboard(uid)
+                }
+                if (result.isSuccess) {
+                    _uiState.update { current ->
+                        val updatedReaders = current.allReaders.filterNot { it.uid == uid && !it.isBanned }
+                            .map { rec ->
+                                if (rec.uid == uid) {
+                                    rec.copy(
+                                        entry = LeaderboardEntry(
+                                            uid = uid,
+                                            displayName = LeaderboardEntry.DEFAULT_DISPLAY_NAME
+                                        )
+                                    )
+                                } else {
+                                    rec
+                                }
+                            }
+                        current.copy(
+                            allReaders = updatedReaders,
+                            filteredReaders = filterReaders(
+                                readers = updatedReaders,
+                                query = current.searchQuery,
+                                bannedOnly = current.showBannedOnly
+                            ),
+                            selectedReader = null,
+                            summary = recalculateSummary(updatedReaders)
+                        )
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun banReader(uid: String, reason: String) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.banUser(uid = uid, reason = reason)
+                }
+                result.onSuccess { record: BanRecord ->
+                    transformReader(uid) { rec -> rec.copy(banRecord = record) }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun unbanReader(uid: String) {
+        if (_uiState.value.isModeratingReader) return
+        _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.unbanUser(uid = uid)
+                }
+                if (result.isSuccess) {
+                    transformReader(uid) { rec -> rec.copy(banRecord = null) }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isModeratingReader = false) }
+            }
+        }
+    }
+
+    fun dismissFeedback() {
+        _uiState.update { it.copy(feedbackMessageRes = null, feedbackDetail = null, feedbackIsError = false) }
+    }
+
+    private fun transformReader(
+        uid: String,
+        transform: (AdminReaderRecord) -> AdminReaderRecord
+    ) {
+        _uiState.update { current ->
+            val updatedReaders = current.allReaders.map { rec ->
+                if (rec.uid == uid) transform(rec) else rec
+            }
+            val updatedSelected = current.selectedReader?.let { sel ->
+                if (sel.uid == uid) updatedReaders.firstOrNull { it.uid == uid } else sel
+            }
+            current.copy(
+                allReaders = updatedReaders,
+                filteredReaders = filterReaders(
+                    readers = updatedReaders,
+                    query = current.searchQuery,
+                    bannedOnly = current.showBannedOnly
+                ),
+                selectedReader = updatedSelected,
+                summary = recalculateSummary(updatedReaders)
+            )
+        }
+    }
+
+    private fun recalculateSummary(readers: List<AdminReaderRecord>): AdminDashboardSummary {
+        var active = 0
+        var weeklyTotal = 0
+        var totalCount = 0
+        for (rec in readers) {
+            if (rec.entry.updatedAt > 0L || rec.entry.totalCookies > 0 || rec.entry.weeklyCookies > 0) {
+                totalCount += 1
+            } else if (!rec.isBanned) {
+                totalCount += 1
+            }
+            val cookies = rec.entry.weeklyCookies.coerceAtLeast(0)
+            if (cookies > 0) active += 1
+            weeklyTotal += cookies
+        }
+        return AdminDashboardSummary(
+            totalUsers = totalCount,
+            activeThisWeek = active,
+            totalWeeklyCookies = weeklyTotal
+        )
+    }
+
+    private fun filterReaders(
+        readers: List<AdminReaderRecord>,
+        query: String,
+        bannedOnly: Boolean
+    ): List<AdminReaderRecord> {
+        val needle = query.trim().lowercase()
+        return readers.filter { rec ->
+            val matchesBan = !bannedOnly || rec.isBanned
+            val matchesQuery = needle.isEmpty() ||
+                rec.entry.displayName.lowercase().contains(needle) ||
+                rec.uid.lowercase().contains(needle)
+            matchesBan && matchesQuery
+        }
+    }
+
+    private fun applyActionResult(result: Result<*>) {
+        if (result.isSuccess) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_saved,
+                    feedbackDetail = null,
+                    feedbackIsError = false
+                )
+            }
+        } else {
+            setErrorFeedback(result.exceptionOrNull()?.message)
+        }
+    }
+
+    private fun setErrorFeedback(detail: String?) {
+        _uiState.update {
+            it.copy(
+                feedbackMessageRes = R.string.admin_feedback_error,
+                feedbackDetail = detail?.take(120),
+                feedbackIsError = true
+            )
+        }
+    }
+
+    class Factory(private val context: Context) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            val appCtx = context.applicationContext
+            return AdminViewModel(
+                adminRepository = TopikDataLocator.provideAdminRepository(appCtx)
+            ) as T
+        }
+    }
+}

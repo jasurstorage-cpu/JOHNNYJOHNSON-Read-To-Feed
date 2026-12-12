@@ -65,10 +65,12 @@ import com.example.R
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.ui.common.LocalDayUtil
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedPalette
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
@@ -272,11 +274,14 @@ fun LeaderboardScreen(
         LeaderboardTab.ALL_TIME -> stringResource(R.string.leaderboard_pulse_all_time, readersCountLabel)
     }
 
+    val weeklyGoalTarget = uiState.weeklyChallenge.effectiveTargetCookies()
+    val challengeTitle = uiState.weeklyChallenge.titleFor(appLanguage).takeIf { it.isNotBlank() }
+
     val pulseRightText = when (selectedTab) {
         LeaderboardTab.THIS_WEEK -> stringResource(
             R.string.leaderboard_pulse_goal_progress,
             ownWeeklyCookies,
-            WEEKLY_COOKIE_GOAL
+            weeklyGoalTarget
         )
         LeaderboardTab.ALL_TIME -> when {
             ownCompetitionRank != null -> stringResource(R.string.leaderboard_rank_badge, ownCompetitionRank)
@@ -285,7 +290,7 @@ fun LeaderboardScreen(
         }
     }
 
-    val weeklyGoalFraction = (ownWeeklyCookies.toFloat() / WEEKLY_COOKIE_GOAL.toFloat()).coerceIn(0f, 1f)
+    val weeklyGoalFraction = (ownWeeklyCookies.toFloat() / weeklyGoalTarget.toFloat()).coerceIn(0f, 1f)
 
     val activeInspectedRow = remember(inspectedRow, rowModels, ownOutsideRow) {
         val current = inspectedRow ?: return@remember null
@@ -300,13 +305,14 @@ fun LeaderboardScreen(
         currentUid,
         ownCompetitionRank,
         ownWeeklyCookies,
+        weeklyGoalTarget,
         appLanguage,
         resources
     ) {
-        val remaining = (WEEKLY_COOKIE_GOAL - ownWeeklyCookies).coerceAtLeast(0)
+        val remaining = (weeklyGoalTarget - ownWeeklyCookies).coerceAtLeast(0)
         val leaderWeekly = entries.firstOrNull()?.weeklyCookies ?: 0
         when {
-            ownWeeklyCookies >= WEEKLY_COOKIE_GOAL ->
+            ownWeeklyCookies >= weeklyGoalTarget ->
                 resources.getString(R.string.leaderboard_footer_goal_reached, ownWeeklyCookies)
             selectedTab == LeaderboardTab.THIS_WEEK && currentUid != null && ownCompetitionRank == 1 ->
                 resources.getString(R.string.leaderboard_footer_leading, remaining)
@@ -349,6 +355,18 @@ fun LeaderboardScreen(
             )
             ReedDivider(color = rowHairline)
 
+            if (uiState.maintenanceConfig.enabled && !uiState.isAdmin) {
+                val maintenanceMessage = uiState.maintenanceConfig.messageFor(appLanguage)
+                    .ifBlank { stringResource(R.string.leaderboard_maintenance_default_body) }
+                LeaderboardMaintenanceOverlay(
+                    message = maintenanceMessage,
+                    borderColor = rowHairline,
+                    onBackClick = onBackClick,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 600.dp)
+                )
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -360,6 +378,18 @@ fun LeaderboardScreen(
                         .padding(horizontal = 20.dp)
                 ) {
                     Spacer(modifier = Modifier.height(12.dp))
+
+                    if (uiState.maintenanceConfig.enabled && uiState.isAdmin) {
+                        EditorialInfoBanner(
+                            title = stringResource(R.string.leaderboard_maintenance_admin_bypass),
+                            body = null,
+                            borderColor = rowHairline,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("leaderboard_admin_maintenance_bypass")
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
 
                     if (!uiState.leaderboardEnabled) {
                         EditorialInfoBanner(
@@ -405,6 +435,7 @@ fun LeaderboardScreen(
                 WeeklyPulseStrip(
                     leftLabel = pulseLeftText,
                     rightLabel = pulseRightText,
+                    challengeTitle = if (selectedTab == LeaderboardTab.THIS_WEEK) challengeTitle else null,
                     showProgress = selectedTab == LeaderboardTab.THIS_WEEK,
                     progressFraction = weeklyGoalFraction,
                     hairlineColor = rowHairline,
@@ -544,6 +575,7 @@ fun LeaderboardScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -744,6 +776,7 @@ private fun LeaderboardPillTab(
 private fun WeeklyPulseStrip(
     leftLabel: String,
     rightLabel: String?,
+    challengeTitle: String?,
     showProgress: Boolean,
     progressFraction: Float,
     hairlineColor: Color,
@@ -763,6 +796,21 @@ private fun WeeklyPulseStrip(
             }
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
+        if (!challengeTitle.isNullOrBlank()) {
+            ReedText(
+                text = challengeTitle,
+                style = ReedTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .testTag("leaderboard_challenge_title")
+            )
+        }
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -815,6 +863,67 @@ private fun WeeklyPulseStrip(
                             .background(colors.progressFill)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardMaintenanceOverlay(
+    message: String,
+    borderColor: Color,
+    onBackClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(24.dp)
+            .testTag("leaderboard_maintenance_overlay")
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(BannerShape)
+                .background(colors.surface)
+                .border(1.dp, borderColor, BannerShape)
+                .padding(horizontal = 22.dp, vertical = 26.dp)
+        ) {
+            ReedIcon(
+                imageVector = ReedIcons.Maintenance,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(30.dp)
+            )
+            ReedText(
+                text = stringResource(R.string.leaderboard_maintenance_title),
+                style = ReedTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center
+            )
+            ReedText(
+                text = message,
+                style = ReedTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            ReedButton(
+                onClick = onBackClick,
+                shape = CircleShape,
+                containerColor = colors.accentDark,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("leaderboard_maintenance_back_btn")
+            ) {
+                ReedText(
+                    text = stringResource(R.string.leaderboard_maintenance_back),
+                    style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onAccentDark
+                )
             }
         }
     }

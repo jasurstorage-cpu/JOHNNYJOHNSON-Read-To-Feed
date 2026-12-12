@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isBanned(uid) {
+      return exists(/databases/$(database)/documents/banned_users/$(uid));
+    }
+
+    // Server-managed admin roster (provisioned in Firebase Console / Admin SDK only)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Remote app configuration documents (announcement, maintenance, update, weekly_challenge)
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Banned users roster managed exclusively by verified admins
+    match /banned_users/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list, write: if isAdmin();
+    }
+
+    // Leaderboard entries
+    match /leaderboard/{uid} {
+      allow read: if true;
+      allow create, update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        !isBanned(uid)
+      );
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+    }
+  }
+}

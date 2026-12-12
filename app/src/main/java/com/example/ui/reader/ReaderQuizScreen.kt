@@ -49,9 +49,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.BorderColor
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
@@ -103,6 +100,7 @@ import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
@@ -961,21 +959,21 @@ private fun ContextualActionBubble(
                 } else {
                     stringResource(R.string.reader_action_highlight)
                 },
-                icon = Icons.Default.BorderColor,
+                icon = ReedIcons.BorderColor,
                 onClick = onHighlightClick,
                 testTag = "bubble_action_highlight"
             )
             BubbleDivider()
             BubbleActionButton(
                 label = stringResource(R.string.reader_action_save),
-                icon = Icons.Default.BookmarkAdd,
+                icon = ReedIcons.BookmarkAdd,
                 onClick = onSaveClick,
                 testTag = "bubble_action_save"
             )
             BubbleDivider()
             BubbleActionButton(
                 label = stringResource(R.string.reader_action_copy),
-                icon = Icons.Default.ContentCopy,
+                icon = ReedIcons.ContentCopy,
                 onClick = onCopyClick,
                 testTag = "bubble_action_copy"
             )

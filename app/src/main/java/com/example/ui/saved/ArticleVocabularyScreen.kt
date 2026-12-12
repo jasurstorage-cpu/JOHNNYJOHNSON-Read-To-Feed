@@ -32,7 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FileDownload
+import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -239,7 +239,7 @@ fun ArticleVocabularyScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ReedIcon(
-                            imageVector = Icons.Default.FileDownload,
+                            imageVector = ReedIcons.FileDownload,
                             contentDescription = stringResource(R.string.article_vocab_export_csv),
                             tint = ArticleVocabColors.OnAccent,
                             modifier = Modifier.size(16.dp)

@@ -12,12 +12,16 @@ import com.example.R
 import com.example.data.TopikDataLocator
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.LeaderboardPreferences
+import com.example.data.remote.firebase.AdminRepository
+import com.example.data.remote.firebase.AppConfigBundle
 import com.example.data.remote.firebase.LeaderboardAuthManager
 import com.example.data.remote.firebase.LeaderboardAuthResult
 import com.example.data.remote.firebase.LeaderboardAuthUser
 import com.example.data.remote.firebase.LeaderboardBoardData
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.data.remote.firebase.LeaderboardRepository
+import com.example.data.remote.firebase.MaintenanceConfig
+import com.example.data.remote.firebase.WeeklyChallengeConfig
 import com.example.domain.model.StudyProgressCalculator
 import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.StudyStatsSnapshot
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -71,7 +76,10 @@ data class LeaderboardUiState(
     val isAuthInProgress: Boolean = false,
     val isSavingProfile: Boolean = false,
     val notice: LeaderboardNotice? = null,
-    val noticeDetail: String? = null
+    val noticeDetail: String? = null,
+    val isAdmin: Boolean = false,
+    val maintenanceConfig: MaintenanceConfig = MaintenanceConfig(),
+    val weeklyChallenge: WeeklyChallengeConfig = WeeklyChallengeConfig()
 ) {
     val activeBoard: LeaderboardBoardData
         get() = when (selectedTab) {
@@ -166,7 +174,8 @@ class LeaderboardViewModel(
     private val dataStore: ApiKeyDataStore,
     private val readingRepository: ReadingRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val clockMillis: () -> Long = System::currentTimeMillis
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val adminRepository: AdminRepository? = null
 ) : ViewModel() {
 
     private val controlsState = MutableStateFlow(InternalControlsState())
@@ -200,10 +209,16 @@ class LeaderboardViewModel(
         )
     }
 
+    private val adminStateFlow = combine(
+        adminRepository?.isAdminFlow ?: flowOf(false),
+        adminRepository?.appConfigFlow ?: flowOf(AppConfigBundle())
+    ) { isAdmin, config -> isAdmin to config }
+
     val uiState: StateFlow<LeaderboardUiState> = combine(
         baseDataFlow,
-        controlsState
-    ) { base, controls ->
+        controlsState,
+        adminStateFlow
+    ) { base, controls, (isAdmin, config) ->
         val summary = StudyProgressCalculator.calculate(
             snapshot = base.snapshot,
             nowMillis = System.currentTimeMillis()
@@ -222,14 +237,20 @@ class LeaderboardViewModel(
             isAuthInProgress = controls.isAuthInProgress,
             isSavingProfile = controls.isSavingProfile,
             notice = controls.notice,
-            noticeDetail = controls.noticeDetail
+            noticeDetail = controls.noticeDetail,
+            isAdmin = isAdmin,
+            maintenanceConfig = config.maintenance,
+            weeklyChallenge = config.weeklyChallenge
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LeaderboardUiState(
             isFirebaseConfigured = authManager.isFirebaseConfigured(),
-            currentUser = authManager.currentUser()
+            currentUser = authManager.currentUser(),
+            isAdmin = adminRepository?.isAdminFlow?.value ?: false,
+            maintenanceConfig = adminRepository?.appConfigFlow?.value?.maintenance ?: MaintenanceConfig(),
+            weeklyChallenge = adminRepository?.appConfigFlow?.value?.weeklyChallenge ?: WeeklyChallengeConfig()
         )
     )
 
@@ -248,6 +269,12 @@ class LeaderboardViewModel(
     }
 
     fun refreshIfStale(maxAgeMillis: Long = DEFAULT_REFRESH_MAX_AGE_MILLIS) {
+        adminRepository?.let { repo ->
+            viewModelScope.launch(ioDispatcher) {
+                repo.verifyAdminStatus(forceRefresh = false)
+                repo.refreshAppConfig()
+            }
+        }
         if (!uiState.value.leaderboardEnabled) return
         val controls = controlsState.value
         val activeTab = controls.selectedTab
@@ -489,6 +516,16 @@ class LeaderboardViewModel(
                 }
 
                 val result = coroutineScope {
+                    val configDeferred = adminRepository?.let { repo ->
+                        async {
+                            if (forceRefresh) {
+                                repo.verifyAdminStatus(forceRefresh = true)
+                                repo.refreshAppConfig()
+                            } else {
+                                repo.refreshAppConfig()
+                            }
+                        }
+                    }
                     val syncDeferred = if (authManager.currentUser() != null) {
                         async { leaderboardRepository.syncCurrentUserStats(force = forceRefresh) }
                     } else {
@@ -502,6 +539,7 @@ class LeaderboardViewModel(
                     }
                     val fetchResult = fetchDeferred.await()
                     syncDeferred?.await()
+                    configDeferred?.await()
                     fetchResult
                 }
 
@@ -566,7 +604,8 @@ class LeaderboardViewModel(
                 leaderboardRepository = TopikDataLocator.provideLeaderboardRepository(appCtx),
                 authManager = TopikDataLocator.provideLeaderboardAuthManager(appCtx),
                 dataStore = TopikDataLocator.provideSettingsDataStore(appCtx),
-                readingRepository = TopikDataLocator.provideReadingRepository(appCtx)
+                readingRepository = TopikDataLocator.provideReadingRepository(appCtx),
+                adminRepository = TopikDataLocator.provideAdminRepository(appCtx)
             ) as T
         }
     }

@@ -387,6 +387,10 @@ class NavigationAndScreensRobolectricTest {
         composeRule.onNodeWithTag("menu_option_saved").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("saved_articles_title").assertIsDisplayed()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            composeRule.onAllNodesWithTag("saved_article_card_$blankTitleReadingId").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("saved_article_card_$blankTitleReadingId").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("export_csv_btn").assertIsDisplayed()

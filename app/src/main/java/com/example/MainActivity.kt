@@ -50,7 +50,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.TopikDataLocator
+import com.example.ui.admin.AdminPanelScreen
+import com.example.ui.admin.AdminViewModel
 import com.example.ui.cookies.BunnysCookieJarScreen
+import androidx.compose.runtime.LaunchedEffect
 import com.example.ui.cookies.CookieJarViewModel
 import com.example.ui.create.CreateReadingScreen
 import com.example.ui.create.CreateReadingViewModel
@@ -125,6 +128,7 @@ object Routes {
     const val LEADERBOARD = "leaderboard_screen"
     const val LEADERBOARD_PROFILE = "leaderboard_profile_screen/{uid}"
     const val LEADERBOARD_PROFILE_SELF_UID = "me"
+    const val ADMIN_PANEL = "admin_panel_screen"
 
     fun reader(readingId: String) = "reader_screen/${Uri.encode(readingId.ifBlank { "unknown" })}"
     fun sessionReview(readingId: String) = "session_review/${Uri.encode(readingId.ifBlank { "unknown" })}"
@@ -146,6 +150,7 @@ class MainActivity : ComponentActivity() {
         val sampleArticleSeeder = TopikDataLocator.provideSampleArticleSeeder(applicationContext)
         val studyTimeRecorder = TopikDataLocator.provideStudyTimeRecorder(applicationContext)
         val backupManager = TopikDataLocator.provideBackupManager(applicationContext)
+        val adminRepository = TopikDataLocator.provideAdminRepository(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
@@ -231,6 +236,7 @@ class MainActivity : ComponentActivity() {
                             factory = LeaderboardViewModel.Factory(applicationContext)
                         )
                         val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
+                        val isAdmin by adminRepository.isAdminFlow.collectAsStateWithLifecycle()
                         val leaderboardEnabled by settingsViewModel.leaderboardEnabled.collectAsStateWithLifecycle()
                         val readerTextSize by settingsViewModel.readerTextSize.collectAsStateWithLifecycle()
 
@@ -290,7 +296,8 @@ class MainActivity : ComponentActivity() {
                                         sampleArticleSeeder = sampleArticleSeeder,
                                         settingsDataStore = settingsDataStore,
                                         quizBonusEventsFlow = studyTimeRecorder.latestQuizBonusEvent,
-                                        onConsumeQuizBonus = studyTimeRecorder::consumeQuizBonusEvent
+                                        onConsumeQuizBonus = studyTimeRecorder::consumeQuizBonusEvent,
+                                        adminRepository = adminRepository
                                     )
                                 )
                                 val onReadingClick = remember(navigator) {
@@ -307,10 +314,34 @@ class MainActivity : ComponentActivity() {
                                     onSettingsClick = navigator::openSettingsFromHome,
                                     onCookieJarClick = navigator::openCookieJarFromHome,
                                     onLeaderboardClick = navigator::openLeaderboardFromHome,
+                                    onAdminClick = navigator::openAdminPanel,
                                     isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
                                     isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
                                     onLeaderboardSignInClick = leaderboardViewModel::signIn
                                 )
+                            }
+
+                            composable(Routes.ADMIN_PANEL) {
+                                if (!isAdmin) {
+                                    LaunchedEffect(isAdmin) {
+                                        if (!isAdmin) {
+                                            navController.popBackStack()
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(ReedTheme.colors.background)
+                                    )
+                                } else {
+                                    val adminViewModel: AdminViewModel = viewModel(
+                                        factory = AdminViewModel.Factory(applicationContext)
+                                    )
+                                    AdminPanelScreen(
+                                        viewModel = adminViewModel,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                }
                             }
 
                         composable(Routes.COOKIE_JAR) {
@@ -647,6 +678,7 @@ class MainActivity : ComponentActivity() {
                                     currentRoute == Routes.COOKIE_JAR ||
                                     currentRoute == Routes.LEADERBOARD ||
                                     currentRoute == Routes.LEADERBOARD_PROFILE ||
+                                    currentRoute == Routes.ADMIN_PANEL ||
                                     currentRoute.startsWith("reader_screen/") ||
                                     currentRoute.startsWith("session_review/") ||
                                     currentRoute.startsWith("history_detail/") ||

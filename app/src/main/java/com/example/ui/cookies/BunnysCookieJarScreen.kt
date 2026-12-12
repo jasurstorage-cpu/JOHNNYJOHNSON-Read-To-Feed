@@ -32,8 +32,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Settings
+import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -256,7 +256,7 @@ fun BunnysCookieJarScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                         ) {
                             ReedIcon(
-                                imageVector = Icons.Outlined.EmojiEvents,
+                                imageVector = ReedIcons.EmojiEvents,
                                 contentDescription = null,
                                 tint = ReedTheme.colors.textPrimary,
                                 modifier = Modifier.size(18.dp)

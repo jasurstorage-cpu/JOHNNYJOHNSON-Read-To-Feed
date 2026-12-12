@@ -139,6 +139,10 @@ class ReedNavigator(
         navigateSingleTop(Routes.leaderboardProfile(uid))
     }
 
+    fun openAdminPanel() {
+        navigateSingleTop(Routes.ADMIN_PANEL)
+    }
+
     fun openReaderFromCreate(createdReadingId: String) {
         navigateSingleTop(Routes.reader(createdReadingId)) {
             popUpTo(Routes.HOME)

@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
+import com.example.data.remote.firebase.AdminRepository
+import com.example.data.remote.firebase.AppConfigBundle
+import com.example.data.remote.firebase.GlobalAnnouncementConfig
+import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.ReadingSummary
 import com.example.domain.model.StudyProgressCalculator
@@ -66,6 +70,9 @@ sealed interface HomeUiState {
         val showWhatsNewDialog: Boolean = false,
         val leaderboardEnabled: Boolean = true,
         val hasSeenLeaderboardPrompt: Boolean = true,
+        val isAdmin: Boolean = false,
+        val activeAnnouncement: GlobalAnnouncementConfig? = null,
+        val activeUpdatePrompt: UpdatePromptConfig? = null,
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -77,7 +84,9 @@ class HomeViewModel(
     private val sampleArticleSeeder: SampleArticleSeeder? = null,
     private val settingsDataStore: ApiKeyDataStore? = null,
     quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
-    private val onConsumeQuizBonus: (Long) -> Unit = {}
+    private val onConsumeQuizBonus: (Long) -> Unit = {},
+    private val adminRepository: AdminRepository? = null,
+    private val currentVersionCode: Int = BuildConfig.VERSION_CODE
 ) : ViewModel() {
 
     private companion object {
@@ -90,6 +99,8 @@ class HomeViewModel(
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val selectedDate = MutableStateFlow<Long?>(null)
     private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
+    private val localDismissedAnnouncementSig = MutableStateFlow("")
+    private val localDismissedUpdateSig = MutableStateFlow("")
 
     private var lastDisplayedBaseline: StudyAnimationBaseline? = null
 
@@ -154,6 +165,39 @@ class HomeViewModel(
     private val hasSeenLeaderboardPromptFlow: Flow<Boolean> =
         settingsDataStore?.hasSeenLeaderboardPromptFlow?.distinctUntilChanged() ?: flowOf(true)
 
+    private val isAdminFlow: Flow<Boolean> =
+        adminRepository?.isAdminFlow ?: flowOf(false)
+
+    private val appConfigFlow: Flow<AppConfigBundle> =
+        adminRepository?.appConfigFlow ?: flowOf(AppConfigBundle())
+
+    private val dismissedAnnouncementFlow: Flow<String> =
+        settingsDataStore?.dismissedAnnouncementSignatureFlow?.distinctUntilChanged()
+            ?: localDismissedAnnouncementSig
+
+    private val dismissedUpdateFlow: Flow<String> =
+        settingsDataStore?.dismissedUpdateSignatureFlow?.distinctUntilChanged()
+            ?: localDismissedUpdateSig
+
+    private val adminOverlayFlow: Flow<Triple<Boolean, GlobalAnnouncementConfig?, UpdatePromptConfig?>> =
+        combine(
+            isAdminFlow,
+            appConfigFlow,
+            dismissedAnnouncementFlow,
+            dismissedUpdateFlow
+        ) { isAdmin, config, dismissedAnnSig, dismissedUpdSig ->
+            val announcement = config.announcement.takeIf { ann ->
+                ann.enabled &&
+                    (ann.messageEn.isNotBlank() || ann.messageRu.isNotBlank()) &&
+                    ann.dismissalSignature() != dismissedAnnSig
+            }
+            val updatePrompt = config.update.takeIf { upd ->
+                upd.shouldShowFor(currentVersionCode) &&
+                    upd.dismissalSignature() != dismissedUpdSig
+            }
+            Triple(isAdmin, announcement, updatePrompt)
+        }.distinctUntilChanged()
+
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
             readingsFlow,
@@ -173,9 +217,10 @@ class HomeViewModel(
         },
         combine(
             leaderboardEnabledFlow,
-            hasSeenLeaderboardPromptFlow
-        ) { enabled, seen -> enabled to seen }
-    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt) ->
+            hasSeenLeaderboardPromptFlow,
+            adminOverlayFlow
+        ) { enabled, seen, adminOverlay -> Triple(enabled, seen, adminOverlay) }
+    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt, adminOverlay) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate
@@ -195,6 +240,9 @@ class HomeViewModel(
             showWhatsNewDialog = showWhatsNew,
             leaderboardEnabled = leaderboardEnabled,
             hasSeenLeaderboardPrompt = hasSeenPrompt,
+            isAdmin = adminOverlay.first,
+            activeAnnouncement = adminOverlay.second,
+            activeUpdatePrompt = adminOverlay.third,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -217,6 +265,12 @@ class HomeViewModel(
         clockTickMillis.value = nowMillis
         viewModelScope.launch(Dispatchers.IO) {
             readingRepository.refreshStaleStudyStats(nowMillis)
+        }
+        adminRepository?.let { repo ->
+            viewModelScope.launch(Dispatchers.IO) {
+                repo.verifyAdminStatus(forceRefresh = false)
+                repo.refreshAppConfig()
+            }
         }
     }
 
@@ -250,6 +304,24 @@ class HomeViewModel(
         val store = settingsDataStore ?: return
         viewModelScope.launch(Dispatchers.IO) {
             store.setHasSeenLeaderboardPrompt(true)
+        }
+    }
+
+    fun dismissAnnouncement(announcement: GlobalAnnouncementConfig) {
+        val signature = announcement.dismissalSignature()
+        localDismissedAnnouncementSig.value = signature
+        val store = settingsDataStore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveDismissedAnnouncementSignature(signature)
+        }
+    }
+
+    fun dismissUpdatePrompt(updatePrompt: UpdatePromptConfig) {
+        val signature = updatePrompt.dismissalSignature()
+        localDismissedUpdateSig.value = signature
+        val store = settingsDataStore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            store.saveDismissedUpdateSignature(signature)
         }
     }
 
@@ -336,7 +408,8 @@ class HomeViewModel(
         private val sampleArticleSeeder: SampleArticleSeeder? = null,
         private val settingsDataStore: ApiKeyDataStore? = null,
         private val quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
-        private val onConsumeQuizBonus: (Long) -> Unit = {}
+        private val onConsumeQuizBonus: (Long) -> Unit = {},
+        private val adminRepository: AdminRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -345,7 +418,8 @@ class HomeViewModel(
                 sampleArticleSeeder = sampleArticleSeeder,
                 settingsDataStore = settingsDataStore,
                 quizBonusEventsFlow = quizBonusEventsFlow,
-                onConsumeQuizBonus = onConsumeQuizBonus
+                onConsumeQuizBonus = onConsumeQuizBonus,
+                adminRepository = adminRepository
             ) as T
         }
     }

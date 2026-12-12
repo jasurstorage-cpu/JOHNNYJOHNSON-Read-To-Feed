@@ -1,6 +1,9 @@
 package com.example.ui.home
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,15 +49,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -112,13 +110,18 @@ import com.example.ui.common.articleActionText
 import com.example.ui.common.formatArticleStudyTime
 import com.example.ui.leaderboard.LeaderboardOnboardingModalOverlay
 import androidx.compose.foundation.layout.offset
+import com.example.data.remote.firebase.GlobalAnnouncementConfig
+import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.ui.theme.FestivePineSprig
 import com.example.ui.theme.FestiveSparkleCluster
 import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedIcon
+import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextButton
@@ -154,6 +157,7 @@ fun HomeScreen(
     onSettingsClick: () -> Unit = {},
     onCookieJarClick: () -> Unit = {},
     onLeaderboardClick: () -> Unit = {},
+    onAdminClick: () -> Unit = {},
     isLeaderboardSignedIn: Boolean = false,
     isLeaderboardAuthInProgress: Boolean = false,
     onLeaderboardSignInClick: (Context) -> Unit = {}
@@ -323,6 +327,9 @@ fun HomeScreen(
                         readings = state.historyReadings,
                         onCookieJarClick = onCookieJarClick,
                         onLeaderboardClick = onLeaderboardClick,
+                        onAdminClick = onAdminClick,
+                        onDismissAnnouncement = viewModel::dismissAnnouncement,
+                        onDismissUpdatePrompt = viewModel::dismissUpdatePrompt,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -339,6 +346,9 @@ fun HomeScreen(
                         readings = state.historyReadings,
                         onCookieJarClick = onCookieJarClick,
                         onLeaderboardClick = onLeaderboardClick,
+                        onAdminClick = onAdminClick,
+                        onDismissAnnouncement = viewModel::dismissAnnouncement,
+                        onDismissUpdatePrompt = viewModel::dismissUpdatePrompt,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -419,6 +429,9 @@ private fun SplitEditorialHomeLayout(
     readings: List<ReadingSummary>,
     onCookieJarClick: () -> Unit,
     onLeaderboardClick: () -> Unit,
+    onAdminClick: () -> Unit,
+    onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
+    onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -459,6 +472,9 @@ private fun SplitEditorialHomeLayout(
             isCompact = false,
             onCookieJarClick = onCookieJarClick,
             onLeaderboardClick = onLeaderboardClick,
+            onAdminClick = onAdminClick,
+            onDismissAnnouncement = onDismissAnnouncement,
+            onDismissUpdatePrompt = onDismissUpdatePrompt,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -530,6 +546,9 @@ private fun CompactHomeLayout(
     readings: List<ReadingSummary>,
     onCookieJarClick: () -> Unit,
     onLeaderboardClick: () -> Unit,
+    onAdminClick: () -> Unit,
+    onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
+    onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -583,6 +602,9 @@ private fun CompactHomeLayout(
                 isCompact = true,
                 onCookieJarClick = onCookieJarClick,
                 onLeaderboardClick = onLeaderboardClick,
+                onAdminClick = onAdminClick,
+                onDismissAnnouncement = onDismissAnnouncement,
+                onDismissUpdatePrompt = onDismissUpdatePrompt,
                 onDaySelected = onDaySelected
             )
         }
@@ -652,9 +674,14 @@ private fun ParchmentHeaderSection(
     isCompact: Boolean,
     onCookieJarClick: () -> Unit,
     onLeaderboardClick: () -> Unit,
+    onAdminClick: () -> Unit,
+    onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
+    onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val appLanguage = LocalAppLanguage.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -666,10 +693,47 @@ private fun ParchmentHeaderSection(
         ReedToFeedTopBar(
             displayedRingStageIndex = displayedRingStageIndex,
             animatedRingProgressState = animatedRingProgressState,
+            showAdminButton = state.isAdmin,
+            onAdminClick = onAdminClick,
             showLeaderboardButton = state.leaderboardEnabled,
             onLeaderboardClick = onLeaderboardClick,
             onCookieJarClick = onCookieJarClick
         )
+
+        state.activeAnnouncement?.let { announcement ->
+            Spacer(modifier = Modifier.height(if (isCompact) 8.dp else 12.dp))
+            HomeEditorialAnnouncementBanner(
+                message = announcement.messageFor(appLanguage),
+                onDismiss = { onDismissAnnouncement(announcement) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            )
+        }
+
+        state.activeUpdatePrompt?.let { updatePrompt ->
+            Spacer(modifier = Modifier.height(if (isCompact) 8.dp else 10.dp))
+            HomeEditorialUpdateBanner(
+                minVersionCode = updatePrompt.minVersionCode,
+                onUpdateClick = {
+                    val targetUrl = updatePrompt.downloadUrl.trim()
+                    if (UpdatePromptConfig.isSafeHttpUrl(targetUrl)) {
+                        runCatching {
+                            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                if (context !is Activity) {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            context.startActivity(viewIntent)
+                        }
+                    }
+                },
+                onDismiss = { onDismissUpdatePrompt(updatePrompt) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            )
+        }
 
         Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 16.dp))
 
@@ -692,9 +756,149 @@ private fun ParchmentHeaderSection(
 }
 
 @Composable
+private fun HomeEditorialAnnouncementBanner(
+    message: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    val hairline = colors.textPrimary.copy(alpha = 0.16f)
+    ReedSurface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, hairline),
+        modifier = modifier.testTag("home_announcement_banner")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+        ) {
+            ReedIcon(
+                imageVector = ReedIcons.Campaign,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                ReedText(
+                    text = stringResource(R.string.home_announcement_title),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp
+                    ),
+                    color = colors.textSecondary
+                )
+                ReedText(
+                    text = message,
+                    style = ReedTheme.typography.bodySmall,
+                    color = colors.textPrimary
+                )
+            }
+            ReedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("home_announcement_dismiss_btn")
+            ) {
+                ReedIcon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.home_announcement_dismiss),
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeEditorialUpdateBanner(
+    minVersionCode: Int,
+    onUpdateClick: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    val hairline = colors.textPrimary.copy(alpha = 0.16f)
+    ReedSurface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, hairline),
+        modifier = modifier.testTag("home_update_banner")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+        ) {
+            ReedIcon(
+                imageVector = ReedIcons.SystemUpdate,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                ReedText(
+                    text = stringResource(R.string.home_update_title),
+                    style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary
+                )
+                ReedText(
+                    text = stringResource(R.string.home_update_body, minVersionCode),
+                    style = ReedTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+            }
+            ReedButton(
+                onClick = onUpdateClick,
+                shape = CircleShape,
+                containerColor = colors.accentDark,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .testTag("home_update_action_btn")
+            ) {
+                ReedText(
+                    text = stringResource(R.string.home_update_action),
+                    style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onAccentDark,
+                    maxLines = 1
+                )
+            }
+            ReedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("home_update_dismiss_btn")
+            ) {
+                ReedIcon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.home_update_dismiss),
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReedToFeedTopBar(
     displayedRingStageIndex: Int,
     animatedRingProgressState: State<Float>,
+    showAdminButton: Boolean,
+    onAdminClick: () -> Unit,
     showLeaderboardButton: Boolean,
     onLeaderboardClick: () -> Unit,
     onCookieJarClick: () -> Unit
@@ -730,6 +934,30 @@ private fun ReedToFeedTopBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (showAdminButton) {
+                ReedSurface(
+                    onClick = onAdminClick,
+                    shape = CircleShape,
+                    color = ReedTheme.colors.surface,
+                    border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("home_admin_btn")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        ReedIcon(
+                            imageVector = ReedIcons.AdminShield,
+                            contentDescription = stringResource(R.string.home_admin_desc),
+                            tint = ReedTheme.colors.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             if (showLeaderboardButton) {
                 ReedSurface(
                     onClick = onLeaderboardClick,
@@ -745,7 +973,7 @@ private fun ReedToFeedTopBar(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         ReedIcon(
-                            imageVector = Icons.Outlined.EmojiEvents,
+                            imageVector = ReedIcons.EmojiEvents,
                             contentDescription = stringResource(R.string.home_leaderboard_desc),
                             tint = ReedTheme.colors.textPrimary,
                             modifier = Modifier.size(20.dp)
@@ -1123,7 +1351,7 @@ private fun WeeklyGoalBlock(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     ReedIcon(
-                        imageVector = Icons.Outlined.CalendarToday,
+                        imageVector = ReedIcons.CalendarToday,
                         contentDescription = null,
                         tint = WarmEditorialColors.OnInkBlack,
                         modifier = Modifier.size(13.dp)
@@ -1560,7 +1788,7 @@ private fun EmptyHistoryPlaceholder(
                 DateFormatUtil.formatShortEpochDay(selectedDate, locale)
             }
             ReedIcon(
-                imageVector = Icons.Outlined.CalendarToday,
+                imageVector = ReedIcons.CalendarToday,
                 contentDescription = null,
                 tint = WarmEditorialColors.MutedSecondary.copy(alpha = 0.65f),
                 modifier = Modifier.size(28.dp)
@@ -1590,7 +1818,7 @@ private fun EmptyHistoryPlaceholder(
             }
         } else {
             ReedIcon(
-                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                imageVector = ReedIcons.MenuBook,
                 contentDescription = null,
                 tint = WarmEditorialColors.MutedSecondary.copy(alpha = 0.65f),
                 modifier = Modifier.size(32.dp)
@@ -1704,14 +1932,14 @@ private fun FloatingMenuOptionsColumn(
         )
         FloatingMenuOption(
             label = stringResource(R.string.home_menu_saved),
-            icon = Icons.Default.BookmarkBorder,
+            icon = ReedIcons.BookmarkBorder,
             onClick = onSavedClick,
             showFestiveAccent = true,
             testTag = "menu_option_saved"
         )
         FloatingMenuOption(
             label = stringResource(R.string.home_menu_history),
-            icon = Icons.Default.History,
+            icon = ReedIcons.History,
             onClick = onHistoryClick,
             testTag = "menu_option_history"
         )

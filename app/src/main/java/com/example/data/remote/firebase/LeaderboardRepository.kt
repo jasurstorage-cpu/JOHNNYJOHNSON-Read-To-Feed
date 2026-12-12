@@ -308,6 +308,18 @@ class LeaderboardRepository(
         }
 
         return@withContext try {
+            val isBanned = runCatching {
+                db.collection(FirestoreAdminGateway.COLLECTION_BANNED_USERS)
+                    .document(authUser.uid)
+                    .get()
+                    .awaitFirestore()
+                    .exists()
+            }.getOrDefault(false)
+            if (isBanned) {
+                Log.w(TAG, "Leaderboard sync blocked: uid=${authUser.uid} is banned")
+                return@withContext Result.success(false)
+            }
+
             db.collection(COLLECTION_LEADERBOARD)
                 .document(authUser.uid)
                 .set(payload.toFirestoreMap())
