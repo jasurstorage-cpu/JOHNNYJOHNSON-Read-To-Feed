@@ -27,6 +27,7 @@ import com.example.domain.model.StudyProgressSummary
 import com.example.domain.model.StudyStatsSnapshot
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -113,7 +114,8 @@ data class LeaderboardUiState(
                 streakDays = localSummary.currentStreakDays.coerceAtLeast(0),
                 bunnyStage = (localSummary.stage.index + 1).coerceIn(1, 5),
                 weekId = ownFromBoard?.weekId ?: LocalDayUtil.studyIsoWeekId(System.currentTimeMillis()),
-                updatedAt = ownFromBoard?.updatedAt ?: 0L
+                updatedAt = ownFromBoard?.updatedAt ?: 0L,
+                newYear2026Unlocked = preferences.newYear2026Unlocked
             )
             return LeaderboardProfileUiState(
                 entry = entry,
@@ -181,7 +183,10 @@ class LeaderboardViewModel(
     private val controlsState = MutableStateFlow(InternalControlsState())
 
     private var loadJob: Job? = null
+    private var syncJob: Job? = null
     private var loadJobTab: LeaderboardTab? = null
+
+    @Volatile
     private var loadGeneration: Long = 0L
 
     @Volatile
@@ -311,54 +316,67 @@ class LeaderboardViewModel(
         val activityContext = context.findActivity() ?: context
         controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
-            val result = authManager.signIn(activityContext)
-            when (result) {
-                is LeaderboardAuthResult.Success -> {
-                    leaderboardRepository.clearCache()
-                    weeklyLoadFailed = false
-                    allTimeLoadFailed = false
-                    if (uiState.value.leaderboardEnabled) {
-                        leaderboardRepository.syncCurrentUserStats(force = true)
+            try {
+                when (val result = authManager.signIn(activityContext)) {
+                    is LeaderboardAuthResult.Success -> {
+                        leaderboardRepository.clearCache()
+                        weeklyLoadFailed = false
+                        allTimeLoadFailed = false
+                        if (uiState.value.leaderboardEnabled) {
+                            leaderboardRepository.syncCurrentUserStats(force = true)
+                        }
+                        controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
+                        loadBoards(forceRefresh = true)
                     }
-                    controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
-                    loadBoards(forceRefresh = true)
-                }
-                LeaderboardAuthResult.Cancelled -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.SIGN_IN_CANCELLED,
-                            noticeDetail = null
-                        )
+                    LeaderboardAuthResult.Cancelled -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.SIGN_IN_CANCELLED,
+                                noticeDetail = null
+                            )
+                        }
+                    }
+                    is LeaderboardAuthResult.NoAccountAvailable -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
+                                noticeDetail = sanitizeNoticeDetail(result.message)
+                            )
+                        }
+                    }
+                    is LeaderboardAuthResult.NotConfigured -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.NOT_CONFIGURED,
+                                noticeDetail = sanitizeNoticeDetail(result.reason)
+                            )
+                        }
+                    }
+                    is LeaderboardAuthResult.Error -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.AUTH_FAILED,
+                                noticeDetail = sanitizeNoticeDetail(result.message)
+                            )
+                        }
                     }
                 }
-                is LeaderboardAuthResult.NoAccountAvailable -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
-                            noticeDetail = sanitizeNoticeDetail(result.message)
-                        )
-                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                controlsState.update {
+                    it.copy(
+                        isAuthInProgress = false,
+                        notice = LeaderboardNotice.AUTH_FAILED,
+                        noticeDetail = formatThrowableDetail(e)
+                    )
                 }
-                is LeaderboardAuthResult.NotConfigured -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.NOT_CONFIGURED,
-                            noticeDetail = sanitizeNoticeDetail(result.reason)
-                        )
-                    }
-                }
-                is LeaderboardAuthResult.Error -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.AUTH_FAILED,
-                            noticeDetail = sanitizeNoticeDetail(result.message)
-                        )
-                    }
-                }
+            } finally {
+                controlsState.update { it.copy(isAuthInProgress = false) }
             }
         }
     }
@@ -368,55 +386,67 @@ class LeaderboardViewModel(
         val activityContext = context.findActivity() ?: context
         controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
-            leaderboardRepository.clearCache()
-            weeklyLoadFailed = false
-            allTimeLoadFailed = false
-            val result = authManager.switchAccount(activityContext)
-            when (result) {
-                is LeaderboardAuthResult.Success -> {
-                    if (uiState.value.leaderboardEnabled) {
-                        leaderboardRepository.syncCurrentUserStats(force = true)
+            try {
+                when (val result = authManager.switchAccount(activityContext)) {
+                    is LeaderboardAuthResult.Success -> {
+                        leaderboardRepository.clearCache()
+                        weeklyLoadFailed = false
+                        allTimeLoadFailed = false
+                        if (uiState.value.leaderboardEnabled) {
+                            leaderboardRepository.syncCurrentUserStats(force = true)
+                        }
+                        controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
+                        loadBoards(forceRefresh = true)
                     }
-                    controlsState.update { it.copy(isAuthInProgress = false, notice = null, noticeDetail = null) }
-                    loadBoards(forceRefresh = true)
-                }
-                LeaderboardAuthResult.Cancelled -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.SIGN_IN_CANCELLED,
-                            noticeDetail = null
-                        )
+                    LeaderboardAuthResult.Cancelled -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.SIGN_IN_CANCELLED,
+                                noticeDetail = null
+                            )
+                        }
                     }
-                    loadBoards(forceRefresh = true)
-                }
-                is LeaderboardAuthResult.NoAccountAvailable -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
-                            noticeDetail = sanitizeNoticeDetail(result.message)
-                        )
+                    is LeaderboardAuthResult.NoAccountAvailable -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.NO_GOOGLE_ACCOUNT,
+                                noticeDetail = sanitizeNoticeDetail(result.message)
+                            )
+                        }
                     }
-                }
-                is LeaderboardAuthResult.NotConfigured -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.NOT_CONFIGURED,
-                            noticeDetail = sanitizeNoticeDetail(result.reason)
-                        )
+                    is LeaderboardAuthResult.NotConfigured -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.NOT_CONFIGURED,
+                                noticeDetail = sanitizeNoticeDetail(result.reason)
+                            )
+                        }
                     }
-                }
-                is LeaderboardAuthResult.Error -> {
-                    controlsState.update {
-                        it.copy(
-                            isAuthInProgress = false,
-                            notice = LeaderboardNotice.AUTH_FAILED,
-                            noticeDetail = sanitizeNoticeDetail(result.message)
-                        )
+                    is LeaderboardAuthResult.Error -> {
+                        controlsState.update {
+                            it.copy(
+                                isAuthInProgress = false,
+                                notice = LeaderboardNotice.AUTH_FAILED,
+                                noticeDetail = sanitizeNoticeDetail(result.message)
+                            )
+                        }
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                controlsState.update {
+                    it.copy(
+                        isAuthInProgress = false,
+                        notice = LeaderboardNotice.AUTH_FAILED,
+                        noticeDetail = formatThrowableDetail(e)
+                    )
+                }
+            } finally {
+                controlsState.update { it.copy(isAuthInProgress = false) }
             }
         }
     }
@@ -425,18 +455,25 @@ class LeaderboardViewModel(
         if (controlsState.value.isAuthInProgress) return
         controlsState.update { it.copy(isAuthInProgress = true, notice = null, noticeDetail = null) }
         viewModelScope.launch {
-            leaderboardRepository.clearCache()
-            weeklyLoadFailed = false
-            allTimeLoadFailed = false
-            authManager.signOut()
-            controlsState.update {
-                it.copy(
-                    isAuthInProgress = false,
-                    notice = LeaderboardNotice.SIGNED_OUT,
-                    noticeDetail = null
-                )
+            try {
+                syncJob?.cancel()
+                leaderboardRepository.clearCache()
+                weeklyLoadFailed = false
+                allTimeLoadFailed = false
+                authManager.signOut()
+                controlsState.update {
+                    it.copy(
+                        isAuthInProgress = false,
+                        notice = LeaderboardNotice.SIGNED_OUT,
+                        noticeDetail = null
+                    )
+                }
+                loadBoards(forceRefresh = true)
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                controlsState.update { it.copy(isAuthInProgress = false) }
             }
-            loadBoards(forceRefresh = true)
         }
     }
 
@@ -449,39 +486,53 @@ class LeaderboardViewModel(
         if (controlsState.value.isSavingProfile) return
         controlsState.update { it.copy(isSavingProfile = true, notice = null, noticeDetail = null) }
         viewModelScope.launch(ioDispatcher) {
-            dataStore.saveLeaderboardProfile(
-                displayName = displayName,
-                bio = bio,
-                avatarIcon = avatarIcon,
-                avatarColor = avatarColor
-            )
-            val prefs = dataStore.getLeaderboardPreferences()
-            val syncResult = if (prefs.leaderboardEnabled && authManager.currentUser() != null) {
-                leaderboardRepository.syncCurrentUserStats(force = true)
-            } else {
-                Result.success(false)
-            }
+            try {
+                dataStore.saveLeaderboardProfile(
+                    displayName = displayName,
+                    bio = bio,
+                    avatarIcon = avatarIcon,
+                    avatarColor = avatarColor
+                )
+                val prefs = dataStore.getLeaderboardPreferences()
+                val syncResult = if (prefs.leaderboardEnabled && authManager.currentUser() != null) {
+                    leaderboardRepository.syncCurrentUserStats(force = true)
+                } else {
+                    Result.success(false)
+                }
 
-            if (syncResult.isSuccess) {
-                if (prefs.leaderboardEnabled && leaderboardRepository.isFirestoreAvailable()) {
-                    leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh = true)
-                    leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh = true)
+                if (syncResult.isSuccess) {
+                    if (prefs.leaderboardEnabled && leaderboardRepository.isFirestoreAvailable()) {
+                        leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh = true)
+                        leaderboardRepository.fetchAllTimeLeaderboard(forceRefresh = true)
+                    }
+                    controlsState.update {
+                        it.copy(
+                            isSavingProfile = false,
+                            notice = LeaderboardNotice.PROFILE_SAVED,
+                            noticeDetail = null
+                        )
+                    }
+                } else {
+                    controlsState.update {
+                        it.copy(
+                            isSavingProfile = false,
+                            notice = LeaderboardNotice.PROFILE_SAVE_SYNC_PENDING,
+                            noticeDetail = formatThrowableDetail(syncResult.exceptionOrNull())
+                        )
+                    }
                 }
-                controlsState.update {
-                    it.copy(
-                        isSavingProfile = false,
-                        notice = LeaderboardNotice.PROFILE_SAVED,
-                        noticeDetail = null
-                    )
-                }
-            } else {
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
                 controlsState.update {
                     it.copy(
                         isSavingProfile = false,
                         notice = LeaderboardNotice.PROFILE_SAVE_SYNC_PENDING,
-                        noticeDetail = formatThrowableDetail(syncResult.exceptionOrNull())
+                        noticeDetail = formatThrowableDetail(e)
                     )
                 }
+            } finally {
+                controlsState.update { it.copy(isSavingProfile = false) }
             }
         }
     }
@@ -515,6 +566,19 @@ class LeaderboardViewModel(
                     )
                 }
 
+                val activeSyncJob = if (authManager.currentUser() != null) {
+                    val existing = syncJob
+                    if (existing != null && existing.isActive) {
+                        existing
+                    } else {
+                        viewModelScope.launch(ioDispatcher) {
+                            leaderboardRepository.syncCurrentUserStats(force = forceRefresh)
+                        }.also { syncJob = it }
+                    }
+                } else {
+                    null
+                }
+
                 val result = coroutineScope {
                     val configDeferred = adminRepository?.let { repo ->
                         async {
@@ -526,11 +590,6 @@ class LeaderboardViewModel(
                             }
                         }
                     }
-                    val syncDeferred = if (authManager.currentUser() != null) {
-                        async { leaderboardRepository.syncCurrentUserStats(force = forceRefresh) }
-                    } else {
-                        null
-                    }
                     val fetchDeferred = async {
                         when (targetTab) {
                             LeaderboardTab.THIS_WEEK -> leaderboardRepository.fetchWeeklyLeaderboard(forceRefresh)
@@ -538,7 +597,7 @@ class LeaderboardViewModel(
                         }
                     }
                     val fetchResult = fetchDeferred.await()
-                    syncDeferred?.await()
+                    activeSyncJob?.join()
                     configDeferred?.await()
                     fetchResult
                 }

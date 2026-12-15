@@ -2,7 +2,7 @@ package com.example.data.remote.firebase
 
 import android.content.Context
 import android.util.Log
-import com.example.data.local.LeaderboardPreferences
+import com.example.data.SharedJsonProvider
 import com.example.ui.common.LocalDayUtil
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
@@ -21,8 +21,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.encodeToString
+import java.io.File
 import java.util.TimeZone
 
 internal interface AdminRemoteGateway {
@@ -40,7 +44,14 @@ internal interface AdminRemoteGateway {
     suspend fun saveNewYearEvent(config: NewYearEventConfig)
     suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry>
     suspend fun fetchBannedUsers(): List<BanRecord>
-    suspend fun updateReaderStats(uid: String, weeklyCookies: Int, totalCookies: Int, streakDays: Int, updatedAt: Long)
+    suspend fun updateReaderStats(
+        uid: String,
+        weeklyCookies: Int,
+        totalCookies: Int,
+        streakDays: Int,
+        weekId: String,
+        updatedAt: Long
+    )
     suspend fun clearReaderBio(uid: String, updatedAt: Long)
     suspend fun resetReaderDisplayName(uid: String, defaultName: String, updatedAt: Long)
     suspend fun deleteLeaderboardEntry(uid: String)
@@ -254,6 +265,7 @@ internal class FirestoreAdminGateway(
     override suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry> {
         val db = dbOrThrow()
         val snapshot = db.collection(LeaderboardRepository.COLLECTION_LEADERBOARD)
+            .limit(MAX_MODERATION_LIMIT)
             .get()
             .awaitTask()
         return snapshot.documents.mapNotNull { doc ->
@@ -264,6 +276,7 @@ internal class FirestoreAdminGateway(
     override suspend fun fetchBannedUsers(): List<BanRecord> {
         val db = dbOrThrow()
         val snapshot = db.collection(COLLECTION_BANNED_USERS)
+            .limit(MAX_MODERATION_LIMIT)
             .get()
             .awaitTask()
         return snapshot.documents.mapNotNull { doc ->
@@ -283,6 +296,7 @@ internal class FirestoreAdminGateway(
         weeklyCookies: Int,
         totalCookies: Int,
         streakDays: Int,
+        weekId: String,
         updatedAt: Long
     ) {
         val db = dbOrThrow()
@@ -293,6 +307,7 @@ internal class FirestoreAdminGateway(
                     "weeklyCookies" to weeklyCookies.coerceAtLeast(0),
                     "totalCookies" to totalCookies.coerceAtLeast(0),
                     "streakDays" to streakDays.coerceAtLeast(0),
+                    "weekId" to weekId,
                     "updatedAt" to updatedAt
                 )
             )
@@ -372,6 +387,7 @@ internal class FirestoreAdminGateway(
         const val DOC_UPDATE = "update"
         const val DOC_WEEKLY_CHALLENGE = "weekly_challenge"
         const val DOC_NEW_YEAR_EVENT = "new_year_event"
+        private const val MAX_MODERATION_LIMIT = 200L
     }
 }
 
@@ -386,7 +402,8 @@ class AdminRepository internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val timeZone: TimeZone = TimeZone.getDefault(),
-    observeAuthImmediately: Boolean = true
+    observeAuthImmediately: Boolean = true,
+    private val configCacheFile: File? = null
 ) {
     constructor(
         context: Context,
@@ -400,7 +417,8 @@ class AdminRepository internal constructor(
         ioDispatcher = ioDispatcher,
         clockMillis = clockMillis,
         timeZone = timeZone,
-        observeAuthImmediately = true
+        observeAuthImmediately = true,
+        configCacheFile = File(context.applicationContext.filesDir, CONFIG_CACHE_FILE_NAME)
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -408,10 +426,14 @@ class AdminRepository internal constructor(
     private val _isAdminFlow = MutableStateFlow(false)
     val isAdminFlow: StateFlow<Boolean> = _isAdminFlow.asStateFlow()
 
-    private val _appConfigFlow = MutableStateFlow(AppConfigBundle())
+    private val appConfigLock = Any()
+    private val configFileLock = Any()
+
+    private val _appConfigFlow = MutableStateFlow(readConfigCache())
     val appConfigFlow: StateFlow<AppConfigBundle> = _appConfigFlow.asStateFlow()
 
     private val adminCacheLock = Any()
+    private val adminVerifyMutex = Mutex()
 
     @Volatile
     private var cachedAdminStatus: Pair<String, Boolean>? = null
@@ -456,32 +478,58 @@ class AdminRepository internal constructor(
             }
         }
 
-        val verified = try {
-            withTimeout(ADMIN_TIMEOUT_MS) {
-                gateway.isAdminDocumentPresent(currentUid)
+        adminVerifyMutex.withLock {
+            val lockedUid = authManager.currentUserId()?.trim()?.takeIf { it.isNotEmpty() }
+            if (lockedUid == null || !gateway.isAvailable()) {
+                clearAdminCache()
+                return@withLock false
             }
-        } catch (te: TimeoutCancellationException) {
-            Log.w(TAG, "Admin verification timed out for uid=$currentUid: ${te.message}")
-            false
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.w(TAG, "Admin verification failed/denied for uid=$currentUid: ${e.message}")
-            false
-        }
 
-        // Guard against race where user signed out or switched account during the network call.
-        val activeUidAfterCall = authManager.currentUserId()?.trim()?.takeIf { it.isNotEmpty() }
-        if (activeUidAfterCall != currentUid) {
-            clearAdminCache()
-            return@withContext false
-        }
+            if (!forceRefresh) {
+                val cached = synchronized(adminCacheLock) { cachedAdminStatus }
+                if (cached != null && cached.first == lockedUid) {
+                    _isAdminFlow.value = cached.second
+                    return@withLock cached.second
+                }
+            }
 
-        synchronized(adminCacheLock) {
-            cachedAdminStatus = currentUid to verified
+            val definitiveResult: Boolean? = try {
+                withTimeout(ADMIN_TIMEOUT_MS) {
+                    gateway.isAdminDocumentPresent(lockedUid)
+                }
+            } catch (te: TimeoutCancellationException) {
+                Log.w(TAG, "Admin verification timed out for uid=$lockedUid: ${te.message}")
+                null
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Admin verification failed/denied for uid=$lockedUid: ${e.message}")
+                null
+            }
+
+            // Guard against race where user signed out or switched account during the network call.
+            val activeUidAfterCall = authManager.currentUserId()?.trim()?.takeIf { it.isNotEmpty() }
+            if (activeUidAfterCall != lockedUid) {
+                clearAdminCache()
+                return@withLock false
+            }
+
+            if (definitiveResult != null) {
+                synchronized(adminCacheLock) {
+                    cachedAdminStatus = lockedUid to definitiveResult
+                }
+                _isAdminFlow.value = definitiveResult
+                return@withLock definitiveResult
+            } else {
+                // Transient timeout/network failure: do NOT poison cachedAdminStatus with false.
+                val priorCached = synchronized(adminCacheLock) {
+                    cachedAdminStatus?.takeIf { it.first == lockedUid }?.second
+                }
+                val fallback = priorCached ?: false
+                _isAdminFlow.value = fallback
+                return@withLock fallback
+            }
         }
-        _isAdminFlow.value = verified
-        verified
     }
 
     suspend fun refreshAppConfig(): AppConfigBundle = withContext(ioDispatcher) {
@@ -490,32 +538,38 @@ class AdminRepository internal constructor(
         }
 
         val current = _appConfigFlow.value
-        val updated = coroutineScope {
+        val fetched = coroutineScope {
             val announcementDeferred = async {
-                safeConfigCall(current.announcement) { gateway.fetchAnnouncement() }
+                safeConfigCall(null) { gateway.fetchAnnouncement() }
             }
             val maintenanceDeferred = async {
-                safeConfigCall(current.maintenance) { gateway.fetchMaintenance() }
+                safeConfigCall(null) { gateway.fetchMaintenance() }
             }
             val updateDeferred = async {
-                safeConfigCall(current.update) { gateway.fetchUpdatePrompt() }
+                safeConfigCall(null) { gateway.fetchUpdatePrompt() }
             }
             val challengeDeferred = async {
-                safeConfigCall(current.weeklyChallenge) { gateway.fetchWeeklyChallenge() }
+                safeConfigCall(null) { gateway.fetchWeeklyChallenge() }
             }
             val newYearEventDeferred = async {
-                safeConfigCall(current.newYearEvent) { gateway.fetchNewYearEvent() }
+                safeConfigCall(null) { gateway.fetchNewYearEvent() }
             }
-            AppConfigBundle(
-                announcement = announcementDeferred.await(),
-                maintenance = maintenanceDeferred.await(),
-                update = updateDeferred.await(),
-                weeklyChallenge = challengeDeferred.await(),
-                newYearEvent = newYearEventDeferred.await()
-            )
+            val announcement = announcementDeferred.await()
+            val maintenance = maintenanceDeferred.await()
+            val update = updateDeferred.await()
+            val weeklyChallenge = challengeDeferred.await()
+            val newYearEvent = newYearEventDeferred.await()
+            updateAndPersistConfig { latest ->
+                AppConfigBundle(
+                    announcement = announcement ?: latest.announcement,
+                    maintenance = maintenance ?: latest.maintenance,
+                    update = update ?: latest.update,
+                    weeklyChallenge = weeklyChallenge ?: latest.weeklyChallenge,
+                    newYearEvent = newYearEvent ?: latest.newYearEvent
+                )
+            }
         }
-        _appConfigFlow.value = updated
-        updated
+        fetched
     }
 
     suspend fun publishAnnouncement(
@@ -530,7 +584,7 @@ class AdminRepository internal constructor(
             updatedAt = clockMillis()
         )
         gateway.saveAnnouncement(sanitized)
-        _appConfigFlow.value = _appConfigFlow.value.copy(announcement = sanitized)
+        updateAndPersistConfig { it.copy(announcement = sanitized) }
         sanitized
     }
 
@@ -546,7 +600,7 @@ class AdminRepository internal constructor(
             updatedAt = clockMillis()
         )
         gateway.saveMaintenance(sanitized)
-        _appConfigFlow.value = _appConfigFlow.value.copy(maintenance = sanitized)
+        updateAndPersistConfig { it.copy(maintenance = sanitized) }
         sanitized
     }
 
@@ -566,7 +620,7 @@ class AdminRepository internal constructor(
             updatedAt = clockMillis()
         )
         gateway.saveUpdatePrompt(sanitized)
-        _appConfigFlow.value = _appConfigFlow.value.copy(update = sanitized)
+        updateAndPersistConfig { it.copy(update = sanitized) }
         sanitized
     }
 
@@ -586,7 +640,7 @@ class AdminRepository internal constructor(
             updatedAt = clockMillis()
         )
         gateway.saveWeeklyChallenge(sanitized)
-        _appConfigFlow.value = _appConfigFlow.value.copy(weeklyChallenge = sanitized)
+        updateAndPersistConfig { it.copy(weeklyChallenge = sanitized) }
         sanitized
     }
 
@@ -610,7 +664,7 @@ class AdminRepository internal constructor(
             updatedAt = clockMillis()
         )
         gateway.saveNewYearEvent(sanitized)
-        _appConfigFlow.value = _appConfigFlow.value.copy(newYearEvent = sanitized)
+        updateAndPersistConfig { it.copy(newYearEvent = sanitized) }
         sanitized
     }
 
@@ -674,12 +728,15 @@ class AdminRepository internal constructor(
     ): Result<Unit> = runAdminWrite {
         val safeUid = uid.trim()
         require(safeUid.isNotEmpty()) { "Reader UID is required" }
+        val now = clockMillis()
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(now, timeZone)
         gateway.updateReaderStats(
             uid = safeUid,
             weeklyCookies = weeklyCookies.coerceAtLeast(0),
             totalCookies = totalCookies.coerceAtLeast(0),
             streakDays = streakDays.coerceAtLeast(0),
-            updatedAt = clockMillis()
+            weekId = currentWeekId,
+            updatedAt = now
         )
     }
 
@@ -735,6 +792,49 @@ class AdminRepository internal constructor(
         _appConfigFlow.value = config
     }
 
+    private fun updateAndPersistConfig(transform: (AppConfigBundle) -> AppConfigBundle): AppConfigBundle {
+        val updated = synchronized(appConfigLock) {
+            val next = transform(_appConfigFlow.value)
+            _appConfigFlow.value = next
+            next
+        }
+        writeConfigCache(updated)
+        return updated
+    }
+
+    private fun readConfigCache(): AppConfigBundle {
+        val file = configCacheFile ?: return AppConfigBundle()
+        return synchronized(configFileLock) {
+            try {
+                if (!file.exists()) return@synchronized AppConfigBundle()
+                val raw = file.readText()
+                if (raw.isBlank()) return@synchronized AppConfigBundle()
+                SharedJsonProvider.json.decodeFromString<AppConfigBundle>(raw)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to read cached app config, resetting cache: ${e.message}")
+                runCatching { file.delete() }
+                AppConfigBundle()
+            }
+        }
+    }
+
+    private fun writeConfigCache(bundle: AppConfigBundle) {
+        val file = configCacheFile ?: return
+        synchronized(configFileLock) {
+            try {
+                file.parentFile?.mkdirs()
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(SharedJsonProvider.json.encodeToString(bundle))
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                    tmp.delete()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to persist app config cache: ${e.message}")
+            }
+        }
+    }
+
     private suspend fun <T> safeConfigCall(fallback: T, block: suspend () -> T): T {
         return try {
             withTimeout(ADMIN_TIMEOUT_MS) { block() }
@@ -771,6 +871,8 @@ class AdminRepository internal constructor(
 
     companion object {
         internal const val ADMIN_TIMEOUT_MS = 10_000L
+        internal const val ADMIN_ACTION_OUTER_TIMEOUT_MS = 20_000L
+        private const val CONFIG_CACHE_FILE_NAME = "app_config_cache.json"
         private const val MAX_ANNOUNCEMENT_LENGTH = 280
         private const val MAX_CHALLENGE_TITLE_LENGTH = 80
         private const val MAX_BAN_REASON_LENGTH = 160

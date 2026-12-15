@@ -495,4 +495,18 @@ class LeaderboardPart2RobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("rivalry_duel_section").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("rivalry_primary_cta").fetchSemanticsNodes().isEmpty())
     }
+
+    @Test
+    fun resolveProfileIncludesNewYear2026UnlockedForOwnProfile() {
+        val state = com.example.ui.leaderboard.LeaderboardUiState(
+            currentUser = com.example.data.remote.firebase.LeaderboardAuthUser(uid = "me_1", displayName = "Reader"),
+            preferences = com.example.data.local.LeaderboardPreferences(
+                leaderboardDisplayName = "Reader",
+                newYear2026Unlocked = true
+            )
+        )
+        val profile = state.resolveProfile(null)
+        assertTrue(profile.isOwnProfile)
+        assertTrue(profile.entry?.newYear2026Unlocked == true)
+    }
 }

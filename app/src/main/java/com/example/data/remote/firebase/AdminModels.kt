@@ -70,7 +70,7 @@ data class WeeklyChallengeConfig(
     val titleRu: String = "",
     val updatedAt: Long = 0L
 ) {
-    fun effectiveTargetCookies(): Int = targetCookies.coerceAtLeast(MIN_TARGET_COOKIES)
+    fun effectiveTargetCookies(): Int = targetCookies.coerceIn(MIN_TARGET_COOKIES, MAX_TARGET_COOKIES)
 
     fun titleFor(language: AppLanguage): String = when (language) {
         AppLanguage.RUSSIAN -> titleRu.trim().ifBlank { titleEn.trim() }
@@ -115,11 +115,13 @@ data class NewYearEventConfig(
         fun isValidIsoDate(raw: String): Boolean {
             val trimmed = raw.trim()
             if (!ISO_DATE_REGEX.matches(trimmed)) return false
+            val year = trimmed.substring(0, 4).toIntOrNull() ?: return false
             val month = trimmed.substring(5, 7).toIntOrNull() ?: return false
             val day = trimmed.substring(8, 10).toIntOrNull() ?: return false
-            if (month !in 1..12) return false
+            if (year < 1 || month !in 1..12) return false
+            val isLeapYear = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
             val maxDay = when (month) {
-                2 -> 29
+                2 -> if (isLeapYear) 29 else 28
                 4, 6, 9, 11 -> 30
                 else -> 31
             }
@@ -129,6 +131,7 @@ data class NewYearEventConfig(
 }
 
 @Immutable
+@Serializable
 data class AppConfigBundle(
     val announcement: GlobalAnnouncementConfig = GlobalAnnouncementConfig(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),

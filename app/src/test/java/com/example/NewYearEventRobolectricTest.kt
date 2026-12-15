@@ -66,8 +66,10 @@ class NewYearEventRobolectricTest {
     fun cleanup() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
         runBlocking(Dispatchers.IO) {
             db.clearAllTables()
+            dataStore.resetNewYearEventProgressForTest()
         }
     }
 
@@ -284,6 +286,65 @@ class NewYearEventRobolectricTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `claimNewYearEventReward leaves DataStore locked if Room fails and skips when event disabled`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runBlocking(Dispatchers.IO) {
+                db.clearAllTables()
+                dataStore.resetNewYearEventProgressForTest()
+                dataStore.incrementNewYearEventCookies(260)
+            }
+            val adminRepo = AdminRepository(
+                authManager = authManager,
+                gateway = FakeEventGateway(newYearEvent = NewYearEventConfig(enabled = false, targetCookies = 250)),
+                ioDispatcher = dispatcher,
+                observeAuthImmediately = false
+            )
+            runBlocking { adminRepo.refreshAppConfig() }
+
+            val readingRepo = TopikDataLocator.provideReadingRepository(context)
+            val failingReadingRepo = object : com.example.domain.repository.ReadingRepository by readingRepo {
+                override suspend fun awardSpareCarrot(timestampMillis: Long) {
+                    error("Simulated Room failure")
+                }
+            }
+
+            val vm = HomeViewModel(
+                readingRepository = failingReadingRepo,
+                settingsDataStore = dataStore,
+                adminRepository = adminRepo
+            )
+
+            // Disabled event -> never claims
+            vm.claimNewYearEventReward()
+            runBlocking(Dispatchers.IO) {
+                delay(50)
+                assertFalse(dataStore.newYearEventProgressFlow.first().unlocked)
+            }
+
+            // Enable event, Room fails -> DataStore remains unlocked = false so user can retry
+            adminRepo.seedStateForTest(
+                isAdmin = false,
+                config = com.example.data.remote.firebase.AppConfigBundle(
+                    newYearEvent = NewYearEventConfig(enabled = true, targetCookies = 250)
+                )
+            )
+            vm.claimNewYearEventReward()
+            runBlocking(Dispatchers.IO) {
+                delay(50)
+                assertFalse(dataStore.newYearEventProgressFlow.first().unlocked)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }
 
 private class FakeEventGateway(
@@ -308,7 +369,7 @@ private open class NewYearGatewayDelegate : AdminRemoteGateway {
     }
     override suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry> = emptyList()
     override suspend fun fetchBannedUsers(): List<BanRecord> = emptyList()
-    override suspend fun updateReaderStats(uid: String, weeklyCookies: Int, totalCookies: Int, streakDays: Int, updatedAt: Long) {}
+    override suspend fun updateReaderStats(uid: String, weeklyCookies: Int, totalCookies: Int, streakDays: Int, weekId: String, updatedAt: Long) {}
     override suspend fun clearReaderBio(uid: String, updatedAt: Long) {}
     override suspend fun resetReaderDisplayName(uid: String, defaultName: String, updatedAt: Long) {}
     override suspend fun deleteLeaderboardEntry(uid: String) {}

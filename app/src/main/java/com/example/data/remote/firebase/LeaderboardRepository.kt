@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -131,14 +133,10 @@ class LeaderboardRepository(
     val allTimeBoardFlow: StateFlow<LeaderboardBoardData?> = _allTimeBoardCache.asStateFlow()
 
     private val cacheLock = Any()
+    private val syncMutex = Mutex()
 
-    @Volatile
     private var diskCacheLoaded: Boolean = false
-
-    @Volatile
     private var cacheGeneration: Long = 0L
-
-    @Volatile
     private var lastSyncedSignature: SyncPayloadSignature? = null
 
     @Volatile
@@ -163,7 +161,8 @@ class LeaderboardRepository(
     }
 
     internal suspend fun ensureDiskCacheLoaded() {
-        if (diskCacheLoaded) return
+        val alreadyLoaded = synchronized(cacheLock) { diskCacheLoaded }
+        if (alreadyLoaded) return
         withContext(ioDispatcher) {
             ensureDiskCacheLoadedSync()
         }
@@ -279,64 +278,71 @@ class LeaderboardRepository(
      * user is signed out, Firebase is unconfigured, or payload matches the last sync.
      */
     suspend fun syncCurrentUserStats(force: Boolean = false): Result<Boolean> = withContext(ioDispatcher) {
-        val prefs = dataStore.getLeaderboardPreferences()
-        if (!prefs.leaderboardEnabled) {
-            return@withContext Result.success(false)
-        }
-        val authUser = authManager.currentUser() ?: return@withContext Result.success(false)
-        val db = getFirestoreOrNull() ?: return@withContext Result.success(false)
+        syncMutex.withLock {
+            val prefs = dataStore.getLeaderboardPreferences()
+            if (!prefs.leaderboardEnabled) {
+                return@withLock Result.success(false)
+            }
+            val authUser = authManager.currentUser() ?: return@withLock Result.success(false)
+            val db = getFirestoreOrNull() ?: return@withLock Result.success(false)
 
-        val nowMillis = clockMillis()
-        val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
-        val stats = studyStatsDao.getStats() ?: StudyStatsEntity(
-            id = StudyStatsEntity.SINGLETON_ID,
-            totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
-            lastResetWeekId = currentWeekId,
-            maxObservedEpochMillis = nowMillis,
-            updatedAt = nowMillis
-        )
+            val nowMillis = clockMillis()
+            val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
+            val stats = studyStatsDao.getStats() ?: StudyStatsEntity(
+                id = StudyStatsEntity.SINGLETON_ID,
+                totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
+                lastResetWeekId = currentWeekId,
+                maxObservedEpochMillis = nowMillis,
+                updatedAt = nowMillis
+            )
 
-        val payload = buildUploadPayload(
-            uid = authUser.uid,
-            prefs = prefs,
-            fallbackAuthDisplayName = authUser.displayName,
-            stats = stats,
-            nowMillis = nowMillis,
-            timeZone = timeZone
-        )
+            val payload = buildUploadPayload(
+                uid = authUser.uid,
+                prefs = prefs,
+                fallbackAuthDisplayName = authUser.displayName,
+                stats = stats,
+                nowMillis = nowMillis,
+                timeZone = timeZone
+            )
 
-        val signature = payload.toSignature()
-        if (!force && signature == lastSyncedSignature) {
-            return@withContext Result.success(false)
-        }
+            val signature = payload.toSignature()
+            val (alreadySynced, syncGeneration) = synchronized(cacheLock) {
+                (!force && signature == lastSyncedSignature) to cacheGeneration
+            }
+            if (alreadySynced) {
+                return@withLock Result.success(false)
+            }
 
-        return@withContext try {
-            val isBanned = runCatching {
-                db.collection(FirestoreAdminGateway.COLLECTION_BANNED_USERS)
+            return@withLock try {
+                val isBanned = db.collection(FirestoreAdminGateway.COLLECTION_BANNED_USERS)
                     .document(authUser.uid)
                     .get()
                     .awaitFirestore()
                     .exists()
-            }.getOrDefault(false)
-            if (isBanned) {
-                Log.w(TAG, "Leaderboard sync blocked: uid=${authUser.uid} is banned")
-                return@withContext Result.success(false)
-            }
+                if (isBanned) {
+                    Log.w(TAG, "Leaderboard sync blocked: uid=${authUser.uid} is banned")
+                    return@withLock Result.success(false)
+                }
 
-            db.collection(COLLECTION_LEADERBOARD)
-                .document(authUser.uid)
-                .set(payload.toFirestoreMap())
-                .awaitFirestore()
-            lastSyncedSignature = signature
-            Result.success(true)
-        } catch (te: TimeoutCancellationException) {
-            Log.w(TAG, "Leaderboard sync timed out for uid=${authUser.uid}: ${te.message}")
-            Result.failure(te)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.w(TAG, "Leaderboard sync skipped/failed for uid=${authUser.uid}: ${e.message}")
-            Result.failure(e)
+                db.collection(COLLECTION_LEADERBOARD)
+                    .document(authUser.uid)
+                    .set(payload.toFirestoreMap())
+                    .awaitFirestore()
+                synchronized(cacheLock) {
+                    if (cacheGeneration == syncGeneration) {
+                        lastSyncedSignature = signature
+                    }
+                }
+                Result.success(true)
+            } catch (te: TimeoutCancellationException) {
+                Log.w(TAG, "Leaderboard sync timed out for uid=${authUser.uid}: ${te.message}")
+                Result.failure(te)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Leaderboard sync skipped/failed for uid=${authUser.uid}: ${e.message}")
+                Result.failure(e)
+            }
         }
     }
 

@@ -91,7 +91,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isLoading = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     val verified = adminRepository.verifyAdminStatus(forceRefresh = true)
                     if (!verified) {
                         _uiState.update { it.copy(isAdmin = false) }
@@ -175,12 +175,21 @@ class AdminViewModel(
         _uiState.update { it.copy(isSavingAnnouncement = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.publishAnnouncement(
                         enabled = state.announcementEnabled,
                         messageEn = state.announcementEn,
                         messageRu = state.announcementRu
                     )
+                }
+                result.onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            announcementEnabled = saved.enabled,
+                            announcementEn = saved.messageEn,
+                            announcementRu = saved.messageRu
+                        )
+                    }
                 }
                 applyActionResult(result)
             } catch (e: Exception) {
@@ -209,12 +218,21 @@ class AdminViewModel(
         _uiState.update { it.copy(isSavingMaintenance = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.saveMaintenance(
                         enabled = state.maintenanceEnabled,
                         messageEn = state.maintenanceEn,
                         messageRu = state.maintenanceRu
                     )
+                }
+                result.onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            maintenanceEnabled = saved.enabled,
+                            maintenanceEn = saved.messageEn,
+                            maintenanceRu = saved.messageRu
+                        )
+                    }
                 }
                 applyActionResult(result)
             } catch (e: Exception) {
@@ -267,12 +285,21 @@ class AdminViewModel(
         _uiState.update { it.copy(isSavingUpdate = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.saveUpdatePrompt(
                         enabled = state.updateEnabled,
                         minVersionCode = minVersion,
                         downloadUrl = trimmedUrl
                     )
+                }
+                result.onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            updateEnabled = saved.enabled,
+                            updateMinVersionCodeText = saved.minVersionCode.toString(),
+                            updateDownloadUrl = saved.downloadUrl
+                        )
+                    }
                 }
                 applyActionResult(result)
             } catch (e: Exception) {
@@ -314,7 +341,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isSavingChallenge = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.saveWeeklyChallenge(
                         targetCookies = parsedTarget,
                         titleEn = state.challengeTitleEn,
@@ -382,7 +409,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isSavingNewYearEvent = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.saveNewYearEvent(
                         enabled = state.nyEventEnabled,
                         endDateIso = trimmedDate,
@@ -442,6 +469,34 @@ class AdminViewModel(
         _uiState.update { it.copy(selectedReader = null) }
     }
 
+    fun updateReaderStatsFromInputs(
+        uid: String,
+        weeklyRaw: String,
+        totalRaw: String,
+        streakRaw: String
+    ): Boolean {
+        val weekly = weeklyRaw.trim().toIntOrNull()
+        val total = totalRaw.trim().toIntOrNull()
+        val streak = streakRaw.trim().toIntOrNull()
+        if (weekly == null || total == null || streak == null || weekly < 0 || total < 0 || streak < 0) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_number,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return false
+        }
+        updateReaderStats(
+            uid = uid,
+            weeklyCookies = weekly,
+            totalCookies = total,
+            streakDays = streak
+        )
+        return true
+    }
+
     fun updateReaderStats(
         uid: String,
         weeklyCookies: Int,
@@ -452,7 +507,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.updateReaderStats(
                         uid = uid,
                         weeklyCookies = weeklyCookies,
@@ -486,7 +541,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.clearReaderBio(uid)
                 }
                 if (result.isSuccess) {
@@ -508,7 +563,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.resetReaderDisplayName(uid)
                 }
                 if (result.isSuccess) {
@@ -535,7 +590,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.deleteReaderFromLeaderboard(uid)
                 }
                 if (result.isSuccess) {
@@ -579,7 +634,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.banUser(uid = uid, reason = reason)
                 }
                 result.onSuccess { record: BanRecord ->
@@ -599,7 +654,7 @@ class AdminViewModel(
         _uiState.update { it.copy(isModeratingReader = true, feedbackMessageRes = null, feedbackDetail = null) }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                val result = withTimeout(AdminRepository.ADMIN_ACTION_OUTER_TIMEOUT_MS) {
                     adminRepository.unbanUser(uid = uid)
                 }
                 if (result.isSuccess) {

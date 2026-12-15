@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -227,16 +228,13 @@ class MainActivity : ComponentActivity() {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
 
+                        val activityViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
                             factory = SavedVocabularyViewModel.Factory(readingRepository, vocabularyRepository)
                         )
                         val historyViewModel: HistoryViewModel = viewModel(
                             factory = HistoryViewModel.Factory(readingRepository)
                         )
-                        val leaderboardViewModel: LeaderboardViewModel = viewModel(
-                            factory = LeaderboardViewModel.Factory(applicationContext)
-                        )
-                        val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
                         val isAdmin by adminRepository.isAdminFlow.collectAsStateWithLifecycle()
                         val leaderboardEnabled by settingsViewModel.leaderboardEnabled.collectAsStateWithLifecycle()
                         val readerTextSize by settingsViewModel.readerTextSize.collectAsStateWithLifecycle()
@@ -302,6 +300,11 @@ class MainActivity : ComponentActivity() {
                                         leaderboardRepository = leaderboardRepository
                                     )
                                 )
+                                val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                                    viewModelStoreOwner = activityViewModelStoreOwner,
+                                    factory = LeaderboardViewModel.Factory(applicationContext)
+                                )
+                                val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
                                 val onReadingClick = remember(navigator) {
                                     { reading: com.example.domain.model.ReadingSummary ->
                                         navigator.openArticleSmart(reading)
@@ -363,6 +366,10 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(Routes.LEADERBOARD) {
+                            val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                                viewModelStoreOwner = activityViewModelStoreOwner,
+                                factory = LeaderboardViewModel.Factory(applicationContext)
+                            )
                             LeaderboardScreen(
                                 viewModel = leaderboardViewModel,
                                 onBackClick = navigator::popBackStack,
@@ -385,6 +392,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         ) { backStackEntry ->
+                            val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                                viewModelStoreOwner = activityViewModelStoreOwner,
+                                factory = LeaderboardViewModel.Factory(applicationContext)
+                            )
                             val rawUid = backStackEntry.arguments?.getString("uid").orEmpty()
                             val targetUid = rawUid.takeUnless {
                                 it.isBlank() || it == Routes.LEADERBOARD_PROFILE_SELF_UID
@@ -468,13 +479,15 @@ class MainActivity : ComponentActivity() {
                             val matchingQuizEvent = latestBonusEvent?.takeIf {
                                 it.readingId == readingId
                             }
-                            if (matchingQuizEvent != null) {
-                                if (matchingQuizEvent.blockedByAntiClicker) {
-                                    quizBlockedByAntiClicker = true
-                                    quizEarnedCookies = null
-                                } else {
-                                    quizBlockedByAntiClicker = false
-                                    quizEarnedCookies = matchingQuizEvent.bonusCookies
+                            LaunchedEffect(matchingQuizEvent) {
+                                if (matchingQuizEvent != null) {
+                                    if (matchingQuizEvent.blockedByAntiClicker) {
+                                        quizBlockedByAntiClicker = true
+                                        quizEarnedCookies = null
+                                    } else {
+                                        quizBlockedByAntiClicker = false
+                                        quizEarnedCookies = matchingQuizEvent.bonusCookies
+                                    }
                                 }
                             }
                             FinalExplanationScreen(
@@ -647,6 +660,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(Routes.SETTINGS) {
+                            val leaderboardViewModel: LeaderboardViewModel = viewModel(
+                                viewModelStoreOwner = activityViewModelStoreOwner,
+                                factory = LeaderboardViewModel.Factory(applicationContext)
+                            )
+                            val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
                             SettingsScreen(
                                 viewModel = settingsViewModel,
                                 onBackClick = navigator::popBackStack,

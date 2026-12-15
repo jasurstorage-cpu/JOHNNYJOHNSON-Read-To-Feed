@@ -581,6 +581,74 @@ class AdminPanelRobolectricTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `AdminModels validates leap year February dates and clamps WeeklyChallenge upper bound`() {
+        assertTrue(NewYearEventConfig.isValidIsoDate("2024-02-29"))
+        assertFalse(NewYearEventConfig.isValidIsoDate("2026-02-29"))
+        assertFalse(NewYearEventConfig.isValidIsoDate("2026-04-31"))
+        assertEquals(
+            WeeklyChallengeConfig.MAX_TARGET_COOKIES,
+            WeeklyChallengeConfig(targetCookies = 25_000).effectiveTargetCookies()
+        )
+    }
+
+    @Test
+    fun `AdminRepository does not poison cache on transient errors, persists app_config cache, and validates numeric stats inputs`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        authManager.seedUserForTest(LeaderboardAuthUser(uid = "admin_uid_cache", displayName = "Admin"))
+
+        val gateway = FakeAdminRemoteGateway().apply {
+            adminUids.add("admin_uid_cache")
+            newYearEvent = NewYearEventConfig(enabled = true, endDateIso = "2026-12-31", targetCookies = 250)
+        }
+        val cacheFile = File(context.cacheDir, "test_app_config_cache_${System.nanoTime()}.json")
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo1 = AdminRepository(
+                authManager = authManager,
+                gateway = gateway,
+                ioDispatcher = dispatcher,
+                observeAuthImmediately = false,
+                configCacheFile = cacheFile
+            )
+            runBlocking {
+                assertTrue(repo1.verifyAdminStatus(forceRefresh = true))
+                repo1.refreshAppConfig()
+                assertTrue(repo1.appConfigFlow.value.newYearEvent.enabled)
+
+                // Transient failure during forceRefresh keeps prior valid admin status instead of poisoning cache with false
+                gateway.throwOnAdminCheck = true
+                assertTrue(repo1.verifyAdminStatus(forceRefresh = true))
+                assertTrue(repo1.isAdminFlow.value)
+            }
+
+            // Fresh instance with unavailable gateway immediately restores persisted app_config_cache.json
+            val offlineGateway = object : AdminRemoteGateway by gateway {
+                override fun isAvailable(): Boolean = false
+            }
+            val repo2 = AdminRepository(
+                authManager = authManager,
+                gateway = offlineGateway,
+                ioDispatcher = dispatcher,
+                observeAuthImmediately = false,
+                configCacheFile = cacheFile
+            )
+            assertTrue(repo2.appConfigFlow.value.newYearEvent.enabled)
+            assertEquals("2026-12-31", repo2.appConfigFlow.value.newYearEvent.endDateIso)
+
+            val vm = AdminViewModel(adminRepository = repo1, ioDispatcher = dispatcher)
+            assertFalse(vm.updateReaderStatsFromInputs("u_1", "", "100", "2"))
+            assertEquals(R.string.admin_feedback_invalid_number, vm.uiState.value.feedbackMessageRes)
+            assertTrue(vm.uiState.value.feedbackIsError)
+        } finally {
+            cacheFile.delete()
+            Dispatchers.resetMain()
+        }
+    }
 }
 
 private class FakeAdminRemoteGateway : AdminRemoteGateway {
@@ -639,6 +707,7 @@ private class FakeAdminRemoteGateway : AdminRemoteGateway {
         weeklyCookies: Int,
         totalCookies: Int,
         streakDays: Int,
+        weekId: String,
         updatedAt: Long
     ) {
         val idx = entries.indexOfFirst { it.uid == uid }
@@ -647,6 +716,7 @@ private class FakeAdminRemoteGateway : AdminRemoteGateway {
                 weeklyCookies = weeklyCookies,
                 totalCookies = totalCookies,
                 streakDays = streakDays,
+                weekId = weekId,
                 updatedAt = updatedAt
             )
         }

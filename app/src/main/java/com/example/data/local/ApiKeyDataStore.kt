@@ -345,6 +345,13 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    internal suspend fun resetNewYearEventProgressForTest() {
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(newYear2026UnlockedPref)
+            prefs.remove(newYearEventCookiesPref)
+        }
+    }
+
     suspend fun saveLeaderboardDisplayName(name: String) {
         val sanitized = LeaderboardPreferences.sanitizeDisplayName(name)
         context.settingsDataStore.edit { prefs ->

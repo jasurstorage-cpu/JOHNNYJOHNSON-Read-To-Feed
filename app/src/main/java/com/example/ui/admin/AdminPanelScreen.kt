@@ -484,8 +484,8 @@ fun AdminPanelScreen(
                 isModerating = uiState.isModeratingReader,
                 borderColor = colors.textPrimary.copy(alpha = 0.25f),
                 onDismiss = viewModel::dismissReaderModeration,
-                onSaveStats = { weekly, total, streak ->
-                    viewModel.updateReaderStats(selected.uid, weekly, total, streak)
+                onSaveStats = { weeklyRaw, totalRaw, streakRaw ->
+                    viewModel.updateReaderStatsFromInputs(selected.uid, weeklyRaw, totalRaw, streakRaw)
                 },
                 onClearBio = { viewModel.clearReaderBio(selected.uid) },
                 onResetName = { viewModel.resetReaderDisplayName(selected.uid) },
@@ -913,7 +913,7 @@ private fun ReaderModerationModal(
     isModerating: Boolean,
     borderColor: Color,
     onDismiss: () -> Unit,
-    onSaveStats: (weeklyCookies: Int, totalCookies: Int, streakDays: Int) -> Unit,
+    onSaveStats: (weeklyRaw: String, totalRaw: String, streakRaw: String) -> Boolean,
     onClearBio: () -> Unit,
     onResetName: () -> Unit,
     onBanUser: (reason: String) -> Unit,
@@ -932,6 +932,7 @@ private fun ReaderModerationModal(
     var streakText by remember(record.uid, record.entry.streakDays) {
         mutableStateOf(record.entry.streakDays.toString())
     }
+    var statsValidationError by remember(record.uid) { mutableStateOf(false) }
     var banReasonText by remember(record.uid) {
         mutableStateOf(record.banRecord?.reason.orEmpty())
     }
@@ -1048,23 +1049,41 @@ private fun ReaderModerationModal(
                     AdminNumberStatField(
                         label = stringResource(R.string.admin_modal_weekly_label),
                         value = weeklyText,
-                        onValueChange = { weeklyText = it.filter { ch -> ch.isDigit() }.take(6) },
+                        onValueChange = {
+                            weeklyText = it.filter { ch -> ch.isDigit() }.take(6)
+                            statsValidationError = false
+                        },
                         tag = "admin_modal_weekly_input",
                         modifier = Modifier.weight(1f)
                     )
                     AdminNumberStatField(
                         label = stringResource(R.string.admin_modal_total_label),
                         value = totalText,
-                        onValueChange = { totalText = it.filter { ch -> ch.isDigit() }.take(7) },
+                        onValueChange = {
+                            totalText = it.filter { ch -> ch.isDigit() }.take(7)
+                            statsValidationError = false
+                        },
                         tag = "admin_modal_total_input",
                         modifier = Modifier.weight(1f)
                     )
                     AdminNumberStatField(
                         label = stringResource(R.string.admin_modal_streak_label),
                         value = streakText,
-                        onValueChange = { streakText = it.filter { ch -> ch.isDigit() }.take(4) },
+                        onValueChange = {
+                            streakText = it.filter { ch -> ch.isDigit() }.take(4)
+                            statsValidationError = false
+                        },
                         tag = "admin_modal_streak_input",
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (statsValidationError) {
+                    ReedText(
+                        text = stringResource(R.string.admin_feedback_invalid_number),
+                        style = ReedTheme.typography.labelMedium,
+                        color = AdminDangerColor,
+                        modifier = Modifier.testTag("admin_modal_stats_error")
                     )
                 }
 
@@ -1072,11 +1091,8 @@ private fun ReaderModerationModal(
                     label = stringResource(R.string.admin_modal_save_stats),
                     isBusy = isModerating,
                     onClick = {
-                        onSaveStats(
-                            weeklyText.toIntOrNull() ?: record.entry.weeklyCookies,
-                            totalText.toIntOrNull() ?: record.entry.totalCookies,
-                            streakText.toIntOrNull() ?: record.entry.streakDays
-                        )
+                        val valid = onSaveStats(weeklyText, totalText, streakText)
+                        statsValidationError = !valid
                     },
                     modifier = Modifier
                         .fillMaxWidth()

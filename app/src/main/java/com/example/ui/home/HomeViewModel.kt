@@ -1,5 +1,6 @@
 package com.example.ui.home
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -23,8 +24,11 @@ import com.example.domain.model.TopikLevel
 import com.example.domain.model.WeeklyCookieTarget
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -271,12 +275,14 @@ class HomeViewModel(
         combine(
             leaderboardEnabledFlow,
             hasSeenLeaderboardPromptFlow,
-            adminOverlayFlow
-        ) { enabled, seen, adminOverlay -> Triple(enabled, seen, adminOverlay) }
-    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt, adminOverlay) ->
+            adminOverlayFlow,
+            clockTickMillis
+        ) { enabled, seen, adminOverlay, nowMillis -> Quadruple(enabled, seen, adminOverlay, nowMillis) }
+    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt, adminOverlay, nowMillis) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
-            selectedDate = currentSelectedDate
+            selectedDate = currentSelectedDate,
+            todayTimestampMillis = nowMillis
         )
 
         HomeUiState.Success(
@@ -322,8 +328,10 @@ class HomeViewModel(
         }
         adminRepository?.let { repo ->
             viewModelScope.launch(Dispatchers.IO) {
-                repo.verifyAdminStatus(forceRefresh = false)
-                repo.refreshAppConfig()
+                coroutineScope {
+                    async { repo.verifyAdminStatus(forceRefresh = false) }
+                    async { repo.refreshAppConfig() }
+                }
             }
         }
     }
@@ -385,14 +393,19 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             isClaimingNewYearReward.value = true
             try {
+                val nyConfig = adminRepository?.appConfigFlow?.value?.newYearEvent
+                if (nyConfig == null || !nyConfig.enabled) return@launch
                 val progress = store.newYearEventProgressFlow.first()
-                val target = adminRepository?.appConfigFlow?.value?.newYearEvent?.effectiveTargetCookies()
-                    ?: NewYearEventConfig.DEFAULT_TARGET_COOKIES
+                val target = nyConfig.effectiveTargetCookies()
                 if (!progress.unlocked && progress.cookies >= target) {
+                    readingRepository.awardSpareCarrot(System.currentTimeMillis())
                     store.unlockNewYear2026Status()
-                    readingRepository.awardSpareCarrot(clockTickMillis.value)
                     leaderboardRepository?.syncQuietly(force = true)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("HomeViewModel", "Failed claiming New Year reward: ${e.message}")
             } finally {
                 isClaimingNewYearReward.value = false
             }
@@ -454,9 +467,10 @@ class HomeViewModel(
 
     private fun buildCalendarSnapshot(
         activeDates: Set<Long>,
-        selectedDate: Long?
+        selectedDate: Long?,
+        todayTimestampMillis: Long
     ): CalendarSnapshot {
-        val todayEpochDay = LocalDayUtil.epochDayFromTimestamp(System.currentTimeMillis())
+        val todayEpochDay = LocalDayUtil.epochDayFromTimestamp(todayTimestampMillis)
 
         val totalDays = CALENDAR_PAST_DAYS + CALENDAR_FUTURE_DAYS + 1
         val days = ArrayList<StreakCalendarDay>(totalDays)
