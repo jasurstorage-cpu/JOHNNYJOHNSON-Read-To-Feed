@@ -84,6 +84,7 @@ import com.example.data.remote.firebase.LeaderboardAuthUser
 import com.example.ui.leaderboard.LeaderboardNotice
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.FestiveTinyStar
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -246,6 +247,7 @@ fun SettingsScreen(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
+            FestiveTopGarland()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

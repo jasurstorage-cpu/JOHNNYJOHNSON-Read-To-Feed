@@ -32,10 +32,12 @@ internal interface AdminRemoteGateway {
     suspend fun fetchMaintenance(): MaintenanceConfig
     suspend fun fetchUpdatePrompt(): UpdatePromptConfig
     suspend fun fetchWeeklyChallenge(): WeeklyChallengeConfig
+    suspend fun fetchNewYearEvent(): NewYearEventConfig
     suspend fun saveAnnouncement(config: GlobalAnnouncementConfig)
     suspend fun saveMaintenance(config: MaintenanceConfig)
     suspend fun saveUpdatePrompt(config: UpdatePromptConfig)
     suspend fun saveWeeklyChallenge(config: WeeklyChallengeConfig)
+    suspend fun saveNewYearEvent(config: NewYearEventConfig)
     suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry>
     suspend fun fetchBannedUsers(): List<BanRecord>
     suspend fun updateReaderStats(uid: String, weeklyCookies: Int, totalCookies: Int, streakDays: Int, updatedAt: Long)
@@ -152,6 +154,33 @@ internal class FirestoreAdminGateway(
         )
     }
 
+    override suspend fun fetchNewYearEvent(): NewYearEventConfig {
+        val db = dbOrThrow()
+        val doc = db.collection(COLLECTION_APP_CONFIG)
+            .document(DOC_NEW_YEAR_EVENT)
+            .get()
+            .awaitTask()
+        if (!doc.exists()) return NewYearEventConfig()
+        val rawTarget = (doc.get("targetCookies") as? Number)?.toInt()
+            ?: NewYearEventConfig.DEFAULT_TARGET_COOKIES
+        val safeTarget = rawTarget.coerceIn(
+            NewYearEventConfig.MIN_TARGET_COOKIES,
+            NewYearEventConfig.MAX_TARGET_COOKIES
+        )
+        val rawDate = doc.getString("endDateIso")?.trim().orEmpty()
+        val safeDate = if (NewYearEventConfig.isValidIsoDate(rawDate)) {
+            rawDate
+        } else {
+            NewYearEventConfig.DEFAULT_END_DATE_ISO
+        }
+        return NewYearEventConfig(
+            enabled = doc.getBoolean("enabled") ?: false,
+            endDateIso = safeDate,
+            targetCookies = safeTarget,
+            updatedAt = doc.readTimestampMillis("updatedAt")
+        )
+    }
+
     override suspend fun saveAnnouncement(config: GlobalAnnouncementConfig) {
         val db = dbOrThrow()
         val payload = mapOf(
@@ -204,6 +233,20 @@ internal class FirestoreAdminGateway(
         )
         db.collection(COLLECTION_APP_CONFIG)
             .document(DOC_WEEKLY_CHALLENGE)
+            .set(payload)
+            .awaitTask()
+    }
+
+    override suspend fun saveNewYearEvent(config: NewYearEventConfig) {
+        val db = dbOrThrow()
+        val payload = mapOf(
+            "enabled" to config.enabled,
+            "endDateIso" to config.normalizedEndDateIso(),
+            "targetCookies" to config.effectiveTargetCookies(),
+            "updatedAt" to config.updatedAt
+        )
+        db.collection(COLLECTION_APP_CONFIG)
+            .document(DOC_NEW_YEAR_EVENT)
             .set(payload)
             .awaitTask()
     }
@@ -328,6 +371,7 @@ internal class FirestoreAdminGateway(
         const val DOC_MAINTENANCE = "maintenance"
         const val DOC_UPDATE = "update"
         const val DOC_WEEKLY_CHALLENGE = "weekly_challenge"
+        const val DOC_NEW_YEAR_EVENT = "new_year_event"
     }
 }
 
@@ -459,11 +503,15 @@ class AdminRepository internal constructor(
             val challengeDeferred = async {
                 safeConfigCall(current.weeklyChallenge) { gateway.fetchWeeklyChallenge() }
             }
+            val newYearEventDeferred = async {
+                safeConfigCall(current.newYearEvent) { gateway.fetchNewYearEvent() }
+            }
             AppConfigBundle(
                 announcement = announcementDeferred.await(),
                 maintenance = maintenanceDeferred.await(),
                 update = updateDeferred.await(),
-                weeklyChallenge = challengeDeferred.await()
+                weeklyChallenge = challengeDeferred.await(),
+                newYearEvent = newYearEventDeferred.await()
             )
         }
         _appConfigFlow.value = updated
@@ -539,6 +587,30 @@ class AdminRepository internal constructor(
         )
         gateway.saveWeeklyChallenge(sanitized)
         _appConfigFlow.value = _appConfigFlow.value.copy(weeklyChallenge = sanitized)
+        sanitized
+    }
+
+    suspend fun saveNewYearEvent(
+        enabled: Boolean,
+        endDateIso: String,
+        targetCookies: Int
+    ): Result<NewYearEventConfig> = runAdminWrite {
+        val trimmedDate = endDateIso.trim()
+        if (!NewYearEventConfig.isValidIsoDate(trimmedDate)) {
+            throw IllegalArgumentException("End date must be YYYY-MM-DD")
+        }
+        val safeTarget = targetCookies.coerceIn(
+            NewYearEventConfig.MIN_TARGET_COOKIES,
+            NewYearEventConfig.MAX_TARGET_COOKIES
+        )
+        val sanitized = NewYearEventConfig(
+            enabled = enabled,
+            endDateIso = trimmedDate,
+            targetCookies = safeTarget,
+            updatedAt = clockMillis()
+        )
+        gateway.saveNewYearEvent(sanitized)
+        _appConfigFlow.value = _appConfigFlow.value.copy(newYearEvent = sanitized)
         sanitized
     }
 

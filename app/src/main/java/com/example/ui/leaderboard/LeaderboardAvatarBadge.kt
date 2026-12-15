@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.LeaderboardPreferences
+import com.example.ui.theme.festiveGoldColor
 
 val LeaderboardEmblemInk = Color(0xFFE8E0CC)
 
@@ -81,11 +82,13 @@ fun LeaderboardAvatarBadge(
     colorIndex: Int,
     modifier: Modifier = Modifier,
     size: Dp = 34.dp,
+    hasGoldenRing: Boolean = false,
     contentDescription: String? = null
 ) {
     val safeIcon = LeaderboardPreferences.clampAvatarIndex(iconIndex)
     val safeColor = LeaderboardPreferences.clampAvatarIndex(colorIndex)
     val badgeBgColor = LeaderboardAvatarColors[safeColor].color
+    val goldenRingColor = if (hasGoldenRing) festiveGoldColor() else Color.Transparent
 
     // Reuse Path allocations across draws to avoid GC churn during LazyColumn scrolling.
     val primaryPath = remember { Path() }
@@ -133,6 +136,16 @@ fun LeaderboardAvatarBadge(
                 3 -> drawOpenBookEmblem(originX, originY, unit, primaryPath, secondaryPath)
                 4 -> drawFountainPenEmblem(originX, originY, unit, primaryPath, secondaryPath)
                 5 -> drawCrescentMoonEmblem(originX, originY, unit, primaryPath, secondaryPath)
+            }
+
+            if (hasGoldenRing) {
+                val goldStrokePx = 1.5.dp.toPx()
+                drawCircle(
+                    color = goldenRingColor,
+                    radius = (radius - goldStrokePx / 2f).coerceAtLeast(1f),
+                    center = center,
+                    style = Stroke(width = goldStrokePx)
+                )
             }
         }
 

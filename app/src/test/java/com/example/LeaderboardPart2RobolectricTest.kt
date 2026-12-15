@@ -314,7 +314,7 @@ class LeaderboardPart2RobolectricTest {
             }
             val board = LeaderboardBoardData(
                 entries = listOf(
-                    LeaderboardEntry(uid = "r1", displayName = "Minji", bio = "Daily essays", avatarIcon = 1, avatarColor = 1, weeklyCookies = 45, totalCookies = 120, streakDays = 5, bunnyStage = 3, weekId = weekId),
+                    LeaderboardEntry(uid = "r1", displayName = "Minji", bio = "Daily essays", avatarIcon = 1, avatarColor = 1, weeklyCookies = 45, totalCookies = 120, streakDays = 5, bunnyStage = 3, weekId = weekId, newYear2026Unlocked = true),
                     LeaderboardEntry(uid = "r2", displayName = "Doyun", bio = "News fan", avatarIcon = 3, avatarColor = 3, weeklyCookies = 45, totalCookies = 98, streakDays = 3, bunnyStage = 2, weekId = weekId)
                 ),
                 weekId = weekId,
@@ -347,6 +347,7 @@ class LeaderboardPart2RobolectricTest {
 
             composeRule.onNodeWithTag("leaderboard_pulse_strip").assertIsDisplayed()
             composeRule.onNodeWithTag("leaderboard_weekly_progress_track").assertIsDisplayed()
+            composeRule.onNodeWithTag("leaderboard_row_pioneer_r1", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(2, composeRule.onAllNodesWithText("01").fetchSemanticsNodes().size)
             composeRule.onNodeWithText("Stage 3 · 🔥 5d · Tied with #2").assertIsDisplayed()
             composeRule.onNodeWithText("Stage 2 · 🔥 3d · Tied with #1").assertIsDisplayed()
@@ -359,6 +360,7 @@ class LeaderboardPart2RobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("leaderboard_reader_sheet").assertIsDisplayed()
             composeRule.onNodeWithTag("leaderboard_reader_sheet_name").assertTextEquals("Minji")
+            composeRule.onNodeWithTag("rivalry_pioneer_badge", useUnmergedTree = true).assertIsDisplayed()
 
             composeRule.onNodeWithTag("leaderboard_reader_sheet_close").performClick()
             composeRule.waitForIdle()

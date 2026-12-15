@@ -290,7 +290,7 @@ interface StudyStatsDao {
             newWeeklyValidArticles = existing.weeklyValidArticlesCount.coerceAtLeast(0)
             newWeeklySealClaimed = existing.weeklySealClaimed
             newWeeklyStreakCount = existing.weeklyStreakCount.coerceAtLeast(0)
-            newSpareCarrotsCount = existing.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS)
+            newSpareCarrotsCount = existing.spareCarrotsCount.coerceAtLeast(0)
             newLastResetWeekId = existing.lastResetWeekId.ifEmpty { currentWeekId }
         } else {
             val rollover = StudyProgressCalculator.evaluateWeeklyRollover(
@@ -373,5 +373,27 @@ interface StudyStatsDao {
             )
         )
         return weeklySealAwarded
+    }
+
+    @Transaction
+    suspend fun awardSpareCarrot(
+        delta: Int = 1,
+        currentWeekId: String = "",
+        updatedAt: Long = System.currentTimeMillis()
+    ) {
+        if (delta <= 0) return
+        val existing = getStats() ?: StudyStatsEntity(
+            id = StudyStatsEntity.SINGLETON_ID,
+            totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
+            lastResetWeekId = currentWeekId,
+            maxObservedEpochMillis = updatedAt
+        )
+        upsert(
+            existing.copy(
+                id = StudyStatsEntity.SINGLETON_ID,
+                spareCarrotsCount = existing.spareCarrotsCount.coerceAtLeast(0) + delta,
+                updatedAt = updatedAt
+            )
+        )
     }
 }

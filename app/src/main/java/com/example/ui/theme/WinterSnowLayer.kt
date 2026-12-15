@@ -146,10 +146,14 @@ fun WinterSnowLayer(
     }
 
     val coreColors = remember(snowPalette.snowParticleColor, snowPalette.snowAlphaMin, snowPalette.snowAlphaMax) {
-        val minA = snowPalette.snowAlphaMin
-        val spanA = (snowPalette.snowAlphaMax - minA).coerceAtLeast(0f)
         Array(SNOW_PARTICLE_COUNT) { i ->
-            snowPalette.snowParticleColor.copy(alpha = minA + fieldData.alphaFactors[i] * spanA)
+            snowPalette.snowParticleColor.copy(
+                alpha = computeSnowParticleAlpha(
+                    minAlpha = snowPalette.snowAlphaMin,
+                    maxAlpha = snowPalette.snowAlphaMax,
+                    factor = fieldData.alphaFactors[i]
+                )
+            )
         }
     }
 
@@ -160,6 +164,17 @@ fun WinterSnowLayer(
         progressProvider = progressProvider,
         modifier = modifier.testTag("winter_snow_canvas")
     )
+}
+
+internal fun computeSnowParticleAlpha(
+    minAlpha: Float,
+    maxAlpha: Float,
+    factor: Float
+): Float {
+    val minA = minAlpha.coerceAtLeast(0f)
+    val spanA = (maxAlpha - minA).coerceAtLeast(0f)
+    val rawAlpha = minA + factor.coerceIn(0f, 1f) * spanA
+    return (rawAlpha * 0.32f).coerceIn(0f, 0.25f)
 }
 
 @Composable

@@ -54,6 +54,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.festiveGoldColor
 
 private const val MAX_RIVALRY_BIO_LENGTH = 80
 private const val CLOSE_GAP_THRESHOLD = 15
@@ -99,7 +102,9 @@ internal data class ReaderRivalrySheetUiState(
     val delta: Int,
     val calloutText: String,
     val ctaLabel: String,
-    val isCurrentUser: Boolean
+    val isCurrentUser: Boolean,
+    val hasGoldenRing: Boolean = false,
+    val myHasGoldenRing: Boolean = false
 )
 
 internal fun computeTugOfWarLeftFraction(
@@ -123,7 +128,8 @@ internal fun buildReaderRivalrySheetUiState(
     myWeeklyCookies: Int,
     myBunnyStage: Int,
     myAvatarColor: Int,
-    resources: Resources
+    resources: Resources,
+    myHasGoldenRing: Boolean = false
 ): ReaderRivalrySheetUiState {
     val safeMyWeekly = myWeeklyCookies.coerceAtLeast(0)
     val safeReaderWeekly = entry.weeklyCookies.coerceAtLeast(0)
@@ -180,7 +186,9 @@ internal fun buildReaderRivalrySheetUiState(
         delta = delta,
         calloutText = calloutText,
         ctaLabel = ctaLabel,
-        isCurrentUser = isCurrentUser
+        isCurrentUser = isCurrentUser,
+        hasGoldenRing = entry.newYear2026Unlocked,
+        myHasGoldenRing = myHasGoldenRing
     )
 }
 
@@ -310,25 +318,56 @@ internal fun ReaderRivalryBottomSheet(
                 LeaderboardAvatarBadge(
                     iconIndex = state.avatarIcon,
                     colorIndex = state.avatarColor,
-                    size = 52.dp
+                    size = 52.dp,
+                    hasGoldenRing = state.hasGoldenRing
                 )
 
                 Spacer(modifier = Modifier.width(14.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    ReedText(
-                        text = state.displayName,
-                        style = typography.titleMedium.copy(
-                            fontFamily = serifFamily,
-                            fontSize = 18.sp,
-                            lineHeight = 23.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("leaderboard_reader_sheet_name")
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ReedText(
+                            text = state.displayName,
+                            style = typography.titleMedium.copy(
+                                fontFamily = serifFamily,
+                                fontSize = 18.sp,
+                                lineHeight = 23.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("leaderboard_reader_sheet_name")
+                        )
+                        if (state.hasGoldenRing) {
+                            val gold = festiveGoldColor()
+                            val badgeDesc = stringResource(R.string.leaderboard_ny_badge_desc)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .border(1.dp, gold.copy(alpha = 0.65f), CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    .semantics { contentDescription = badgeDesc }
+                                    .testTag("rivalry_pioneer_badge")
+                            ) {
+                                ReedText(
+                                    text = "✦",
+                                    style = typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = gold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     ReedText(
                         text = state.subtitle,
@@ -486,7 +525,8 @@ internal fun ReaderRivalryBottomSheet(
                             LeaderboardAvatarBadge(
                                 iconIndex = 0,
                                 colorIndex = state.myAvatarColor,
-                                size = 26.dp
+                                size = 26.dp,
+                                hasGoldenRing = state.myHasGoldenRing
                             )
                             ReedText(
                                 text = state.myStageLabel,
@@ -525,7 +565,8 @@ internal fun ReaderRivalryBottomSheet(
                             LeaderboardAvatarBadge(
                                 iconIndex = 0,
                                 colorIndex = state.avatarColor,
-                                size = 26.dp
+                                size = 26.dp,
+                                hasGoldenRing = state.hasGoldenRing
                             )
                         }
                     }

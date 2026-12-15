@@ -61,6 +61,8 @@ import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
+import com.example.ui.theme.FestivePineSprigCorner
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
@@ -170,6 +172,7 @@ fun HistoryDetailScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
+            FestiveTopGarland(subtle = true)
             // Top Bar
             Row(
                 modifier = Modifier
@@ -449,33 +452,41 @@ fun HistoryDetailScreen(
                                     .fillMaxWidth()
                                     .testTag("history_assessment_summary_card")
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ReedText(
-                                        text = stringResource(R.string.review_summary_score_label),
-                                        style = ReedTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 1.1.sp
-                                        ),
-                                        color = HistoryEditorialColors.SecondaryText
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    FestivePineSprigCorner(
+                                        subtle = true,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 2.dp, end = 6.dp)
                                     )
-                                    ReedText(
-                                        text = stringResource(
-                                            R.string.review_summary_ratio,
-                                            correctCount,
-                                            questions.size
-                                        ),
-                                        style = ReedTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = HistoryEditorialColors.Accent,
-                                        modifier = Modifier.testTag("history_assessment_summary_score")
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ReedText(
+                                            text = stringResource(R.string.review_summary_score_label),
+                                            style = ReedTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 1.1.sp
+                                            ),
+                                            color = HistoryEditorialColors.SecondaryText
+                                        )
+                                        ReedText(
+                                            text = stringResource(
+                                                R.string.review_summary_ratio,
+                                                correctCount,
+                                                questions.size
+                                            ),
+                                            style = ReedTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = HistoryEditorialColors.Accent,
+                                            modifier = Modifier.testTag("history_assessment_summary_score")
+                                        )
+                                    }
                                 }
                             }
 

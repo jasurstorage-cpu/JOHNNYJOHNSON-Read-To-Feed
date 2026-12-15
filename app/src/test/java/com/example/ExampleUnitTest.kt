@@ -796,6 +796,53 @@ class ExampleUnitTest {
         assertEquals(2, stage5.goldenCarrotsCount) // (760 - 450) / 150 = 2
         assertEquals("760 / 450+ cookies", com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(760, stage5.stage, en))
         assertEquals("760 / 450+ печенек", com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(760, stage5.stage, ru))
+
+        // Stage gate & overflow progress formatting (never shows e.g. 91 / 90 or 260 / 220)
+        assertEquals(
+            "260 cookies · gate pending",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(
+                totalCookies = 260,
+                stage = gatedStage4.stage,
+                language = en,
+                isStageGated = gatedStage4.isStageGated,
+                nextGateLevel = gatedStage4.nextGateLevel
+            )
+        )
+        assertEquals(
+            "260 печ. · нужен тест 4급+",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(
+                totalCookies = 260,
+                stage = gatedStage4.stage,
+                language = ru,
+                isStageGated = gatedStage4.isStageGated,
+                nextGateLevel = gatedStage4.nextGateLevel
+            )
+        )
+        assertEquals(
+            "500 печ. · нужен тест 5–6급",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(
+                totalCookies = 500,
+                stage = gatedStage5.stage,
+                language = ru,
+                isStageGated = gatedStage5.isStageGated,
+                nextGateLevel = gatedStage5.nextGateLevel
+            )
+        )
+        assertEquals(
+            "91 cookies · gate pending",
+            com.example.domain.model.StudyProgressCalculator.formatStageCookieProgress(
+                totalCookies = 91,
+                stage = com.example.domain.model.RabbitGrowthStage.STAGE_2_INK_HOPPER,
+                language = en
+            )
+        )
+
+        // Snow particle alpha over foreground content stays <= 0.25f
+        for (factor in listOf(0f, 0.5f, 1f)) {
+            val alpha = com.example.ui.theme.computeSnowParticleAlpha(0.35f, 0.75f, factor)
+            assertTrue("Snow alpha $alpha exceeded 0.25f", alpha <= 0.25f)
+            assertTrue("Snow alpha $alpha should be positive", alpha > 0f)
+        }
     }
 
     @Test

@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.Vocabulary
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -169,6 +170,7 @@ fun ArticleVocabularyScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            FestiveTopGarland(subtle = true)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

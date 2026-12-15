@@ -58,6 +58,7 @@ import com.example.R
 import com.example.data.remote.firebase.AdminDashboardSummary
 import com.example.data.remote.firebase.AdminReaderRecord
 import com.example.ui.leaderboard.LeaderboardAvatarBadge
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
@@ -114,6 +115,7 @@ fun AdminPanelScreen(
                 .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            FestiveTopGarland()
             AdminTopBar(
                 isLoading = uiState.isLoading,
                 onBackClick = onBackClick,
@@ -304,6 +306,46 @@ fun AdminPanelScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("admin_challenge_save_btn")
+                        )
+                    }
+                }
+
+                item(key = "admin_ny_event") {
+                    AdminEditorialCard(
+                        title = stringResource(R.string.admin_ny_event_section),
+                        borderColor = hairline,
+                        modifier = Modifier.testTag("admin_ny_event_card")
+                    ) {
+                        AdminToggleRow(
+                            label = stringResource(R.string.admin_enabled_toggle),
+                            checked = uiState.nyEventEnabled,
+                            onCheckedChange = viewModel::onNewYearEventEnabledChange,
+                            switchTag = "admin_ny_event_toggle"
+                        )
+                        AdminLabeledInput(
+                            label = stringResource(R.string.admin_ny_event_end_date_label),
+                            value = uiState.nyEventEndDateIso,
+                            onValueChange = viewModel::onNewYearEventEndDateChange,
+                            placeholder = stringResource(R.string.admin_ny_event_end_date_placeholder),
+                            singleLine = true,
+                            inputTag = "admin_ny_event_end_date_input"
+                        )
+                        AdminLabeledInput(
+                            label = stringResource(R.string.admin_ny_event_target_label),
+                            value = uiState.nyEventTargetCookiesText,
+                            onValueChange = viewModel::onNewYearEventTargetCookiesChange,
+                            placeholder = "250",
+                            singleLine = true,
+                            keyboardType = KeyboardType.Number,
+                            inputTag = "admin_ny_event_target_input"
+                        )
+                        AdminActionButton(
+                            label = stringResource(R.string.admin_ny_event_save),
+                            isBusy = uiState.isSavingNewYearEvent,
+                            onClick = viewModel::saveNewYearEvent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_ny_event_save_btn")
                         )
                     }
                 }

@@ -52,6 +52,7 @@ import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TopikQuestionType
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -100,10 +101,16 @@ fun CreateReadingScreen(
             .background(CreateEditorialColors.Background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        // Top Bar with minimalist back button
+        FestiveTopGarland(subtle = true)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp)
+        ) {
+            // Top Bar with minimalist back button
         ReedIconButton(
             onClick = {
                 if (uiState.isGenerating) {
@@ -472,6 +479,7 @@ fun CreateReadingScreen(
                     }
                 }
             }
+        }
         }
     }
 }

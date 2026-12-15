@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
         val studyTimeRecorder = TopikDataLocator.provideStudyTimeRecorder(applicationContext)
         val backupManager = TopikDataLocator.provideBackupManager(applicationContext)
         val adminRepository = TopikDataLocator.provideAdminRepository(applicationContext)
+        val leaderboardRepository = TopikDataLocator.provideLeaderboardRepository(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
@@ -297,7 +298,8 @@ class MainActivity : ComponentActivity() {
                                         settingsDataStore = settingsDataStore,
                                         quizBonusEventsFlow = studyTimeRecorder.latestQuizBonusEvent,
                                         onConsumeQuizBonus = studyTimeRecorder::consumeQuizBonusEvent,
-                                        adminRepository = adminRepository
+                                        adminRepository = adminRepository,
+                                        leaderboardRepository = leaderboardRepository
                                     )
                                 )
                                 val onReadingClick = remember(navigator) {

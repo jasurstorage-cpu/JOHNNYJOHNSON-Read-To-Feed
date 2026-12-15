@@ -366,6 +366,15 @@ class ReadingRepositoryImpl(
         return emittedEvent
     }
 
+    override suspend fun awardSpareCarrot(timestampMillis: Long) {
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
+        studyStatsDao?.awardSpareCarrot(
+            delta = 1,
+            currentWeekId = currentWeekId,
+            updatedAt = timestampMillis
+        )
+    }
+
     override suspend fun deleteReading(readingId: String) {
         readingDao.deleteReadingById(readingId)
     }

@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.ui.common.LocalDayUtil
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -76,6 +77,8 @@ import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.ReedTypography
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
+import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.isNewYearDecorEnabled
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -345,14 +348,18 @@ fun LeaderboardScreen(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LeaderboardTopBar(
-                avatarIcon = uiState.preferences.leaderboardAvatarIcon,
-                avatarColor = uiState.preferences.leaderboardAvatarColor,
-                isRefreshing = uiState.isRefreshing,
-                onBackClick = onBackClick,
-                onRefreshClick = viewModel::refresh,
-                onMyProfileClick = onMyProfileClick
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                FestiveTopGarland(modifier = Modifier.align(Alignment.TopCenter))
+                LeaderboardTopBar(
+                    avatarIcon = uiState.preferences.leaderboardAvatarIcon,
+                    avatarColor = uiState.preferences.leaderboardAvatarColor,
+                    hasGoldenRing = uiState.preferences.newYear2026Unlocked,
+                    isRefreshing = uiState.isRefreshing,
+                    onBackClick = onBackClick,
+                    onRefreshClick = viewModel::refresh,
+                    onMyProfileClick = onMyProfileClick
+                )
+            }
             ReedDivider(color = rowHairline)
 
             if (uiState.maintenanceConfig.enabled && !uiState.isAdmin) {
@@ -582,11 +589,13 @@ fun LeaderboardScreen(
         if (activeInspectedRow != null) {
             val myBunnyStage = (uiState.localSummary.stage.index + 1).coerceIn(1, 5)
             val myAvatarColor = uiState.preferences.leaderboardAvatarColor
+            val myHasGoldenRing = uiState.preferences.newYear2026Unlocked
             val rivalrySheetState = remember(
                 activeInspectedRow,
                 ownWeeklyCookies,
                 myBunnyStage,
                 myAvatarColor,
+                myHasGoldenRing,
                 appLanguage,
                 resources
             ) {
@@ -597,7 +606,8 @@ fun LeaderboardScreen(
                     myWeeklyCookies = ownWeeklyCookies,
                     myBunnyStage = myBunnyStage,
                     myAvatarColor = myAvatarColor,
-                    resources = resources
+                    resources = resources,
+                    myHasGoldenRing = myHasGoldenRing
                 )
             }
             ReaderRivalryBottomSheet(
@@ -616,6 +626,7 @@ fun LeaderboardScreen(
 private fun LeaderboardTopBar(
     avatarIcon: Int,
     avatarColor: Int,
+    hasGoldenRing: Boolean,
     isRefreshing: Boolean,
     onBackClick: () -> Unit,
     onRefreshClick: () -> Unit,
@@ -625,7 +636,7 @@ private fun LeaderboardTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)
     ) {
         ReedIconButton(
             onClick = onBackClick,
@@ -694,7 +705,8 @@ private fun LeaderboardTopBar(
                 LeaderboardAvatarBadge(
                     iconIndex = avatarIcon,
                     colorIndex = avatarColor,
-                    size = 34.dp
+                    size = 34.dp,
+                    hasGoldenRing = hasGoldenRing
                 )
             }
         }
@@ -846,6 +858,7 @@ private fun WeeklyPulseStrip(
 
         if (showProgress) {
             Spacer(modifier = Modifier.height(8.dp))
+            val fillColor = if (isNewYearDecorEnabled()) festiveGoldColor() else colors.progressFill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -860,7 +873,7 @@ private fun WeeklyPulseStrip(
                             .fillMaxWidth(progressFraction)
                             .height(3.dp)
                             .clip(CircleShape)
-                            .background(colors.progressFill)
+                            .background(fillColor)
                     )
                 }
             }
@@ -989,7 +1002,8 @@ private fun LeaderboardRow(
         LeaderboardAvatarBadge(
             iconIndex = row.entry.avatarIcon,
             colorIndex = row.entry.avatarColor,
-            size = 34.dp
+            size = 34.dp,
+            hasGoldenRing = row.entry.newYear2026Unlocked
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -1010,6 +1024,29 @@ private fun LeaderboardRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (row.entry.newYear2026Unlocked) {
+                    val gold = festiveGoldColor()
+                    val badgeDesc = stringResource(R.string.leaderboard_ny_badge_desc)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .border(1.dp, gold.copy(alpha = 0.65f), CircleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .semantics { contentDescription = badgeDesc }
+                            .testTag("leaderboard_row_pioneer_${row.entry.uid}")
+                    ) {
+                        ReedText(
+                            text = "✦",
+                            style = styles.youBadgeStyle.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = gold,
+                            maxLines = 1
+                        )
+                    }
+                }
                 if (row.isCurrentUser) {
                     Box(
                         contentAlignment = Alignment.Center,

@@ -69,9 +69,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -112,9 +116,16 @@ import com.example.ui.leaderboard.LeaderboardOnboardingModalOverlay
 import androidx.compose.foundation.layout.offset
 import com.example.data.remote.firebase.GlobalAnnouncementConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
+import com.example.ui.theme.CrispCreamBackground
+import com.example.ui.theme.FestiveConstellationBackdrop
+import com.example.ui.theme.FestiveFourPointStar
+import com.example.ui.theme.FestiveGoldCrispCream
+import com.example.ui.theme.FestiveGoldWarmCharcoal
 import com.example.ui.theme.FestivePineSprig
+import com.example.ui.theme.FestivePineSprigCorner
 import com.example.ui.theme.FestiveSparkleCluster
 import com.example.ui.theme.FestiveTinyStar
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedButton
@@ -127,6 +138,9 @@ import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextButton
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
+import com.example.ui.theme.buildFourPointStarGeometry
+import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.isNewYearDecorEnabled
 import com.example.ui.theme.reedMinTouchTarget
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -330,6 +344,7 @@ fun HomeScreen(
                         onAdminClick = onAdminClick,
                         onDismissAnnouncement = viewModel::dismissAnnouncement,
                         onDismissUpdatePrompt = viewModel::dismissUpdatePrompt,
+                        onClaimNewYearReward = viewModel::claimNewYearEventReward,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -349,6 +364,7 @@ fun HomeScreen(
                         onAdminClick = onAdminClick,
                         onDismissAnnouncement = viewModel::dismissAnnouncement,
                         onDismissUpdatePrompt = viewModel::dismissUpdatePrompt,
+                        onClaimNewYearReward = viewModel::claimNewYearEventReward,
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
@@ -432,6 +448,7 @@ private fun SplitEditorialHomeLayout(
     onAdminClick: () -> Unit,
     onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
     onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
+    onClaimNewYearReward: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -475,6 +492,7 @@ private fun SplitEditorialHomeLayout(
             onAdminClick = onAdminClick,
             onDismissAnnouncement = onDismissAnnouncement,
             onDismissUpdatePrompt = onDismissUpdatePrompt,
+            onClaimNewYearReward = onClaimNewYearReward,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -491,6 +509,13 @@ private fun SplitEditorialHomeLayout(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(118.dp)
+            )
+
+            FestivePineSprigCorner(
+                subtle = false,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 8.dp)
             )
 
             Column(modifier = Modifier.fillMaxSize()) {
@@ -549,6 +574,7 @@ private fun CompactHomeLayout(
     onAdminClick: () -> Unit,
     onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
     onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
+    onClaimNewYearReward: () -> Unit,
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
@@ -605,6 +631,7 @@ private fun CompactHomeLayout(
                 onAdminClick = onAdminClick,
                 onDismissAnnouncement = onDismissAnnouncement,
                 onDismissUpdatePrompt = onDismissUpdatePrompt,
+                onClaimNewYearReward = onClaimNewYearReward,
                 onDaySelected = onDaySelected
             )
         }
@@ -615,13 +642,21 @@ private fun CompactHomeLayout(
                 color = WarmEditorialColors.SheetIvory,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                HistorySheetHeader(
-                    selectedDate = state.selectedDate,
-                    showViewAll = readings.isNotEmpty(),
-                    isCompact = true,
-                    onHistoryClick = onHistoryClick,
-                    onClearDateFilter = onClearDateFilter
-                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    FestivePineSprigCorner(
+                        subtle = false,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 8.dp)
+                    )
+                    HistorySheetHeader(
+                        selectedDate = state.selectedDate,
+                        showViewAll = readings.isNotEmpty(),
+                        isCompact = true,
+                        onHistoryClick = onHistoryClick,
+                        onClearDateFilter = onClearDateFilter
+                    )
+                }
             }
         }
 
@@ -677,28 +712,36 @@ private fun ParchmentHeaderSection(
     onAdminClick: () -> Unit,
     onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
     onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
+    onClaimNewYearReward: () -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                top = if (isCompact) 4.dp else 8.dp,
-                bottom = if (isCompact) 10.dp else 16.dp
-            )
+    Box(
+        modifier = modifier.fillMaxWidth()
     ) {
-        ReedToFeedTopBar(
-            displayedRingStageIndex = displayedRingStageIndex,
-            animatedRingProgressState = animatedRingProgressState,
-            showAdminButton = state.isAdmin,
-            onAdminClick = onAdminClick,
-            showLeaderboardButton = state.leaderboardEnabled,
-            onLeaderboardClick = onLeaderboardClick,
-            onCookieJarClick = onCookieJarClick
+        FestiveConstellationBackdrop(
+            modifier = Modifier.matchParentSize()
         )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (isCompact) 10.dp else 16.dp)
+        ) {
+            FestiveTopGarland()
+            Spacer(modifier = Modifier.height(if (isCompact) 2.dp else 4.dp))
+
+            ReedToFeedTopBar(
+                displayedRingStageIndex = displayedRingStageIndex,
+                animatedRingProgressState = animatedRingProgressState,
+                showAdminButton = state.isAdmin,
+                onAdminClick = onAdminClick,
+                showLeaderboardButton = state.leaderboardEnabled,
+                onLeaderboardClick = onLeaderboardClick,
+                onCookieJarClick = onCookieJarClick
+            )
 
         state.activeAnnouncement?.let { announcement ->
             Spacer(modifier = Modifier.height(if (isCompact) 8.dp else 12.dp))
@@ -752,6 +795,151 @@ private fun ParchmentHeaderSection(
             visibleQuizBonus = visibleQuizBonus,
             onClick = onCookieJarClick
         )
+
+        if (state.newYearEvent.visible) {
+            Spacer(modifier = Modifier.height(if (isCompact) 10.dp else 14.dp))
+            HomeNewYearEventCard(
+                event = state.newYearEvent,
+                onClaimClick = onClaimNewYearReward,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun HomeNewYearEventCard(
+    event: HomeNewYearEventUiState,
+    onClaimClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    val gold = festiveGoldColor()
+    val subtitleText = if (event.endDateIso.endsWith("-12-31")) {
+        stringResource(R.string.home_ny_event_subtitle_dec31)
+    } else {
+        stringResource(R.string.home_ny_event_subtitle_until, event.endDateIso)
+    }
+
+    ReedSurface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, gold.copy(alpha = 0.72f)),
+        modifier = modifier.testTag("home_ny_event_card")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    FestiveFourPointStar(color = gold, size = 10.dp)
+                    ReedText(
+                        text = stringResource(R.string.home_ny_event_eyebrow),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.9.sp
+                        ),
+                        color = gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                ReedText(
+                    text = stringResource(
+                        R.string.home_ny_event_progress,
+                        event.cookies.coerceAtMost(event.targetCookies),
+                        event.targetCookies
+                    ),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("home_ny_event_progress")
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ReedText(
+                    text = stringResource(R.string.home_ny_event_title),
+                    style = ReedTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                ReedText(
+                    text = subtitleText,
+                    style = ReedTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary.copy(alpha = 0.12f))
+            ) {
+                if (event.progressFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(event.progressFraction)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(gold)
+                    )
+                }
+            }
+
+            if (event.unlocked) {
+                ReedText(
+                    text = stringResource(R.string.home_ny_event_unlocked),
+                    style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = gold,
+                    modifier = Modifier.testTag("home_ny_event_unlocked_label")
+                )
+            } else if (event.canClaim) {
+                ReedButton(
+                    onClick = onClaimClick,
+                    enabled = !event.isClaiming,
+                    shape = CircleShape,
+                    containerColor = colors.accentDark,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 40.dp)
+                        .testTag("home_ny_event_claim_btn")
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.home_ny_event_claim),
+                        style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.onAccentDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -926,7 +1114,7 @@ private fun ReedToFeedTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 12.dp)
+                .padding(end = 10.dp)
                 .testTag("home_title")
         )
 
@@ -1181,21 +1369,41 @@ private fun StreakCalendarStrip(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .background(
-                                color = activeMarkerColor,
-                                shape = CircleShape
-                            )
-                            .then(
-                                if (isActive) {
-                                    Modifier.testTag("calendar_day_active_${day.epochDay}")
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    )
+                    val showGoldStars = isNewYearDecorEnabled()
+                    val activeStarColor = if (day.isSelected) {
+                        if (ReedTheme.colors.isDark) FestiveGoldCrispCream else FestiveGoldWarmCharcoal
+                    } else {
+                        festiveGoldColor()
+                    }
+                    if (isActive && showGoldStars) {
+                        FestiveFourPointStar(
+                            color = activeStarColor,
+                            size = 9.dp,
+                            modifier = Modifier.testTag("calendar_day_active_${day.epochDay}")
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(if (showGoldStars) 9.dp else 5.dp)
+                                .then(
+                                    if (!showGoldStars) {
+                                        Modifier.background(
+                                            color = activeMarkerColor,
+                                            shape = CircleShape
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .then(
+                                    if (isActive) {
+                                        Modifier.testTag("calendar_day_active_${day.epochDay}")
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -1303,36 +1511,65 @@ private fun WeeklyGoalBlock(
             )
         }
 
-        Spacer(modifier = Modifier.height(7.dp))
+        Spacer(modifier = Modifier.height(4.dp))
+
+        val newYearDecor = isNewYearDecorEnabled()
+        val progressFillColor = if (newYearDecor) festiveGoldColor() else ReedTheme.colors.progressFill
+        val tipStarPath = remember { Path() }
 
         Box(
+            contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(barShape)
-                .background(ReedTheme.colors.progressTrack)
-                .testTag("home_study_progress_bar")
+                .height(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .layout { measurable, constraints ->
-                        val fraction = animatedWeeklyProgressState.value.coerceIn(0f, 1f)
-                        val targetWidthPx = (constraints.maxWidth * fraction).roundToInt()
-                            .coerceIn(0, constraints.maxWidth)
-                        val placeable = measurable.measure(
-                            constraints.copy(
-                                minWidth = targetWidthPx,
-                                maxWidth = targetWidthPx
-                            )
-                        )
-                        layout(targetWidthPx, placeable.height) {
-                            placeable.placeRelative(0, 0)
-                        }
-                    }
+                    .fillMaxWidth()
                     .height(5.dp)
-                    .background(ReedTheme.colors.progressFill, barShape)
-                    .testTag("home_study_progress_fill")
-            )
+                    .clip(barShape)
+                    .background(ReedTheme.colors.progressTrack)
+                    .testTag("home_study_progress_bar")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .layout { measurable, constraints ->
+                            val fraction = animatedWeeklyProgressState.value.coerceIn(0f, 1f)
+                            val targetWidthPx = (constraints.maxWidth * fraction).roundToInt()
+                                .coerceIn(0, constraints.maxWidth)
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = targetWidthPx,
+                                    maxWidth = targetWidthPx
+                                )
+                            )
+                            layout(targetWidthPx, placeable.height) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
+                        .height(5.dp)
+                        .background(progressFillColor, barShape)
+                        .testTag("home_study_progress_fill")
+                )
+            }
+
+            if (newYearDecor) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val fraction = animatedWeeklyProgressState.value.coerceIn(0f, 1f)
+                    if (fraction > 0.01f && size.width > 0f) {
+                        val radiusPx = 4.6f * density
+                        val tipX = (size.width * fraction).coerceIn(radiusPx, (size.width - radiusPx).coerceAtLeast(radiusPx))
+                        buildFourPointStarGeometry(
+                            path = tipStarPath,
+                            cx = tipX,
+                            cy = size.height * 0.5f,
+                            outerRadius = radiusPx,
+                            innerRadius = radiusPx * 0.28f
+                        )
+                        drawPath(path = tipStarPath, color = progressFillColor, style = Fill)
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))

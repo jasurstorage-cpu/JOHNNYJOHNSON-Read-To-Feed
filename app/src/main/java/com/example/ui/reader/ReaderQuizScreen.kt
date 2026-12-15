@@ -64,9 +64,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -95,6 +99,9 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
+import com.example.ui.theme.FestiveGoldCrispCream
+import com.example.ui.theme.FestiveGoldWarmCharcoal
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
@@ -104,6 +111,8 @@ import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.buildFourPointStarGeometry
+import com.example.ui.theme.isNewYearDecorEnabled
 
 private object ReaderEditorialColors {
     val Background: Color @Composable get() = ReedTheme.colors.background
@@ -253,6 +262,7 @@ fun ReaderQuizScreen(
                         .fillMaxSize()
                         .statusBarsPadding()
                 ) {
+                    FestiveTopGarland(subtle = true)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1063,6 +1073,49 @@ private fun QuizBottomSheet(
                 isExpanded = state.isSheetExpanded,
                 onToggleSheet = onToggleSheet
             )
+
+            if (totalQuestions > 0 && isNewYearDecorEnabled()) {
+                val sheetGold = if (ReedTheme.colors.isDark) FestiveGoldCrispCream else FestiveGoldWarmCharcoal
+                val trackGold = ReaderEditorialColors.OnAccent.copy(alpha = 0.16f)
+                val quizFraction = (questionNumber.toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f)
+                val tipStarPath = remember { Path() }
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(10.dp)
+                ) {
+                    val y = size.height * 0.5f
+                    val barPx = 2.dp.toPx()
+                    drawLine(
+                        color = trackGold,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = barPx,
+                        cap = StrokeCap.Round
+                    )
+                    if (quizFraction > 0f && size.width > 0f) {
+                        val endX = size.width * quizFraction
+                        drawLine(
+                            color = sheetGold,
+                            start = Offset(0f, y),
+                            end = Offset(endX, y),
+                            strokeWidth = barPx,
+                            cap = StrokeCap.Round
+                        )
+                        val r = 4.dp.toPx()
+                        val starX = endX.coerceIn(r, (size.width - r).coerceAtLeast(r))
+                        buildFourPointStarGeometry(
+                            path = tipStarPath,
+                            cx = starX,
+                            cy = y,
+                            outerRadius = r,
+                            innerRadius = r * 0.28f
+                        )
+                        drawPath(path = tipStarPath, color = sheetGold, style = Fill)
+                    }
+                }
+            }
 
             if (question != null) {
                 QuestionNavigationRow(

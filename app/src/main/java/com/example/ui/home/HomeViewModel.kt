@@ -6,10 +6,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.NewYearEventProgress
 import com.example.data.local.SampleArticleSeeder
 import com.example.data.remote.firebase.AdminRepository
 import com.example.data.remote.firebase.AppConfigBundle
 import com.example.data.remote.firebase.GlobalAnnouncementConfig
+import com.example.data.remote.firebase.LeaderboardRepository
+import com.example.data.remote.firebase.NewYearEventConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.domain.model.QuizBonusEvent
 import com.example.domain.model.ReadingSummary
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -54,6 +58,22 @@ data class StudyAnimationBaseline(
 )
 
 @Immutable
+data class HomeNewYearEventUiState(
+    val visible: Boolean = false,
+    val cookies: Int = 0,
+    val targetCookies: Int = NewYearEventConfig.DEFAULT_TARGET_COOKIES,
+    val endDateIso: String = NewYearEventConfig.DEFAULT_END_DATE_ISO,
+    val unlocked: Boolean = false,
+    val isClaiming: Boolean = false
+) {
+    val canClaim: Boolean
+        get() = visible && !unlocked && cookies >= targetCookies
+
+    val progressFraction: Float
+        get() = if (targetCookies <= 0) 0f else (cookies.toFloat() / targetCookies.toFloat()).coerceIn(0f, 1f)
+}
+
+@Immutable
 sealed interface HomeUiState {
     data object Loading : HomeUiState
     data class Success(
@@ -73,6 +93,7 @@ sealed interface HomeUiState {
         val isAdmin: Boolean = false,
         val activeAnnouncement: GlobalAnnouncementConfig? = null,
         val activeUpdatePrompt: UpdatePromptConfig? = null,
+        val newYearEvent: HomeNewYearEventUiState = HomeNewYearEventUiState(),
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -86,6 +107,7 @@ class HomeViewModel(
     quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
     private val onConsumeQuizBonus: (Long) -> Unit = {},
     private val adminRepository: AdminRepository? = null,
+    private val leaderboardRepository: LeaderboardRepository? = null,
     private val currentVersionCode: Int = BuildConfig.VERSION_CODE
 ) : ViewModel() {
 
@@ -101,6 +123,7 @@ class HomeViewModel(
     private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
     private val localDismissedAnnouncementSig = MutableStateFlow("")
     private val localDismissedUpdateSig = MutableStateFlow("")
+    private val isClaimingNewYearReward = MutableStateFlow(false)
 
     private var lastDisplayedBaseline: StudyAnimationBaseline? = null
 
@@ -179,24 +202,54 @@ class HomeViewModel(
         settingsDataStore?.dismissedUpdateSignatureFlow?.distinctUntilChanged()
             ?: localDismissedUpdateSig
 
-    private val adminOverlayFlow: Flow<Triple<Boolean, GlobalAnnouncementConfig?, UpdatePromptConfig?>> =
-        combine(
-            isAdminFlow,
-            appConfigFlow,
-            dismissedAnnouncementFlow,
-            dismissedUpdateFlow
-        ) { isAdmin, config, dismissedAnnSig, dismissedUpdSig ->
-            val announcement = config.announcement.takeIf { ann ->
-                ann.enabled &&
-                    (ann.messageEn.isNotBlank() || ann.messageRu.isNotBlank()) &&
-                    ann.dismissalSignature() != dismissedAnnSig
-            }
-            val updatePrompt = config.update.takeIf { upd ->
-                upd.shouldShowFor(currentVersionCode) &&
-                    upd.dismissalSignature() != dismissedUpdSig
-            }
-            Triple(isAdmin, announcement, updatePrompt)
-        }.distinctUntilChanged()
+    private val newYearProgressFlow: Flow<NewYearEventProgress> =
+        settingsDataStore?.newYearEventProgressFlow?.distinctUntilChanged()
+            ?: flowOf(NewYearEventProgress())
+
+    private val newYearEventStateFlow: Flow<HomeNewYearEventUiState> = combine(
+        appConfigFlow,
+        newYearProgressFlow,
+        isClaimingNewYearReward,
+        clockTickMillis
+    ) { config, progress, isClaiming, nowMillis ->
+        val nyConfig = config.newYearEvent
+        val todayIso = LocalDayUtil.studyDayDateString(nowMillis)
+        val target = nyConfig.effectiveTargetCookies()
+        val withinWindow = nyConfig.isWithinEventWindow(todayIso)
+        val visible = nyConfig.enabled && (withinWindow || progress.unlocked || progress.cookies >= target)
+        HomeNewYearEventUiState(
+            visible = visible,
+            cookies = progress.cookies,
+            targetCookies = target,
+            endDateIso = nyConfig.normalizedEndDateIso(),
+            unlocked = progress.unlocked,
+            isClaiming = isClaiming
+        )
+    }.distinctUntilChanged()
+
+    private val adminOverlayFlow: Flow<AdminHomeOverlay> = combine(
+        isAdminFlow,
+        appConfigFlow,
+        dismissedAnnouncementFlow,
+        dismissedUpdateFlow,
+        newYearEventStateFlow
+    ) { isAdmin, config, dismissedAnnSig, dismissedUpdSig, nyEventState ->
+        val announcement = config.announcement.takeIf { ann ->
+            ann.enabled &&
+                (ann.messageEn.isNotBlank() || ann.messageRu.isNotBlank()) &&
+                ann.dismissalSignature() != dismissedAnnSig
+        }
+        val updatePrompt = config.update.takeIf { upd ->
+            upd.shouldShowFor(currentVersionCode) &&
+                upd.dismissalSignature() != dismissedUpdSig
+        }
+        AdminHomeOverlay(
+            isAdmin = isAdmin,
+            announcement = announcement,
+            updatePrompt = updatePrompt,
+            newYearEvent = nyEventState
+        )
+    }.distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> = combine(
         combine(
@@ -240,9 +293,10 @@ class HomeViewModel(
             showWhatsNewDialog = showWhatsNew,
             leaderboardEnabled = leaderboardEnabled,
             hasSeenLeaderboardPrompt = hasSeenPrompt,
-            isAdmin = adminOverlay.first,
-            activeAnnouncement = adminOverlay.second,
-            activeUpdatePrompt = adminOverlay.third,
+            isAdmin = adminOverlay.isAdmin,
+            activeAnnouncement = adminOverlay.announcement,
+            activeUpdatePrompt = adminOverlay.updatePrompt,
+            newYearEvent = adminOverlay.newYearEvent,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -325,6 +379,26 @@ class HomeViewModel(
         }
     }
 
+    fun claimNewYearEventReward() {
+        if (isClaimingNewYearReward.value) return
+        val store = settingsDataStore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            isClaimingNewYearReward.value = true
+            try {
+                val progress = store.newYearEventProgressFlow.first()
+                val target = adminRepository?.appConfigFlow?.value?.newYearEvent?.effectiveTargetCookies()
+                    ?: NewYearEventConfig.DEFAULT_TARGET_COOKIES
+                if (!progress.unlocked && progress.cookies >= target) {
+                    store.unlockNewYear2026Status()
+                    readingRepository.awardSpareCarrot(clockTickMillis.value)
+                    leaderboardRepository?.syncQuietly(force = true)
+                }
+            } finally {
+                isClaimingNewYearReward.value = false
+            }
+        }
+    }
+
     fun getReturnAnimationBaseline(summary: StudyProgressSummary): StudyAnimationBaseline {
         return lastDisplayedBaseline ?: StudyAnimationBaseline(
             stageIndex = summary.stage.index,
@@ -356,6 +430,13 @@ class HomeViewModel(
             }
         }
     }
+
+    private data class AdminHomeOverlay(
+        val isAdmin: Boolean,
+        val announcement: GlobalAnnouncementConfig?,
+        val updatePrompt: UpdatePromptConfig?,
+        val newYearEvent: HomeNewYearEventUiState
+    )
 
     private data class Quadruple<A, B, C, D>(
         val first: A,
@@ -409,7 +490,8 @@ class HomeViewModel(
         private val settingsDataStore: ApiKeyDataStore? = null,
         private val quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
         private val onConsumeQuizBonus: (Long) -> Unit = {},
-        private val adminRepository: AdminRepository? = null
+        private val adminRepository: AdminRepository? = null,
+        private val leaderboardRepository: LeaderboardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -419,7 +501,8 @@ class HomeViewModel(
                 settingsDataStore = settingsDataStore,
                 quizBonusEventsFlow = quizBonusEventsFlow,
                 onConsumeQuizBonus = onConsumeQuizBonus,
-                adminRepository = adminRepository
+                adminRepository = adminRepository,
+                leaderboardRepository = leaderboardRepository
             ) as T
         }
     }

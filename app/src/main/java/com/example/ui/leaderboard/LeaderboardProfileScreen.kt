@@ -69,6 +69,7 @@ import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextField
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
+import com.example.ui.theme.festiveGoldColor
 
 @Composable
 fun LeaderboardProfileScreen(
@@ -183,12 +184,19 @@ fun LeaderboardProfileScreen(
                             entry.bio
                         }
 
+                        val previewHasGoldenRing = if (profileState.isOwnProfile) {
+                            uiState.preferences.newYear2026Unlocked || entry.newYear2026Unlocked
+                        } else {
+                            entry.newYear2026Unlocked
+                        }
+
                         ProfileHeroHeader(
                             displayName = previewName,
                             bio = previewBio,
                             rank = profileState.rank,
                             avatarIcon = previewIcon,
-                            avatarColor = previewColor
+                            avatarColor = previewColor,
+                            hasGoldenRing = previewHasGoldenRing
                         )
 
                         Spacer(modifier = Modifier.height(22.dp))
@@ -339,7 +347,8 @@ private fun ProfileHeroHeader(
     bio: String,
     rank: Int?,
     avatarIcon: Int,
-    avatarColor: Int
+    avatarColor: Int,
+    hasGoldenRing: Boolean = false
 ) {
     val rankText = if (rank != null && rank in 1..30) {
         stringResource(R.string.leaderboard_rank_badge, rank)
@@ -355,6 +364,7 @@ private fun ProfileHeroHeader(
             iconIndex = avatarIcon,
             colorIndex = avatarColor,
             size = 92.dp,
+            hasGoldenRing = hasGoldenRing,
             contentDescription = displayName,
             modifier = Modifier.testTag("profile_avatar_badge")
         )
@@ -377,6 +387,27 @@ private fun ProfileHeroHeader(
                     .weight(1f, fill = false)
                     .testTag("profile_display_name")
             )
+            if (hasGoldenRing) {
+                Spacer(modifier = Modifier.width(6.dp))
+                val gold = festiveGoldColor()
+                val badgeDesc = stringResource(R.string.leaderboard_ny_badge_desc)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .border(1.dp, gold.copy(alpha = 0.65f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .semantics { contentDescription = badgeDesc }
+                        .testTag("profile_pioneer_badge")
+                ) {
+                    ReedText(
+                        text = "✦",
+                        style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = gold,
+                        maxLines = 1
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(8.dp))
             ReedSurface(
                 shape = CircleShape,

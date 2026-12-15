@@ -13,6 +13,7 @@ import com.example.data.remote.firebase.AdminReaderRecord
 import com.example.data.remote.firebase.AdminRepository
 import com.example.data.remote.firebase.BanRecord
 import com.example.data.remote.firebase.LeaderboardEntry
+import com.example.data.remote.firebase.NewYearEventConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.data.remote.firebase.WeeklyChallengeConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,6 +36,7 @@ data class AdminPanelUiState(
     val isSavingMaintenance: Boolean = false,
     val isSavingUpdate: Boolean = false,
     val isSavingChallenge: Boolean = false,
+    val isSavingNewYearEvent: Boolean = false,
     val isModeratingReader: Boolean = false,
     val summary: AdminDashboardSummary = AdminDashboardSummary(),
     val allReaders: List<AdminReaderRecord> = emptyList(),
@@ -53,6 +55,9 @@ data class AdminPanelUiState(
     val challengeTargetCookiesText: String = WeeklyChallengeConfig.DEFAULT_TARGET_COOKIES.toString(),
     val challengeTitleEn: String = "",
     val challengeTitleRu: String = "",
+    val nyEventEnabled: Boolean = false,
+    val nyEventEndDateIso: String = NewYearEventConfig.DEFAULT_END_DATE_ISO,
+    val nyEventTargetCookiesText: String = NewYearEventConfig.DEFAULT_TARGET_COOKIES.toString(),
     val selectedReader: AdminReaderRecord? = null,
     @param:StringRes val feedbackMessageRes: Int? = null,
     val feedbackDetail: String? = null,
@@ -125,6 +130,9 @@ class AdminViewModel(
                             challengeTargetCookiesText = config.weeklyChallenge.effectiveTargetCookies().toString(),
                             challengeTitleEn = config.weeklyChallenge.titleEn,
                             challengeTitleRu = config.weeklyChallenge.titleRu,
+                            nyEventEnabled = config.newYearEvent.enabled,
+                            nyEventEndDateIso = config.newYearEvent.normalizedEndDateIso(),
+                            nyEventTargetCookiesText = config.newYearEvent.effectiveTargetCookies().toString(),
                             feedbackMessageRes = if (moderationResult.isFailure) {
                                 R.string.admin_feedback_error
                             } else {
@@ -327,6 +335,74 @@ class AdminViewModel(
                 setErrorFeedback(e.message)
             } finally {
                 _uiState.update { it.copy(isSavingChallenge = false) }
+            }
+        }
+    }
+
+    fun onNewYearEventEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(nyEventEnabled = enabled) }
+    }
+
+    fun onNewYearEventEndDateChange(value: String) {
+        val sanitized = value.filter { it.isDigit() || it == '-' }.take(10)
+        _uiState.update { it.copy(nyEventEndDateIso = sanitized) }
+    }
+
+    fun onNewYearEventTargetCookiesChange(value: String) {
+        val digitsOnly = value.filter { it.isDigit() }.take(5)
+        _uiState.update { it.copy(nyEventTargetCookiesText = digitsOnly) }
+    }
+
+    fun saveNewYearEvent() {
+        val state = _uiState.value
+        if (state.isSavingNewYearEvent) return
+        val trimmedDate = state.nyEventEndDateIso.trim()
+        if (!NewYearEventConfig.isValidIsoDate(trimmedDate)) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_date,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return
+        }
+        val parsedTarget = state.nyEventTargetCookiesText.trim().toIntOrNull()
+        if (parsedTarget == null || parsedTarget < NewYearEventConfig.MIN_TARGET_COOKIES) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessageRes = R.string.admin_feedback_invalid_number,
+                    feedbackDetail = null,
+                    feedbackIsError = true
+                )
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isSavingNewYearEvent = true, feedbackMessageRes = null, feedbackDetail = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result = withTimeout(AdminRepository.ADMIN_TIMEOUT_MS) {
+                    adminRepository.saveNewYearEvent(
+                        enabled = state.nyEventEnabled,
+                        endDateIso = trimmedDate,
+                        targetCookies = parsedTarget
+                    )
+                }
+                result.onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            nyEventEnabled = saved.enabled,
+                            nyEventEndDateIso = saved.normalizedEndDateIso(),
+                            nyEventTargetCookiesText = saved.effectiveTargetCookies().toString()
+                        )
+                    }
+                }
+                applyActionResult(result)
+            } catch (e: Exception) {
+                setErrorFeedback(e.message)
+            } finally {
+                _uiState.update { it.copy(isSavingNewYearEvent = false) }
             }
         }
     }

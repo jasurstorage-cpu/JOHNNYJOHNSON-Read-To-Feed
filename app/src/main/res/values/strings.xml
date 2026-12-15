@@ -497,4 +497,18 @@
     <string name="admin_feedback_error">Action failed. Please check permissions and connection.</string>
     <string name="admin_feedback_invalid_url">Enter a valid http:// or https:// download URL.</string>
     <string name="admin_feedback_invalid_number">Enter valid whole numbers.</string>
+    <string name="admin_feedback_invalid_date">Enter a valid date in YYYY-MM-DD format.</string>
+    <string name="admin_ny_event_section">NEW YEAR EVENT</string>
+    <string name="admin_ny_event_end_date_label">End date (YYYY-MM-DD)</string>
+    <string name="admin_ny_event_end_date_placeholder">2026-12-31</string>
+    <string name="admin_ny_event_target_label">Target cookies (default 250)</string>
+    <string name="admin_ny_event_save">Save Event</string>
+    <string name="home_ny_event_eyebrow">LIMITED EVENT</string>
+    <string name="home_ny_event_title">New Year Pioneer Status</string>
+    <string name="home_ny_event_subtitle_dec31">Until Dec 31, 23:59 · Permanent golden ring</string>
+    <string name="home_ny_event_subtitle_until">Until %1$s · Permanent golden ring</string>
+    <string name="home_ny_event_progress">%1$d / %2$d</string>
+    <string name="home_ny_event_claim">Claim Golden Ring</string>
+    <string name="home_ny_event_unlocked">Golden Ring Unlocked ✦ (+1 Spare Carrot)</string>
+    <string name="leaderboard_ny_badge_desc">New Year Pioneer status</string>
 </resources>

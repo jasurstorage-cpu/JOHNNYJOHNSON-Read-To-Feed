@@ -101,6 +101,9 @@ class StudyProgressRobolectricTest {
             composeRule.onAllNodesWithTag("weekly_goal_card").fetchSemanticsNodes().isNotEmpty()
         }
 
+        composeRule.onNodeWithTag("festive_top_garland", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("festive_stamp_26", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+
         // Old horizontal stage bar under header is removed; top-right rabbit ring & Weekly Goal below calendar exist
         assertTrue(composeRule.onAllNodesWithTag("home_study_stage_label").fetchSemanticsNodes().isEmpty())
         val ringBounds = composeRule.onNodeWithTag("home_rabbit_ring_button").getBoundsInRoot()
@@ -128,6 +131,12 @@ class StudyProgressRobolectricTest {
         composeRule.onNodeWithTag("home_rabbit_ring_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("cookie_jar_title").assertIsDisplayed().assertTextEquals("Bunny's Cookie Jar")
+        composeRule.onNodeWithTag("cookie_jar_leaderboard_btn").assertIsDisplayed()
+        val lbBtnBounds = composeRule.onNodeWithTag("cookie_jar_leaderboard_btn").getBoundsInRoot()
+        val lbLabelBounds = composeRule.onNodeWithText("Leaderboard", useUnmergedTree = true).getBoundsInRoot()
+        val btnCenterX = (lbBtnBounds.left.value + lbBtnBounds.right.value) / 2f
+        val labelCenterX = (lbLabelBounds.left.value + lbLabelBounds.right.value) / 2f
+        assertTrue("Leaderboard text should sit slightly right of icon around button center", labelCenterX > btnCenterX - 6f)
         composeRule.onNodeWithTag("cookie_jar_stage_illustration_1").assertIsDisplayed()
         composeRule.onNodeWithTag("cookie_jar_stage_label").assertTextEquals("Stage 1 · Paper Kit")
         composeRule.onNodeWithTag("cookie_jar_stage_progress_label").assertTextEquals("5 / 25 cookies")

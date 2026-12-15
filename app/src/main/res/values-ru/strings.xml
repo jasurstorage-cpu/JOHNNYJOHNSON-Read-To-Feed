@@ -507,4 +507,18 @@
     <string name="admin_feedback_error">Не удалось выполнить действие. Проверьте права и сеть.</string>
     <string name="admin_feedback_invalid_url">Введите корректную ссылку http:// или https://.</string>
     <string name="admin_feedback_invalid_number">Введите корректные целые числа.</string>
+    <string name="admin_feedback_invalid_date">Введите корректную дату в формате ГГГГ-ММ-ДД.</string>
+    <string name="admin_ny_event_section">НОВОГОДНЕЕ СОБЫТИЕ</string>
+    <string name="admin_ny_event_end_date_label">Дата окончания (ГГГГ-ММ-ДД)</string>
+    <string name="admin_ny_event_end_date_placeholder">2026-12-31</string>
+    <string name="admin_ny_event_target_label">Цель по печенькам (по умолчанию 250)</string>
+    <string name="admin_ny_event_save">Сохранить событие</string>
+    <string name="home_ny_event_eyebrow">НОВОГОДНЕЕ СОБЫТИЕ</string>
+    <string name="home_ny_event_title">Новогодний статус</string>
+    <string name="home_ny_event_subtitle_dec31">До 31 дек 23:59 · золотая рамка навсегда</string>
+    <string name="home_ny_event_subtitle_until">До %1$s · золотая рамка навсегда</string>
+    <string name="home_ny_event_progress">%1$d / %2$d</string>
+    <string name="home_ny_event_claim">Забрать золотую рамку</string>
+    <string name="home_ny_event_unlocked">Золотая рамка открыта ✦ (+1 запасная морковка)</string>
+    <string name="leaderboard_ny_badge_desc">Новогодний статус первопроходца</string>
 </resources>

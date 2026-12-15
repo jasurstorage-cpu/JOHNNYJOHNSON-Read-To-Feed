@@ -16,6 +16,7 @@ import com.example.data.repository.VocabularyRepositoryImpl
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyRepository
 import com.example.notifications.ReminderScheduler
+import com.example.ui.common.LocalDayUtil
 
 /**
  * Clean Service Locator and dependency container for the Data and Domain layers.
@@ -121,7 +122,14 @@ object TopikDataLocator {
             val appCtx = context.applicationContext
             studyTimeRecorder ?: StudyTimeRecorder(
                 readingRepository = provideReadingRepository(appCtx),
-                onCookiesAwarded = { provideLeaderboardRepository(appCtx).syncQuietly() }
+                onCookiesAwarded = { provideLeaderboardRepository(appCtx).syncQuietly() },
+                onLegitimateBonusCookiesAwarded = { bonusCookies, timestampMillis ->
+                    val todayIso = LocalDayUtil.studyDayDateString(timestampMillis)
+                    val eventConfig = provideAdminRepository(appCtx).appConfigFlow.value.newYearEvent
+                    if (eventConfig.isWithinEventWindow(todayIso)) {
+                        provideSettingsDataStore(appCtx).incrementNewYearEventCookies(bonusCookies)
+                    }
+                }
             ).also { studyTimeRecorder = it }
         }
     }

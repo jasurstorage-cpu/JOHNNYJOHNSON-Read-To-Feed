@@ -248,7 +248,7 @@ data class StudyStatsBackupDto(
         weeklyValidArticlesCount = weeklyValidArticlesCount.coerceAtLeast(0),
         weeklySealClaimed = weeklySealClaimed,
         weeklyStreakCount = weeklyStreakCount.coerceAtLeast(0),
-        spareCarrotsCount = spareCarrotsCount.coerceIn(0, 2),
+        spareCarrotsCount = spareCarrotsCount.coerceAtLeast(0),
         completedLevel4PlusCount = completedLevel4PlusCount.coerceAtLeast(0),
         completedLevel56Count = completedLevel56Count.coerceAtLeast(0),
         updatedAt = updatedAt.coerceAtLeast(0L)
@@ -301,7 +301,9 @@ data class BackupPreferencesDto(
     val reminderPaused: Boolean = false,
     val lastReadingActivityAt: Long = 0L,
     val lastReminderSentAt: Long = 0L,
-    val nextReminderTriggerAt: Long = 0L
+    val nextReminderTriggerAt: Long = 0L,
+    val newYearEventCookies: Int = 0,
+    val newYear2026Unlocked: Boolean = false
 )
 
 class BackupManager(

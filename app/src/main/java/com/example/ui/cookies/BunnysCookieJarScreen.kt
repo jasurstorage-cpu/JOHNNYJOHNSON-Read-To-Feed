@@ -71,6 +71,7 @@ import com.example.domain.model.StudyProgressSummary
 import androidx.compose.foundation.layout.offset
 import com.example.ui.navigation.FastOutSmoothEasing
 import com.example.ui.theme.FestiveTinyStar
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedDivider
@@ -80,6 +81,8 @@ import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
+import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.isNewYearDecorEnabled
 
 @Composable
 fun BunnysCookieJarScreen(
@@ -208,6 +211,7 @@ fun BunnysCookieJarScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            FestiveTopGarland()
             CookieJarTopBar(
                 onBackClick = onBackClick,
                 onSettingsClick = onSettingsClick
@@ -253,7 +257,9 @@ fun BunnysCookieJarScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
                         ) {
                             ReedIcon(
                                 imageVector = ReedIcons.EmojiEvents,
@@ -370,15 +376,24 @@ private fun CookieJarHeroSection(
     language: AppLanguage,
     animatedRingProgress: State<Float>
 ) {
-    val ringColor = ReedTheme.colors.accentDark
+    val bunnyColor = ReedTheme.colors.accentDark
+    val ringColor = if (isNewYearDecorEnabled()) festiveGoldColor() else bunnyColor
     val trackColor = remember(ringColor) { ringColor.copy(alpha = 0.20f) }
-    val ringTint = remember(ringColor) { ColorFilter.tint(ringColor) }
+    val bunnyTint = remember(bunnyColor) { ColorFilter.tint(bunnyColor) }
     val stageTitle = stringResource(stageFullLabelRes(displayedStage))
-    val stageCookieProgressText = remember(summary.totalCookies, displayedStage, language) {
+    val stageCookieProgressText = remember(
+        summary.totalCookies,
+        displayedStage,
+        language,
+        summary.isStageGated,
+        summary.nextGateLevel
+    ) {
         StudyProgressCalculator.formatStageCookieProgress(
             totalCookies = summary.totalCookies,
             stage = displayedStage,
-            language = language
+            language = language,
+            isStageGated = summary.isStageGated,
+            nextGateLevel = summary.nextGateLevel
         )
     }
 
@@ -404,7 +419,7 @@ private fun CookieJarHeroSection(
                         painter = painterResource(stageDrawableRes(displayedStage)),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        colorFilter = ringTint,
+                        colorFilter = bunnyTint,
                         modifier = Modifier
                             .size(84.dp)
                             .testTag("cookie_jar_stage_illustration_${displayedStage.index + 1}")

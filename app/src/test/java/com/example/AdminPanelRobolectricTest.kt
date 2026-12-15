@@ -27,6 +27,7 @@ import com.example.data.remote.firebase.LeaderboardAuthUser
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.data.remote.firebase.LeaderboardRepository
 import com.example.data.remote.firebase.MaintenanceConfig
+import com.example.data.remote.firebase.NewYearEventConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.data.remote.firebase.WeeklyChallengeConfig
 import com.example.ui.admin.AdminPanelScreen
@@ -539,6 +540,47 @@ class AdminPanelRobolectricTest {
             assertFalse("No password literal in ${file.name}", content.contains("password ="))
         }
     }
+    @Test
+    fun `AdminViewModel validates and saves New Year Event config`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        authManager.seedUserForTest(LeaderboardAuthUser(uid = "admin_uid_ny", displayName = "Admin"))
+
+        val gateway = FakeAdminRemoteGateway().apply {
+            adminUids.add("admin_uid_ny")
+        }
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val adminRepo = AdminRepository(
+                authManager = authManager,
+                gateway = gateway,
+                ioDispatcher = dispatcher,
+                observeAuthImmediately = false
+            )
+            runBlocking { adminRepo.verifyAdminStatus(forceRefresh = true) }
+            val vm = AdminViewModel(adminRepository = adminRepo, ioDispatcher = dispatcher)
+            vm.refreshDashboard()
+
+            vm.onNewYearEventEnabledChange(true)
+            vm.onNewYearEventEndDateChange("bad-date")
+            vm.saveNewYearEvent()
+            assertEquals(R.string.admin_feedback_invalid_date, vm.uiState.value.feedbackMessageRes)
+            assertFalse(gateway.newYearEvent.enabled)
+
+            vm.onNewYearEventEndDateChange("2026-12-31")
+            vm.onNewYearEventTargetCookiesChange("300")
+            vm.saveNewYearEvent()
+
+            assertTrue(gateway.newYearEvent.enabled)
+            assertEquals("2026-12-31", gateway.newYearEvent.endDateIso)
+            assertEquals(300, gateway.newYearEvent.targetCookies)
+            assertEquals(R.string.admin_feedback_saved, vm.uiState.value.feedbackMessageRes)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }
 
 private class FakeAdminRemoteGateway : AdminRemoteGateway {
@@ -549,6 +591,7 @@ private class FakeAdminRemoteGateway : AdminRemoteGateway {
     var maintenance = MaintenanceConfig()
     var updatePrompt = UpdatePromptConfig()
     var weeklyChallenge = WeeklyChallengeConfig()
+    var newYearEvent = NewYearEventConfig()
     val entries = mutableListOf<LeaderboardEntry>()
     val bans = linkedMapOf<String, BanRecord>()
 
@@ -564,6 +607,7 @@ private class FakeAdminRemoteGateway : AdminRemoteGateway {
     override suspend fun fetchMaintenance(): MaintenanceConfig = maintenance
     override suspend fun fetchUpdatePrompt(): UpdatePromptConfig = updatePrompt
     override suspend fun fetchWeeklyChallenge(): WeeklyChallengeConfig = weeklyChallenge
+    override suspend fun fetchNewYearEvent(): NewYearEventConfig = newYearEvent
 
     override suspend fun saveAnnouncement(config: GlobalAnnouncementConfig) {
         announcement = config
@@ -579,6 +623,10 @@ private class FakeAdminRemoteGateway : AdminRemoteGateway {
 
     override suspend fun saveWeeklyChallenge(config: WeeklyChallengeConfig) {
         weeklyChallenge = config
+    }
+
+    override suspend fun saveNewYearEvent(config: NewYearEventConfig) {
+        newYearEvent = config
     }
 
     override suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry> =

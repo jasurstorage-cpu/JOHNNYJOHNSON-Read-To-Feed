@@ -68,6 +68,8 @@ import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
+import com.example.ui.theme.FestivePineSprigCorner
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedCircularProgressIndicator
@@ -78,6 +80,8 @@ import com.example.ui.theme.ReedLinearProgressIndicator
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.isNewYearDecorEnabled
 
 private object FinalReviewColors {
     val Background: Color @Composable get() = ReedTheme.colors.background
@@ -193,6 +197,7 @@ fun FinalExplanationScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
+                FestiveTopGarland(subtle = true)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -278,7 +283,7 @@ fun FinalExplanationScreen(
                         if (uiState.isAnalyzingSession) {
                             Spacer(modifier = Modifier.height(12.dp))
                             ReedLinearProgressIndicator(
-                                color = FinalReviewColors.Accent,
+                                color = if (isNewYearDecorEnabled()) festiveGoldColor() else FinalReviewColors.Accent,
                                 trackColor = FinalReviewColors.CardBorder,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -480,7 +485,7 @@ fun FinalExplanationScreen(
                         if (uiState.isEnrichingVocabulary) {
                             Spacer(modifier = Modifier.height(8.dp))
                             ReedLinearProgressIndicator(
-                                color = FinalReviewColors.Accent,
+                                color = if (isNewYearDecorEnabled()) festiveGoldColor() else FinalReviewColors.Accent,
                                 trackColor = FinalReviewColors.CardBorder,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -535,49 +540,57 @@ private fun SessionSummaryCard(
             .fillMaxWidth()
             .testTag("review_summary_card")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                ReedText(
-                    text = stringResource(R.string.review_summary_score_label),
-                    style = ReedTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp
-                    ),
-                    color = FinalReviewColors.SecondaryText
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                ReedText(
-                    text = stringResource(R.string.review_summary_ratio, correctCount, totalCount),
-                    style = ReedTheme.typography.headlineMedium,
-                    color = FinalReviewColors.Accent,
-                    modifier = Modifier.testTag("review_summary_score")
-                )
-            }
-
-            if (earnedCookies != null && earnedCookies > 0) {
-                ReedSurface(
-                    shape = CircleShape,
-                    color = FinalReviewColors.Accent,
-                    modifier = Modifier.testTag("review_summary_cookies")
-                ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            FestivePineSprigCorner(
+                subtle = true,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 6.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     ReedText(
-                        text = pluralStringResource(
-                            R.plurals.review_cookies_earned,
-                            earnedCookies,
-                            earnedCookies
+                        text = stringResource(R.string.review_summary_score_label),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.1.sp
                         ),
-                        style = ReedTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = FinalReviewColors.OnAccent,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        color = FinalReviewColors.SecondaryText
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = stringResource(R.string.review_summary_ratio, correctCount, totalCount),
+                        style = ReedTheme.typography.headlineMedium,
+                        color = FinalReviewColors.Accent,
+                        modifier = Modifier.testTag("review_summary_score")
+                    )
+                }
+
+                if (earnedCookies != null && earnedCookies > 0) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = FinalReviewColors.Accent,
+                        modifier = Modifier.testTag("review_summary_cookies")
+                    ) {
+                        ReedText(
+                            text = pluralStringResource(
+                                R.plurals.review_cookies_earned,
+                                earnedCookies,
+                                earnedCookies
+                            ),
+                            style = ReedTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = FinalReviewColors.OnAccent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }

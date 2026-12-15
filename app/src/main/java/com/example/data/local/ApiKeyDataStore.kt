@@ -62,7 +62,8 @@ data class LeaderboardPreferences(
     val leaderboardDisplayName: String = "",
     val leaderboardBio: String = "",
     val leaderboardAvatarIcon: Int = 0,
-    val leaderboardAvatarColor: Int = 0
+    val leaderboardAvatarColor: Int = 0,
+    val newYear2026Unlocked: Boolean = false
 ) {
     companion object {
         const val MAX_DISPLAY_NAME_LENGTH = 32
@@ -89,6 +90,12 @@ data class LeaderboardPreferences(
         fun clampAvatarIndex(index: Int): Int = index.coerceIn(MIN_AVATAR_INDEX, MAX_AVATAR_INDEX)
     }
 }
+
+@Immutable
+data class NewYearEventProgress(
+    val cookies: Int = 0,
+    val unlocked: Boolean = false
+)
 
 class ApiKeyDataStore(private val context: Context) {
 
@@ -122,6 +129,8 @@ class ApiKeyDataStore(private val context: Context) {
     private val leaderboardAvatarColorPref = intPreferencesKey("leaderboard_avatar_color")
     private val dismissedAnnouncementSignaturePref = stringPreferencesKey("dismissed_announcement_signature")
     private val dismissedUpdateSignaturePref = stringPreferencesKey("dismissed_update_signature")
+    private val newYearEventCookiesPref = intPreferencesKey("new_year_event_cookies")
+    private val newYear2026UnlockedPref = booleanPreferencesKey("new_year_2026_unlocked")
 
     val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[geminiApiKeyPref].orEmpty()
@@ -194,6 +203,13 @@ class ApiKeyDataStore(private val context: Context) {
 
     val dismissedUpdateSignatureFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
         prefs[dismissedUpdateSignaturePref].orEmpty()
+    }
+
+    val newYearEventProgressFlow: Flow<NewYearEventProgress> = context.settingsDataStore.data.map { prefs ->
+        NewYearEventProgress(
+            cookies = (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0),
+            unlocked = prefs[newYear2026UnlockedPref] ?: false
+        )
     }
 
     suspend fun getLanguage(): AppLanguage = languageFlow.first()
@@ -315,6 +331,20 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
+    suspend fun incrementNewYearEventCookies(delta: Int) {
+        if (delta <= 0) return
+        context.settingsDataStore.edit { prefs ->
+            val current = (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0)
+            prefs[newYearEventCookiesPref] = current + delta
+        }
+    }
+
+    suspend fun unlockNewYear2026Status() {
+        context.settingsDataStore.edit { prefs ->
+            prefs[newYear2026UnlockedPref] = true
+        }
+    }
+
     suspend fun saveLeaderboardDisplayName(name: String) {
         val sanitized = LeaderboardPreferences.sanitizeDisplayName(name)
         context.settingsDataStore.edit { prefs ->
@@ -429,7 +459,9 @@ class ApiKeyDataStore(private val context: Context) {
             reminderPaused = reminder.isPausedDueToInactivity,
             lastReadingActivityAt = reminder.lastReadingActivityAt,
             lastReminderSentAt = reminder.lastReminderSentAt,
-            nextReminderTriggerAt = reminder.nextScheduledTriggerAt
+            nextReminderTriggerAt = reminder.nextScheduledTriggerAt,
+            newYearEventCookies = (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0),
+            newYear2026Unlocked = prefs[newYear2026UnlockedPref] ?: false
         )
     }
 
@@ -462,6 +494,12 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[lastReadingActivityAtPref] = snapshot.lastReadingActivityAt.coerceAtLeast(0L)
             prefs[lastReminderSentAtPref] = snapshot.lastReminderSentAt.coerceAtLeast(0L)
             prefs[nextReminderTriggerAtPref] = snapshot.nextReminderTriggerAt.coerceAtLeast(0L)
+            prefs[newYearEventCookiesPref] = maxOf(
+                (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0),
+                snapshot.newYearEventCookies.coerceAtLeast(0)
+            )
+            prefs[newYear2026UnlockedPref] =
+                (prefs[newYear2026UnlockedPref] ?: false) || snapshot.newYear2026Unlocked
         }
     }
 
@@ -493,7 +531,8 @@ class ApiKeyDataStore(private val context: Context) {
             ),
             leaderboardAvatarColor = LeaderboardPreferences.clampAvatarIndex(
                 prefs[leaderboardAvatarColorPref] ?: 0
-            )
+            ),
+            newYear2026Unlocked = prefs[newYear2026UnlockedPref] ?: false
         )
     }
 }

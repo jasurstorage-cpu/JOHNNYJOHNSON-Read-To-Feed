@@ -159,6 +159,11 @@ interface ReadingRepository {
     ): QuizBonusEvent? = null
 
     /**
+     * Awards a bonus Spare Carrot streak freeze (e.g., from completing a limited event).
+     */
+    suspend fun awardSpareCarrot(timestampMillis: Long = System.currentTimeMillis()) {}
+
+    /**
      * Deletes a reading and cascaded questions.
      */
     suspend fun deleteReading(readingId: String)

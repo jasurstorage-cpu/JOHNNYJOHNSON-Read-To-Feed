@@ -218,7 +218,7 @@ object StudyProgressCalculator {
         val safeCookies = weeklyCookies.coerceAtLeast(0)
         val safeArticles = weeklyValidArticlesCount.coerceAtLeast(0)
         var streak = weeklyStreakCount.coerceAtLeast(0)
-        var carrots = spareCarrotsCount.coerceIn(0, MAX_SPARE_CARROTS)
+        var carrots = spareCarrotsCount.coerceAtLeast(0)
 
         if (lastResetWeekId.isEmpty() || lastResetWeekId == currentWeekId) {
             return WeeklyRolloverResult(
@@ -495,10 +495,27 @@ object StudyProgressCalculator {
     fun formatStageCookieProgress(
         totalCookies: Int,
         stage: RabbitGrowthStage,
-        language: AppLanguage
+        language: AppLanguage,
+        isStageGated: Boolean = false,
+        nextGateLevel: StageGateLevel? = null
     ): String {
         val safe = totalCookies.coerceAtLeast(0)
-        val target = stage.endCookies?.toString()
+        val end = stage.endCookies
+        if (isStageGated || (end != null && safe > end)) {
+            val gateLevel = nextGateLevel ?: when (stage) {
+                RabbitGrowthStage.STAGE_4_MARGIN_SAGE -> StageGateLevel.TOPIK_5_6
+                else -> StageGateLevel.TOPIK_4_PLUS
+            }
+            val gateTag = when (gateLevel) {
+                StageGateLevel.TOPIK_4_PLUS -> "4급+"
+                StageGateLevel.TOPIK_5_6 -> "5–6급"
+            }
+            return when (language) {
+                AppLanguage.ENGLISH -> "$safe cookies · gate pending"
+                AppLanguage.RUSSIAN -> "$safe печ. · нужен тест $gateTag"
+            }
+        }
+        val target = end?.toString()
             ?: "${RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies}+"
         return when (language) {
             AppLanguage.ENGLISH -> "$safe / $target cookies"

@@ -25,7 +25,8 @@ class StudyTimeRecorder(
     private val readingRepository: ReadingRepository,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
-    private val onCookiesAwarded: (() -> Unit)? = null
+    private val onCookiesAwarded: (() -> Unit)? = null,
+    private val onLegitimateBonusCookiesAwarded: (suspend (bonusCookies: Int, timestampMillis: Long) -> Unit)? = null
 ) {
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + serialDispatcher)
@@ -84,6 +85,10 @@ class StudyTimeRecorder(
                 if (reviewBonus != null) {
                     _latestQuizBonusEvent.update { reviewBonus }
                     if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                        onLegitimateBonusCookiesAwarded?.invoke(
+                            reviewBonus.bonusCookies,
+                            reviewBonus.timestampMs
+                        )
                         onCookiesAwarded?.invoke()
                     }
                 }
@@ -109,6 +114,10 @@ class StudyTimeRecorder(
                 if (reviewBonus != null) {
                     _latestQuizBonusEvent.update { reviewBonus }
                     if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                        onLegitimateBonusCookiesAwarded?.invoke(
+                            reviewBonus.bonusCookies,
+                            reviewBonus.timestampMs
+                        )
                         onCookiesAwarded?.invoke()
                     }
                 }
@@ -137,6 +146,10 @@ class StudyTimeRecorder(
                 if (bonusEvent != null) {
                     _latestQuizBonusEvent.update { bonusEvent }
                     if (!bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {
+                        onLegitimateBonusCookiesAwarded?.invoke(
+                            bonusEvent.bonusCookies,
+                            bonusEvent.timestampMs
+                        )
                         onCookiesAwarded?.invoke()
                     }
                 }

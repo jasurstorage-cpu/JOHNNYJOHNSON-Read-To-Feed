@@ -44,6 +44,7 @@ import com.example.R
 import com.example.ui.common.ChangelogBulletList
 import com.example.ui.common.ChangelogData
 import com.example.ui.theme.FestivePineSprig
+import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -82,6 +83,7 @@ fun AboutScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            FestiveTopGarland()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

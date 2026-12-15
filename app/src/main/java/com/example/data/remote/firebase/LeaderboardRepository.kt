@@ -50,7 +50,8 @@ data class LeaderboardEntry(
     val streakDays: Int = 0,
     val bunnyStage: Int = 1,
     val weekId: String = "",
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val newYear2026Unlocked: Boolean = false
 ) {
     fun toFirestoreMap(): Map<String, Any> = mapOf(
         "uid" to uid,
@@ -63,7 +64,8 @@ data class LeaderboardEntry(
         "streakDays" to streakDays,
         "bunnyStage" to bunnyStage,
         "weekId" to weekId,
-        "updatedAt" to updatedAt
+        "updatedAt" to updatedAt,
+        "newYear2026Unlocked" to newYear2026Unlocked
     )
 
     companion object {
@@ -98,7 +100,8 @@ private data class SyncPayloadSignature(
     val totalCookies: Int,
     val streakDays: Int,
     val bunnyStage: Int,
-    val weekId: String
+    val weekId: String,
+    val newYear2026Unlocked: Boolean
 )
 
 /**
@@ -575,7 +578,8 @@ class LeaderboardRepository(
         totalCookies = totalCookies,
         streakDays = streakDays,
         bunnyStage = bunnyStage,
-        weekId = weekId
+        weekId = weekId,
+        newYear2026Unlocked = newYear2026Unlocked
     )
 
     companion object {
@@ -627,7 +631,8 @@ class LeaderboardRepository(
                 streakDays = summary.currentStreakDays.coerceAtLeast(0),
                 bunnyStage = (summary.stage.index + 1).coerceIn(1, 5),
                 weekId = currentWeekId,
-                updatedAt = nowMillis.coerceAtLeast(0L)
+                updatedAt = nowMillis.coerceAtLeast(0L),
+                newYear2026Unlocked = prefs.newYear2026Unlocked
             )
         }
 
@@ -676,7 +681,8 @@ class LeaderboardRepository(
                 streakDays = streakDays,
                 bunnyStage = bunnyStage,
                 weekId = docWeekId,
-                updatedAt = updatedAt
+                updatedAt = updatedAt,
+                newYear2026Unlocked = doc.getBoolean("newYear2026Unlocked") ?: false
             )
         }
     }
