@@ -47,8 +47,8 @@ class GeminiHttpException(
 
 /**
  * Network client for the 2-Agent Gemini architecture with automatic multi-model fallback:
- * - Agent 1 (`gemini-3.8-flash` -> `gemini-3.6-flash` -> `gemini-3.5-flash-lite`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
- * - Agent 2 (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` -> `gemini-3.6-flash`): post-quiz academic explanations + batch word translations
+ * - Agent 1 (`gemini-2.5-flash` -> `gemini-2.5-flash-lite` -> `gemini-2.0-flash`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
+ * - Agent 2 (`gemini-2.5-flash-lite` -> `gemini-2.5-flash` -> `gemini-2.0-flash-lite`): post-quiz academic explanations + batch word translations
  */
 class GeminiApiClient(
     private val apiKeyDataStore: ApiKeyDataStore? = null,
@@ -173,7 +173,7 @@ class GeminiApiClient(
     /**
      * Agent 2 (Post-Session Analyzer):
      * Accepts client-side pre-graded question data (isCorrect, score) and highlighted words,
-     * calls `gemini-3.5-flash-lite` once in a single batch, and returns concise explanations
+     * calls `gemini-2.5-flash-lite` once in a single batch, and returns concise explanations
      * in [targetLanguage] plus batch-translated vocabulary.
      */
     suspend fun analyzeSessionWithAgent2(
@@ -302,14 +302,16 @@ class GeminiApiClient(
             val hasNext = index < models.lastIndex
             try {
                 val response = block(model)
-                if (response.code() in TRANSIENT_HTTP_CODES && hasNext) {
+                if (response.code() in FALLBACK_HTTP_CODES && hasNext) {
                     val nextModel = models[index + 1]
                     Log.w(
                         tag,
-                        "$agentLabel HTTP ${response.code()} on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                        "$agentLabel HTTP ${response.code()} on $model; falling back to $nextModel"
                     )
                     onModelFallback?.invoke(nextModel)
-                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                    if (response.code() != 404 && fallbackDelayMs > 0L) {
+                        delay(fallbackDelayMs)
+                    }
                     continue
                 }
                 return model to response
@@ -393,19 +395,20 @@ class GeminiApiClient(
     }
 
     companion object {
-        const val AGENT_1_MODEL = "gemini-3.8-flash"
-        const val AGENT_2_MODEL = "gemini-3.5-flash-lite"
+        const val AGENT_1_MODEL = "gemini-2.5-flash"
+        const val AGENT_2_MODEL = "gemini-2.5-flash-lite"
         val AGENT_1_FALLBACK_MODELS: List<String> = listOf(
-            "gemini-3.8-flash",
-            "gemini-3.6-flash",
-            "gemini-3.5-flash-lite"
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.0-flash"
         )
         val AGENT_2_FALLBACK_MODELS: List<String> = listOf(
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-3.6-flash"
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.0-flash-lite"
         )
         val TRANSIENT_HTTP_CODES: Set<Int> = setOf(429, 503)
+        val FALLBACK_HTTP_CODES: Set<Int> = setOf(404, 429, 503)
         const val FALLBACK_DELAY_MS = 1000L
         private const val AGENT_1_MAX_OUTPUT_TOKENS = 8192
     }

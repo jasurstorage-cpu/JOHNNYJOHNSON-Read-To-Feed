@@ -188,15 +188,17 @@ class ReadingRepositoryImpl(
         val weekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
         val todayDate = LocalDayUtil.studyDayDateString(timestampMillis)
         val yesterdayDate = LocalDayUtil.yesterdayStudyDayDateString(timestampMillis)
-        studyStatsDao?.addStudySeconds(
-            deltaSeconds = deltaSeconds,
-            currentWeekId = weekId,
-            todayDate = todayDate,
-            yesterdayDate = yesterdayDate,
-            updatedAt = timestampMillis
-        )
-        if (!readingId.isNullOrBlank()) {
-            readingDao.addReadingStudySeconds(readingId, deltaSeconds)
+        runInTransaction {
+            studyStatsDao?.addStudySeconds(
+                deltaSeconds = deltaSeconds,
+                currentWeekId = weekId,
+                todayDate = todayDate,
+                yesterdayDate = yesterdayDate,
+                updatedAt = timestampMillis
+            )
+            if (!readingId.isNullOrBlank()) {
+                readingDao.addReadingStudySeconds(readingId, deltaSeconds)
+            }
         }
     }
 
@@ -310,6 +312,13 @@ class ReadingRepositoryImpl(
             readingDao.addReadingReviewSeconds(readingId, deltaSeconds)
             if (!hasInteracted) return@runInTransaction
 
+            val existingStats = statsDao.getStats()
+            val rolledBack = StudyProgressCalculator.isClockRolledBack(
+                nowMillis = timestampMillis,
+                maxObservedEpochMillis = existingStats?.maxObservedEpochMillis ?: 0L
+            )
+            if (rolledBack) return@runInTransaction
+
             val newlyClaimed = readingDao.claimReviewBonusIfEligible(
                 id = readingId,
                 minSeconds = StudyProgressCalculator.REVIEW_BONUS_MIN_SECONDS
@@ -320,6 +329,7 @@ class ReadingRepositoryImpl(
                 bonusCookies = StudyProgressCalculator.REVIEW_BONUS_COOKIES,
                 incrementArticlesRead = false,
                 currentWeekId = currentWeekId,
+                isClockRolledBack = false,
                 updatedAt = timestampMillis
             )
             emittedEvent = QuizBonusEvent(
@@ -338,7 +348,7 @@ class ReadingRepositoryImpl(
         totalQuestions: Int,
         timestampMillis: Long
     ): QuizBonusEvent? {
-        if (readingId.isBlank() || totalQuestions <= 0 || correctCount < 10 || correctCount != totalQuestions) {
+        if (readingId.isBlank() || totalQuestions <= 0 || correctCount != totalQuestions) {
             return null
         }
         val statsDao = studyStatsDao ?: return null
@@ -346,6 +356,16 @@ class ReadingRepositoryImpl(
         val currentWeekId = LocalDayUtil.studyIsoWeekId(timestampMillis)
 
         runInTransaction {
+            val actualQuestionCount = questionDao.getQuestionCountForReadingOnce(readingId)
+            if (actualQuestionCount <= 0 || correctCount != actualQuestionCount) {
+                return@runInTransaction
+            }
+            val existingStats = statsDao.getStats()
+            val rolledBack = StudyProgressCalculator.isClockRolledBack(
+                nowMillis = timestampMillis,
+                maxObservedEpochMillis = existingStats?.maxObservedEpochMillis ?: 0L
+            )
+            if (rolledBack) return@runInTransaction
             if (!readingDao.hasAnyExplanation(readingId)) return@runInTransaction
             val newlyClaimed = readingDao.claimReviewBonusNow(readingId) > 0
             if (!newlyClaimed) return@runInTransaction
@@ -354,6 +374,7 @@ class ReadingRepositoryImpl(
                 bonusCookies = StudyProgressCalculator.REVIEW_BONUS_COOKIES,
                 incrementArticlesRead = false,
                 currentWeekId = currentWeekId,
+                isClockRolledBack = false,
                 updatedAt = timestampMillis
             )
             emittedEvent = QuizBonusEvent(
@@ -371,7 +392,8 @@ class ReadingRepositoryImpl(
         studyStatsDao?.awardSpareCarrot(
             delta = 1,
             currentWeekId = currentWeekId,
-            updatedAt = timestampMillis
+            updatedAt = timestampMillis,
+            idempotencyKey = StudyStatsDao.NEW_YEAR_2026_SPARE_CARROT_KEY
         )
     }
 

@@ -69,8 +69,9 @@
     <string name="cookie_jar_stage_ladder_title">ЭТАПЫ РОСТА</string>
     <string name="cookie_jar_stage_active">Текущий</string>
     <string name="cookie_jar_stage_completed">Пройден</string>
+    <string name="cookie_jar_stage_threshold_cookies">%1$s печенек</string>
     <string name="cookie_jar_how_it_works_title">Как это работает</string>
-    <string name="cookie_jar_gate_hint_4plus">Пройдите ещё %1$d ст. TOPIK 4+ (≥6/10), чтобы открыть Мудреца полей</string>
+    <string name="cookie_jar_gate_hint_4plus">Пройдите ещё %1$d ст. TOPIK 4+ (≥6/10), чтобы открыть Хранителя полей</string>
     <string name="cookie_jar_gate_hint_56">Пройдите ещё %1$d ст. TOPIK 5–6 (≥6/10), чтобы открыть Лунного архивариуса</string>
     <string name="cookie_jar_golden_carrots">Золотые морковки: %1$d</string>
     <string name="cookie_jar_spare_carrots">Запасные морковки: %1$d/2</string>
@@ -340,7 +341,12 @@
     <string name="leaderboard_you_badge">Вы</string>
     <string name="leaderboard_rank_badge">#%1$d</string>
     <string name="leaderboard_rank_outside">30+</string>
-    <string name="leaderboard_cookies_unit">%1$d печ.</string>
+    <plurals name="leaderboard_cookies_unit">
+        <item quantity="one">%1$d печ.</item>
+        <item quantity="few">%1$d печ.</item>
+        <item quantity="many">%1$d печ.</item>
+        <item quantity="other">%1$d печ.</item>
+    </plurals>
     <string name="leaderboard_profile_title">Профиль читателя</string>
     <string name="leaderboard_own_profile_title">Мой профиль</string>
     <string name="leaderboard_stat_this_week">Эта неделя</string>
@@ -415,11 +421,14 @@
     <string name="leaderboard_reset_hours_minutes">%1$d ч. %2$d мин.</string>
     <string name="leaderboard_reset_minutes">%1$d мин.</string>
     <string name="leaderboard_row_meta">Ст. %1$d · 🔥 %2$d дн.</string>
-    <string name="leaderboard_row_tied_with">Наравне с #%1$d</string>
+    <string name="leaderboard_row_tied_with">Делит #%1$d</string>
     <string name="leaderboard_footer_leading">Вы в лидерах недели · До цели %1$d печ.</string>
     <string name="leaderboard_footer_chasing">До #1 осталось %1$d печ. · До цели %2$d печ.</string>
     <string name="leaderboard_footer_goal_reached">Цель недели достигнута · %1$d печ.</string>
     <string name="leaderboard_footer_encourage">Читайте вместе каждую неделю · До цели %1$d печ.</string>
+    <string name="leaderboard_footer_all_time_leading">#1 за всё время · Накоплено %1$d печ.</string>
+    <string name="leaderboard_footer_all_time_chasing">До #1 за всё время %1$d печ. · У вас %2$d печ.</string>
+    <string name="leaderboard_footer_all_time_encourage">Каждая печенька остаётся · Всего %1$d печ.</string>
     <string name="leaderboard_invite_cta">Пригласить друзей к чтению →</string>
     <string name="leaderboard_invite_chooser_title">Пригласить друзей</string>
     <string name="leaderboard_invite_share_message">Присоединяйтесь к нашему еженедельному рейтингу чтения на корейском — собираем печеньки вместе!</string>
@@ -434,11 +443,47 @@
     <string name="leaderboard_rivalry_reader_stage">Читатель: Ст. %1$d</string>
     <string name="leaderboard_rivalry_vs">vs</string>
     <string name="leaderboard_rivalry_callout_tied">Ноздря в ноздрю — кто заберёт первую печеньку сегодня?</string>
-    <string name="leaderboard_rivalry_callout_close">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</string>
-    <string name="leaderboard_rivalry_callout_far">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</string>
-    <string name="leaderboard_rivalry_callout_leading">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</string>
+    <plurals name="leaderboard_rivalry_callout_close">
+        <item quantity="one">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</item>
+        <item quantity="few">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</item>
+        <item quantity="many">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</item>
+        <item quantity="other">Всего %1$d печ. до обгона — одна статья с бонусом за темп всё решит</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_callout_far">
+        <item quantity="one">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</item>
+        <item quantity="few">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</item>
+        <item quantity="many">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</item>
+        <item quantity="other">Соперник ушёл на +%1$d печ. Удерживайте стрик, чтобы догнать</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_callout_leading">
+        <item quantity="one">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</item>
+        <item quantity="few">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</item>
+        <item quantity="many">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</item>
+        <item quantity="other">Вы впереди на +%1$d печ. Закрепите отрыв сегодня</item>
+    </plurals>
+    <string name="leaderboard_rivalry_all_time_callout_tied">Ничья за всё время — дочитайте статью, чтобы выйти вперёд</string>
+    <plurals name="leaderboard_rivalry_all_time_callout_close">
+        <item quantity="one">Всего %1$d печ. до обгона за всё время — одна статья решит исход</item>
+        <item quantity="few">Всего %1$d печ. до обгона за всё время — одна статья решит исход</item>
+        <item quantity="many">Всего %1$d печ. до обгона за всё время — одна статья решит исход</item>
+        <item quantity="other">Всего %1$d печ. до обгона за всё время — одна статья решит исход</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_all_time_callout_far">
+        <item quantity="one">Соперник впереди за всё время на +%1$d печ. Пополняйте архив</item>
+        <item quantity="few">Соперник впереди за всё время на +%1$d печ. Пополняйте архив</item>
+        <item quantity="many">Соперник впереди за всё время на +%1$d печ. Пополняйте архив</item>
+        <item quantity="other">Соперник впереди за всё время на +%1$d печ. Пополняйте архив</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_all_time_callout_leading">
+        <item quantity="one">Вы впереди за всё время на +%1$d печ. Закрепите рекорд</item>
+        <item quantity="few">Вы впереди за всё время на +%1$d печ. Закрепите рекорд</item>
+        <item quantity="many">Вы впереди за всё время на +%1$d печ. Закрепите рекорд</item>
+        <item quantity="other">Вы впереди за всё время на +%1$d печ. Закрепите рекорд</item>
+    </plurals>
     <string name="leaderboard_rivalry_cta_pass">К чтению — обогнать</string>
     <string name="leaderboard_rivalry_cta_keep_lead">К чтению — удержать отрыв</string>
+    <string name="leaderboard_rivalry_all_time_cta_pass">К чтению — подняться</string>
+    <string name="leaderboard_rivalry_all_time_cta_keep_lead">К чтению — укрепить счёт</string>
     <string name="leaderboard_rivalry_self_note">Ваш профиль в рейтинге</string>
 
     <!-- Панель администратора, объявления и техработы -->

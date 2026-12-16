@@ -260,6 +260,7 @@ interface StudyStatsDao {
         if (safeBonus == 0 &&
             !incrementArticlesRead &&
             newFirstBiteDate.isNullOrBlank() &&
+            incrementTopik3BonusDate.isNullOrBlank() &&
             !recordValidWeeklyArticle &&
             !incrementLevel4Plus &&
             !incrementLevel56
@@ -379,21 +380,41 @@ interface StudyStatsDao {
     suspend fun awardSpareCarrot(
         delta: Int = 1,
         currentWeekId: String = "",
-        updatedAt: Long = System.currentTimeMillis()
+        updatedAt: Long = System.currentTimeMillis(),
+        idempotencyKey: String? = null
     ) {
         if (delta <= 0) return
+        if (!idempotencyKey.isNullOrBlank()) {
+            val inserted = insertImportedBackupIfAbsent(
+                ImportedBackupEntity(
+                    backupKey = idempotencyKey,
+                    importedAt = updatedAt
+                )
+            )
+            if (inserted == -1L) return
+        }
         val existing = getStats() ?: StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
             totalCookies = StudyProgressCalculator.WELCOME_BITE_COOKIES,
             lastResetWeekId = currentWeekId,
             maxObservedEpochMillis = updatedAt
         )
+        val effectiveCap = if (idempotencyKey == NEW_YEAR_2026_SPARE_CARROT_KEY) {
+            StudyProgressCalculator.MAX_SPARE_CARROTS + 1
+        } else {
+            StudyProgressCalculator.MAX_SPARE_CARROTS
+        }
         upsert(
             existing.copy(
                 id = StudyStatsEntity.SINGLETON_ID,
-                spareCarrotsCount = existing.spareCarrotsCount.coerceAtLeast(0) + delta,
+                spareCarrotsCount = (existing.spareCarrotsCount.coerceAtLeast(0) + delta)
+                    .coerceAtMost(effectiveCap),
                 updatedAt = updatedAt
             )
         )
+    }
+
+    companion object {
+        const val NEW_YEAR_2026_SPARE_CARROT_KEY = "system_reward:ny_2026_spare_carrot"
     }
 }

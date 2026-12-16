@@ -19,8 +19,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 enum class WordSaveFeedbackType {
     SAVED,
@@ -60,6 +63,9 @@ class ReaderViewModel(
     private val selectedAnswers = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val isSheetExpanded = MutableStateFlow(false)
     private val hasRecordedActiveSession = AtomicBoolean(false)
+    private val progressSaveMutex = Mutex()
+    private val vocabSaveMutex = Mutex()
+    private val feedbackEventSeq = AtomicLong(0L)
     @Volatile
     private var latestPersistedAnswers: Map<String, Int> = emptyMap()
 
@@ -105,18 +111,22 @@ class ReaderViewModel(
         val currentPersisted = latestPersistedAnswers.ifEmpty {
             state?.selectedAnswers.orEmpty()
         }
-        val mergedAnswers = selectedAnswers.updateAndGet { current ->
+        selectedAnswers.update { current ->
             currentPersisted + current + (questionId to optionIndex)
         }
-        val score = state?.questions?.count { q ->
-            mergedAnswers[q.id] == q.correctAnswer
-        } ?: 0
         viewModelScope.launch {
-            readingRepository.saveUserProgress(
-                readingId = readingId,
-                answers = mergedAnswers,
-                score = score
-            )
+            progressSaveMutex.withLock {
+                val latestState = uiState.value as? ReaderUiState.Success
+                val answersSnapshot = latestPersistedAnswers + selectedAnswers.value
+                val score = (latestState?.questions ?: state?.questions)?.count { q ->
+                    answersSnapshot[q.id] == q.correctAnswer
+                } ?: 0
+                readingRepository.saveUserProgress(
+                    readingId = readingId,
+                    answers = answersSnapshot,
+                    score = score
+                )
+            }
             recordActiveReadingSession()
         }
     }
@@ -148,36 +158,42 @@ class ReaderViewModel(
         val cleanWord = word.trim()
         if (cleanWord.isBlank()) return
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val alreadyExists = repo.existsForReading(readingId, cleanWord)
-            if (alreadyExists) {
+            var savedNew = false
+            vocabSaveMutex.withLock {
+                val now = System.currentTimeMillis()
+                val alreadyExists = repo.existsForReading(readingId, cleanWord)
+                if (alreadyExists) {
+                    _wordSaveFeedback.value = WordSaveFeedback(
+                        type = WordSaveFeedbackType.ALREADY_SAVED,
+                        eventId = feedbackEventSeq.incrementAndGet()
+                    )
+                    return@launch
+                }
+                repo.saveVocabulary(
+                    Vocabulary(
+                        id = "vocab-${UUID.randomUUID()}",
+                        word = cleanWord,
+                        translation = "",
+                        transcription = "",
+                        example = contextSentence.trim(),
+                        exampleTranslation = "",
+                        translationStatus = TranslationStatus.NotTranslated,
+                        learningStatus = LearningStatus.NotStarted,
+                        exportStatus = ExportStatus.NeedsExport,
+                        sourceReadingId = readingId,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+                savedNew = true
                 _wordSaveFeedback.value = WordSaveFeedback(
-                    type = WordSaveFeedbackType.ALREADY_SAVED,
-                    eventId = now
+                    type = WordSaveFeedbackType.SAVED,
+                    eventId = feedbackEventSeq.incrementAndGet()
                 )
-                return@launch
             }
-            repo.saveVocabulary(
-                Vocabulary(
-                    id = "vocab-${UUID.randomUUID()}",
-                    word = cleanWord,
-                    translation = "",
-                    transcription = "",
-                    example = contextSentence.trim(),
-                    exampleTranslation = "",
-                    translationStatus = TranslationStatus.NotTranslated,
-                    learningStatus = LearningStatus.NotStarted,
-                    exportStatus = ExportStatus.NeedsExport,
-                    sourceReadingId = readingId,
-                    createdAt = now,
-                    updatedAt = now
-                )
-            )
-            _wordSaveFeedback.value = WordSaveFeedback(
-                type = WordSaveFeedbackType.SAVED,
-                eventId = now
-            )
-            recordActiveReadingSession()
+            if (savedNew) {
+                recordActiveReadingSession()
+            }
         }
     }
 

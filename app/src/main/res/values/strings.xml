@@ -67,6 +67,7 @@
     <string name="cookie_jar_stage_ladder_title">STAGE LADDER</string>
     <string name="cookie_jar_stage_active">Current</string>
     <string name="cookie_jar_stage_completed">Completed</string>
+    <string name="cookie_jar_stage_threshold_cookies">%1$s cookies</string>
     <string name="cookie_jar_how_it_works_title">How it works</string>
     <string name="cookie_jar_gate_hint_4plus">Complete %1$d more TOPIK 4+ article(s) (≥6/10) to unlock Margin Sage</string>
     <string name="cookie_jar_gate_hint_56">Complete %1$d more TOPIK 5–6 article(s) (≥6/10) to unlock Moonlight Archivist</string>
@@ -332,7 +333,10 @@
     <string name="leaderboard_you_badge">You</string>
     <string name="leaderboard_rank_badge">#%1$d</string>
     <string name="leaderboard_rank_outside">30+</string>
-    <string name="leaderboard_cookies_unit">%1$d cookies</string>
+    <plurals name="leaderboard_cookies_unit">
+        <item quantity="one">%1$d cookie</item>
+        <item quantity="other">%1$d cookies</item>
+    </plurals>
     <string name="leaderboard_profile_title">Reader Profile</string>
     <string name="leaderboard_own_profile_title">My Profile</string>
     <string name="leaderboard_stat_this_week">This Week</string>
@@ -405,11 +409,14 @@
     <string name="leaderboard_reset_hours_minutes">%1$dh %2$dm</string>
     <string name="leaderboard_reset_minutes">%1$dm</string>
     <string name="leaderboard_row_meta">Stage %1$d · 🔥 %2$dd</string>
-    <string name="leaderboard_row_tied_with">Tied with #%1$d</string>
+    <string name="leaderboard_row_tied_with">Tied at #%1$d</string>
     <string name="leaderboard_footer_leading">Leading this week · %1$d cookies to goal</string>
     <string name="leaderboard_footer_chasing">%1$d cookies behind #1 · %2$d to goal</string>
     <string name="leaderboard_footer_goal_reached">Weekly goal reached · %1$d cookies earned</string>
     <string name="leaderboard_footer_encourage">Read together each week · %1$d cookies to goal</string>
+    <string name="leaderboard_footer_all_time_leading">All-time #1 · %1$d total cookies earned</string>
+    <string name="leaderboard_footer_all_time_chasing">%1$d total cookies behind #1 · %2$d earned</string>
+    <string name="leaderboard_footer_all_time_encourage">Every cookie lasts · %1$d total cookies earned</string>
     <string name="leaderboard_invite_cta">Invite friends to read →</string>
     <string name="leaderboard_invite_chooser_title">Invite friends to read</string>
     <string name="leaderboard_invite_share_message">Join me on the weekly Korean reading leaderboard and earn study cookies together!</string>
@@ -424,11 +431,35 @@
     <string name="leaderboard_rivalry_reader_stage">Reader: Stage %1$d</string>
     <string name="leaderboard_rivalry_vs">vs</string>
     <string name="leaderboard_rivalry_callout_tied">Neck and neck — who grabs today’s first bite?</string>
-    <string name="leaderboard_rivalry_callout_close">Only %1$d cookies behind — one timed read closes the gap</string>
-    <string name="leaderboard_rivalry_callout_far">+%1$d cookies ahead. Keep your streak alive to catch up</string>
-    <string name="leaderboard_rivalry_callout_leading">You lead by +%1$d cookies. Lock in your lead today</string>
+    <plurals name="leaderboard_rivalry_callout_close">
+        <item quantity="one">Only %1$d cookie behind — one timed read closes the gap</item>
+        <item quantity="other">Only %1$d cookies behind — one timed read closes the gap</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_callout_far">
+        <item quantity="one">+%1$d cookie ahead. Keep your streak alive to catch up</item>
+        <item quantity="other">+%1$d cookies ahead. Keep your streak alive to catch up</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_callout_leading">
+        <item quantity="one">You lead by +%1$d cookie. Lock in your lead today</item>
+        <item quantity="other">You lead by +%1$d cookies. Lock in your lead today</item>
+    </plurals>
+    <string name="leaderboard_rivalry_all_time_callout_tied">Tied all-time — finish one read to pull ahead</string>
+    <plurals name="leaderboard_rivalry_all_time_callout_close">
+        <item quantity="one">Only %1$d cookie behind all-time — one read closes the gap</item>
+        <item quantity="other">Only %1$d cookies behind all-time — one read closes the gap</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_all_time_callout_far">
+        <item quantity="one">+%1$d cookie ahead all-time. Keep building your archive</item>
+        <item quantity="other">+%1$d cookies ahead all-time. Keep building your archive</item>
+    </plurals>
+    <plurals name="leaderboard_rivalry_all_time_callout_leading">
+        <item quantity="one">You lead all-time by +%1$d cookie. Extend your total</item>
+        <item quantity="other">You lead all-time by +%1$d cookies. Extend your total</item>
+    </plurals>
     <string name="leaderboard_rivalry_cta_pass">Read to pass</string>
     <string name="leaderboard_rivalry_cta_keep_lead">Read to keep lead</string>
+    <string name="leaderboard_rivalry_all_time_cta_pass">Read to climb all-time</string>
+    <string name="leaderboard_rivalry_all_time_cta_keep_lead">Read to extend total</string>
     <string name="leaderboard_rivalry_self_note">Your leaderboard profile</string>
 
     <!-- Admin Panel, Banners & Maintenance -->

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -31,6 +32,8 @@ import com.example.R
 
 val FestiveGoldWarmCharcoal = Color(0xFFC89D54)
 val FestiveGoldCrispCream = Color(0xFF9C7434)
+private val CONSTELLATION_NODE_X = floatArrayOf(0.09f, 0.23f, 0.38f, 0.62f, 0.78f, 0.91f)
+private val CONSTELLATION_NODE_Y = floatArrayOf(0.24f, 0.14f, 0.29f, 0.13f, 0.26f, 0.15f)
 
 @Composable
 @ReadOnlyComposable
@@ -83,6 +86,16 @@ fun FestiveConstellationBackdrop(
     val linePath = remember { Path() }
     val starPaths = remember { List(4) { Path() } }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val lineStroke = remember(density) {
+        val dash = with(density) { 3.dp.toPx() }
+        Stroke(
+            width = with(density) { 0.9.dp.toPx() },
+            cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 1.4f), 0f)
+        )
+    }
+    val nodeRadiusPx = remember(density) { with(density) { 1.6.dp.toPx() } }
 
     Canvas(
         modifier = modifier
@@ -102,36 +115,23 @@ fun FestiveConstellationBackdrop(
         if (cachedSize.width <= 0 || cachedSize.height <= 0) return@Canvas
         val w = size.width
         val h = size.height
-        val dash = 3f * density
 
         drawPath(
             path = linePath,
             color = lineColor,
-            style = Stroke(
-                width = 0.9f * density,
-                cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 1.4f), 0f)
-            )
+            style = lineStroke
         )
 
-        val nodes = listOf(
-            0.09f to 0.24f,
-            0.23f to 0.14f,
-            0.38f to 0.29f,
-            0.62f to 0.13f,
-            0.78f to 0.26f,
-            0.91f to 0.15f
-        )
-        nodes.forEach { (xf, yf) ->
+        for (i in CONSTELLATION_NODE_X.indices) {
             drawCircle(
                 color = starColor,
-                radius = 1.6f * density,
-                center = Offset(w * xf, h * yf)
+                radius = nodeRadiusPx,
+                center = Offset(w * CONSTELLATION_NODE_X[i], h * CONSTELLATION_NODE_Y[i])
             )
         }
 
-        starPaths.forEach { sp ->
-            drawPath(path = sp, color = starColor, style = Fill)
+        for (i in starPaths.indices) {
+            drawPath(path = starPaths[i], color = starColor, style = Fill)
         }
     }
 }

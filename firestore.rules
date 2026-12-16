@@ -15,13 +15,82 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/banned_users/$(uid));
     }
 
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidLeaderboardEntry(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'bio',
+          'avatarIcon',
+          'avatarColor',
+          'weeklyCookies',
+          'totalCookies',
+          'streakDays',
+          'bunnyStage',
+          'weekId',
+          'updatedAt',
+          'newYear2026Unlocked'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'bio',
+          'avatarIcon',
+          'avatarColor',
+          'weeklyCookies',
+          'totalCookies',
+          'streakDays',
+          'bunnyStage',
+          'weekId',
+          'updatedAt',
+          'newYear2026Unlocked'
+        ]) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidId(uid) &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 32 &&
+        data.bio is string &&
+        data.bio.size() <= 80 &&
+        data.avatarIcon is int &&
+        data.avatarIcon >= 0 &&
+        data.avatarIcon <= 5 &&
+        data.avatarColor is int &&
+        data.avatarColor >= 0 &&
+        data.avatarColor <= 5 &&
+        data.weeklyCookies is int &&
+        data.weeklyCookies >= 0 &&
+        data.weeklyCookies <= 1000000 &&
+        data.totalCookies is int &&
+        data.totalCookies >= data.weeklyCookies &&
+        data.totalCookies <= 10000000 &&
+        data.streakDays is int &&
+        data.streakDays >= 0 &&
+        data.streakDays <= 36500 &&
+        data.bunnyStage is int &&
+        data.bunnyStage >= 1 &&
+        data.bunnyStage <= 5 &&
+        data.weekId is string &&
+        data.weekId.size() <= 16 &&
+        data.updatedAt is int &&
+        data.updatedAt >= 0 &&
+        data.newYear2026Unlocked is bool;
+    }
+
     // Server-managed admin roster (provisioned in Firebase Console / Admin SDK only)
     match /admins/{uid} {
       allow get: if isSignedIn() && request.auth.uid == uid;
       allow list, write: if false;
     }
 
-    // Remote app configuration documents (announcement, maintenance, update, weekly_challenge)
+    // Remote app configuration documents (announcement, maintenance, update, weekly_challenge, new_year_event)
     match /app_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -36,12 +105,19 @@ service cloud.firestore {
     // Leaderboard entries
     match /leaderboard/{uid} {
       allow read: if true;
-      allow create, update: if isAdmin() || (
-        isSignedIn() &&
-        request.auth.uid == uid &&
-        !isBanned(uid)
+      allow create, update: if isValidLeaderboardEntry(request.resource.data, uid) && (
+        isAdmin() || (
+          isSignedIn() &&
+          request.auth.uid == uid &&
+          !isBanned(uid)
+        )
       );
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+    }
+
+    // Explicit default-deny fallback for all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

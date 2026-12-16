@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -119,9 +120,16 @@ fun LeaderboardAvatarBadge(
                 center = center
             )
 
-            // Concentric 1.5.dp inner ring
-            val innerRingStrokePx = 1.5.dp.toPx()
-            val innerRingRadius = (radius * 0.855f).coerceAtLeast(1f)
+            // Concentric inner ring scaled smoothly for compact badges (e.g. 26.dp) and separated from golden ring
+            val scale = (diameter / 34.dp.toPx()).coerceAtLeast(0.5f)
+            val goldStrokePx = (1.5.dp.toPx() * scale).coerceIn(1.0.dp.toPx(), 2.4.dp.toPx())
+            val innerRingStrokePx = (1.5.dp.toPx() * scale).coerceIn(0.85.dp.toPx(), 2.2.dp.toPx())
+            val ringGapPx = (1.25.dp.toPx() * scale).coerceAtLeast(1.0.dp.toPx())
+            val innerRingRadius = if (hasGoldenRing) {
+                (radius - goldStrokePx - ringGapPx - innerRingStrokePx / 2f).coerceAtLeast(1f)
+            } else {
+                (radius * 0.855f).coerceAtLeast(1f)
+            }
             drawCircle(
                 color = LeaderboardEmblemInk,
                 radius = innerRingRadius,
@@ -139,7 +147,6 @@ fun LeaderboardAvatarBadge(
             }
 
             if (hasGoldenRing) {
-                val goldStrokePx = 1.5.dp.toPx()
                 drawCircle(
                     color = goldenRingColor,
                     radius = (radius - goldStrokePx / 2f).coerceAtLeast(1f),
@@ -150,7 +157,9 @@ fun LeaderboardAvatarBadge(
         }
 
         if (safeIcon == 1) {
-            val glyphFontSize = with(LocalDensity.current) { (size * 0.24f).toSp() }
+            val glyphFactor = if (size <= 28.dp) 0.25f else 0.24f
+            val glyphFontSize = with(LocalDensity.current) { (size * glyphFactor).toSp() }
+            @Suppress("DEPRECATION")
             BasicText(
                 text = "독서",
                 style = TextStyle(
@@ -158,7 +167,8 @@ fun LeaderboardAvatarBadge(
                     fontSize = glyphFontSize,
                     lineHeight = glyphFontSize,
                     fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
                 ),
                 maxLines = 1,
                 softWrap = false,

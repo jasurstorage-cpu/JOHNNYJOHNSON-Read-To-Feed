@@ -14,8 +14,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 
 /**
  * Static monochrome 4-point sparkle star cluster (Crisp Cream festive accent).
@@ -32,6 +34,11 @@ fun FestiveSparkleCluster(
 
     val mainStarPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val strokePx = remember(density) { with(density) { 1.25.dp.toPx() } }
+    val strokeStyle = remember(strokePx) {
+        Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
 
     Canvas(
         modifier = modifier
@@ -52,12 +59,11 @@ fun FestiveSparkleCluster(
         if (cachedSize.width <= 0 || cachedSize.height <= 0) return@Canvas
         val w = size.width
         val h = size.height
-        val strokePx = 1.25f * density
 
         drawPath(
             path = mainStarPath,
             color = color,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = strokeStyle
         )
 
         // Tiny companion 4-point cross accent at upper-right
@@ -94,6 +100,14 @@ fun FestiveTinyStar(
 
     val starPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val strokeStyle = remember(density) {
+        Stroke(
+            width = with(density) { 1.15.dp.toPx() },
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    }
 
     Canvas(
         modifier = modifier
@@ -116,7 +130,7 @@ fun FestiveTinyStar(
         drawPath(
             path = starPath,
             color = color,
-            style = Stroke(width = 1.15f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = strokeStyle
         )
     }
 }
@@ -135,6 +149,11 @@ fun FestivePineSprig(
 
     val sprigPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val strokePx = remember(density) { with(density) { 1.15.dp.toPx() } }
+    val strokeStyle = remember(strokePx) {
+        Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
 
     Canvas(
         modifier = modifier
@@ -152,11 +171,10 @@ fun FestivePineSprig(
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
     ) {
         if (cachedSize.width <= 0 || cachedSize.height <= 0) return@Canvas
-        val strokePx = 1.15f * density
         drawPath(
             path = sprigPath,
             color = color,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = strokeStyle
         )
 
         // Small 4-point cross star beside sprig tip

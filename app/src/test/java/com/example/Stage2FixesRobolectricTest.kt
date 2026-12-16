@@ -458,6 +458,34 @@ class Stage2FixesRobolectricTest {
         }
     }
 
+    @Test
+    fun apiKeyDataStoreEncryptsKeyOnDiskAndDoesNotPersistPlaintext() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val secretKey = "AIzaSy-ENCRYPTED-AT-REST-CHECK-42"
+
+        runBlocking(Dispatchers.IO) {
+            dataStore.saveApiKey(secretKey)
+            assertEquals(secretKey, dataStore.apiKeyFlow.first())
+            assertFalse(dataStore.hasPlaintextApiKeyStoredForTest())
+            val storedCipher = dataStore.encryptedApiKeyStoredValueForTest()
+            assertTrue("Stored key should use v1 AES-GCM prefix", storedCipher?.startsWith("v1:") == true)
+            assertFalse("Stored value must not contain plaintext key", storedCipher?.contains(secretKey) == true)
+
+            // Legacy plaintext migration removes plaintext key and encrypts in place
+            val legacyKey = "AIzaSy-LEGACY-PLAINTEXT-MIGRATE-99"
+            dataStore.seedLegacyPlaintextApiKeyForTest(legacyKey)
+            assertEquals(legacyKey, dataStore.apiKeyFlow.first())
+            assertFalse(dataStore.hasPlaintextApiKeyStoredForTest())
+            val migratedCipher = dataStore.encryptedApiKeyStoredValueForTest()
+            assertTrue("Migrated key should use v1 AES-GCM prefix", migratedCipher?.startsWith("v1:") == true)
+            assertFalse("Migrated value must not contain plaintext key", migratedCipher?.contains(legacyKey) == true)
+
+            dataStore.saveApiKey("")
+            assertEquals("", dataStore.apiKeyFlow.first())
+        }
+    }
+
     private fun waitForCondition(timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

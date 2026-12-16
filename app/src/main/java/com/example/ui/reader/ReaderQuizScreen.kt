@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -140,7 +144,9 @@ fun ReaderQuizScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
-    val selectionState = remember(currentReadingId) { ReaderSelectionState() }
+    val selectionState = rememberSaveable(currentReadingId, saver = ReaderSelectionState.Saver) {
+        ReaderSelectionState()
+    }
     var activeSessionSeconds by remember(currentReadingId, initialSessionSeconds) {
         mutableLongStateOf(initialSessionSeconds.coerceAtLeast(0L))
     }
@@ -181,7 +187,7 @@ fun ReaderQuizScreen(
         val density = LocalDensity.current
         val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val hasActiveQuestion = (uiState as? ReaderUiState.Success)?.currentQuestion != null
-        val handleHeight = if (hasActiveQuestion) 120.dp else 56.dp
+        val handleHeight = if (hasActiveQuestion) 136.dp else 56.dp
         val collapsedSheetHeight = handleHeight + navBarBottomPadding
         val expandedSheetHeight = (maxHeight * 0.60f).coerceAtLeast(collapsedSheetHeight + 240.dp)
         val maxTranslationPx = with(density) {
@@ -288,8 +294,12 @@ fun ReaderQuizScreen(
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 6.dp)
+                                .horizontalScroll(rememberScrollState())
                         ) {
                             ReaderStopwatchChip(
                                 secondsProvider = { activeSessionSeconds },
@@ -309,7 +319,8 @@ fun ReaderQuizScreen(
                                             fontWeight = FontWeight.SemiBold
                                         ),
                                         color = ReaderEditorialColors.Accent,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                     )
                                 }
                             }
@@ -349,7 +360,8 @@ fun ReaderQuizScreen(
                                                 } else {
                                                     ReaderEditorialColors.SecondaryText
                                                 },
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
                                             )
                                         }
                                     }
@@ -367,7 +379,8 @@ fun ReaderQuizScreen(
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = ReaderEditorialColors.Accent,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -454,11 +467,14 @@ fun ReaderQuizScreen(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
+                var isCompletingSession by remember(state.reading.id) { mutableStateOf(false) }
+
                 // GPU-only translationY via graphicsLayer
                 QuizBottomSheet(
                     state = state,
                     expandedHeight = expandedSheetHeight,
                     shouldComposeBody = state.isSheetExpanded || sheetProgress > 0.01f,
+                    canCompleteSession = !isCompletingSession,
                     translationYProvider = { (1f - sheetProgress) * maxTranslationPx },
                     onToggleSheet = {
                         studyTracker.onUserInteraction()
@@ -478,6 +494,8 @@ fun ReaderQuizScreen(
                         viewModel.nextQuestion()
                     },
                     onCompleteSession = {
+                        if (isCompletingSession) return@QuizBottomSheet
+                        isCompletingSession = true
                         studyTracker.onUserInteraction()
                         studyTracker.flush()
                         val correctCount = state.questions.count { q ->
@@ -537,7 +555,8 @@ private fun ReaderStopwatchChip(
                 fontFeatureSettings = "tnum"
             ),
             color = ReaderEditorialColors.SecondaryText,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
 }
@@ -730,7 +749,13 @@ private fun TappableAnnotatedParagraph(
         }
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    var textBoxCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { textBoxCoordinates = it }
+    ) {
         ReedText(
             text = annotatedText,
             style = ReedTheme.typography.bodyLarge.copy(
@@ -853,6 +878,7 @@ private fun TappableAnnotatedParagraph(
                 charIndex = activeRange.first,
                 fixedAnchorIndex = activeRange.last,
                 isStartHandle = true,
+                textBoxCoordinatesProvider = { textBoxCoordinates },
                 onRangeUpdated = currentOnRangeSelected
             )
             SelectionBoundaryHandle(
@@ -861,6 +887,7 @@ private fun TappableAnnotatedParagraph(
                 charIndex = activeRange.last,
                 fixedAnchorIndex = activeRange.first,
                 isStartHandle = false,
+                textBoxCoordinatesProvider = { textBoxCoordinates },
                 onRangeUpdated = currentOnRangeSelected
             )
         }
@@ -874,6 +901,7 @@ private fun SelectionBoundaryHandle(
     charIndex: Int,
     fixedAnchorIndex: Int,
     isStartHandle: Boolean,
+    textBoxCoordinatesProvider: () -> LayoutCoordinates?,
     onRangeUpdated: (start: Int, end: Int) -> Unit
 ) {
     val density = LocalDensity.current
@@ -886,6 +914,7 @@ private fun SelectionBoundaryHandle(
         IntOffset(offsetX.roundToInt(), (centerY - touchSizePx * 0.5f).roundToInt())
     }
 
+    var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentLayout by rememberUpdatedState(layout)
     val currentAnchorIndex by rememberUpdatedState(fixedAnchorIndex)
     val currentBox by rememberUpdatedState(box)
@@ -902,20 +931,47 @@ private fun SelectionBoundaryHandle(
         modifier = Modifier
             .offset { handleOrigin }
             .size(28.dp)
+            .onGloballyPositioned { handleCoordinates = it }
             .testTag(if (isStartHandle) "selection_handle_start" else "selection_handle_end")
             .pointerInput(paragraph, isStartHandle) {
-                var dragPosition = Offset.Zero
+                var fallbackDragPosition = Offset.Zero
+                var fingerOffsetFromCharCenter = Offset.Zero
                 var fixedAnchor = 0
                 var lastRange: IntRange? = null
                 detectDragGestures(
-                    onDragStart = {
+                    onDragStart = { startLocal ->
                         fixedAnchor = currentAnchorIndex
-                        dragPosition = Offset(currentBox.center.x, currentBox.center.y)
                         lastRange = null
+                        val boxCenter = Offset(currentBox.center.x, currentBox.center.y)
+                        fallbackDragPosition = boxCenter
+                        val textCoords = textBoxCoordinatesProvider()
+                        val hCoords = handleCoordinates
+                        fingerOffsetFromCharCenter = if (
+                            textCoords != null &&
+                            hCoords != null &&
+                            textCoords.isAttached &&
+                            hCoords.isAttached
+                        ) {
+                            boxCenter - textCoords.localPositionOf(hCoords, startLocal)
+                        } else {
+                            Offset.Zero
+                        }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        dragPosition += dragAmount
+                        val textCoords = textBoxCoordinatesProvider()
+                        val hCoords = handleCoordinates
+                        val dragPosition = if (
+                            textCoords != null &&
+                            hCoords != null &&
+                            textCoords.isAttached &&
+                            hCoords.isAttached
+                        ) {
+                            textCoords.localPositionOf(hCoords, change.position) + fingerOffsetFromCharCenter
+                        } else {
+                            fallbackDragPosition += dragAmount
+                            fallbackDragPosition
+                        }
                         val activeLayout = currentLayout
                         val focus = resolveDragFocusIndex(activeLayout, paragraph, dragPosition)
                             ?: return@detectDragGestures
@@ -1037,6 +1093,7 @@ private fun QuizBottomSheet(
     state: ReaderUiState.Success,
     expandedHeight: Dp,
     shouldComposeBody: Boolean,
+    canCompleteSession: Boolean,
     translationYProvider: () -> Float,
     onToggleSheet: () -> Unit,
     onSelectOption: (questionId: String, optionIndex: Int) -> Unit,
@@ -1131,6 +1188,7 @@ private fun QuizBottomSheet(
                         question = question,
                         selectedOption = state.selectedAnswers[question.id],
                         canGoNext = canGoNext,
+                        canCompleteSession = canCompleteSession,
                         onSelectOption = { idx -> onSelectOption(question.id, idx) },
                         onCompleteSession = onCompleteSession,
                         modifier = Modifier
@@ -1303,6 +1361,7 @@ private fun ExpandedQuestionBody(
     question: Question,
     selectedOption: Int?,
     canGoNext: Boolean,
+    canCompleteSession: Boolean,
     onSelectOption: (Int) -> Unit,
     onCompleteSession: () -> Unit,
     modifier: Modifier = Modifier
@@ -1361,6 +1420,7 @@ private fun ExpandedQuestionBody(
             Spacer(modifier = Modifier.height(12.dp))
             ReedSurface(
                 onClick = onCompleteSession,
+                enabled = canCompleteSession,
                 shape = CircleShape,
                 color = selectedBg,
                 modifier = Modifier

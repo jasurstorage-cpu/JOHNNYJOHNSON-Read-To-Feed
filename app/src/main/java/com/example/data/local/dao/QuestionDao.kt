@@ -13,6 +13,9 @@ interface QuestionDao {
     @Query("SELECT * FROM questions WHERE readingId = :readingId")
     fun getQuestionsByReadingId(readingId: String): Flow<List<QuestionEntity>>
 
+    @Query("SELECT COUNT(*) FROM questions WHERE readingId = :readingId")
+    suspend fun getQuestionCountForReadingOnce(readingId: String): Int
+
     @Query("SELECT * FROM questions WHERE type = :type")
     fun getQuestionsByType(type: String): Flow<List<QuestionEntity>>
 

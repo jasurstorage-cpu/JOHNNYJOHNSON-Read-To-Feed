@@ -101,7 +101,7 @@ fun ArticleVocabularyScreen(
     var exportFeedback by remember { mutableStateOf<CsvExportFeedback?>(null) }
 
     LaunchedEffect(readingId) {
-        viewModel.resetVocabularyPagination()
+        viewModel.resetVocabularyPagination(readingId)
     }
 
     LaunchedEffect(exportFeedback) {
@@ -297,12 +297,12 @@ fun ArticleVocabularyScreen(
                     val layoutInfo = listState.layoutInfo
                     val totalItems = layoutInfo.totalItemsCount
                     val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    totalItems > 0 && lastVisible >= totalItems - 4
+                    totalItems >= itemCount && totalItems > 0 && lastVisible >= totalItems - 4
                 }
                     .distinctUntilChanged()
                     .collect { nearBottom ->
                         if (nearBottom) {
-                            viewModel.loadNextVocabularyPage()
+                            viewModel.loadNextVocabularyPage(readingId)
                         }
                     }
             }

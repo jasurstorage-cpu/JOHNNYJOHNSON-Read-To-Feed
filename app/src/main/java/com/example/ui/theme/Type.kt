@@ -20,12 +20,14 @@ val BitterFontFamily = FontFamily(
     Font(R.font.bitter_cyrillic_bold, FontWeight.Bold)
 )
 
-val DmSansFontFamily = FontFamily(
+val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Normal),
     Font(R.font.inter_medium, FontWeight.Medium),
     Font(R.font.inter_semibold, FontWeight.SemiBold),
     Font(R.font.inter_bold, FontWeight.Bold)
 )
+
+val DmSansFontFamily: FontFamily = InterFontFamily
 
 val CyrillicSlabDisplayFontFamily = FontFamily(
     Font(R.font.roboto_slab, FontWeight.Normal),
@@ -33,18 +35,9 @@ val CyrillicSlabDisplayFontFamily = FontFamily(
     Font(R.font.roboto_slab_bold, FontWeight.Bold)
 )
 
-val CyrillicBitterFontFamily = FontFamily(
-    Font(R.font.bitter_cyrillic, FontWeight.Normal),
-    Font(R.font.bitter_cyrillic_semibold, FontWeight.SemiBold),
-    Font(R.font.bitter_cyrillic_bold, FontWeight.Bold)
-)
+val CyrillicBitterFontFamily: FontFamily = BitterFontFamily
 
-val CyrillicInterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold)
-)
+val CyrillicInterFontFamily: FontFamily = InterFontFamily
 
 @Immutable
 data class ReedTypography(

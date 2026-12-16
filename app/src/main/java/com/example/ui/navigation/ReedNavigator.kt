@@ -60,8 +60,6 @@ class ReedNavigator(
     private val navController: NavHostController
 ) {
     fun popBackStack() {
-        val currentEntry = navController.currentBackStackEntry ?: return
-        if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (navController.previousBackStackEntry != null) {
             navController.popBackStack()
         }
@@ -69,7 +67,6 @@ class ReedNavigator(
 
     fun popToHome() {
         val currentEntry = navController.currentBackStackEntry ?: return
-        if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         if (currentEntry.destination.route != Routes.HOME) {
             navController.popBackStack(Routes.HOME, inclusive = false)
         }
@@ -171,8 +168,7 @@ class ReedNavigator(
 
     private fun navigateFromHome(route: String) {
         navigateSingleTop(route) {
-            popUpTo(Routes.HOME) { saveState = true }
-            restoreState = true
+            popUpTo(Routes.HOME)
         }
     }
 

@@ -1,6 +1,11 @@
 package com.example.data.local
 
 import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -16,10 +21,114 @@ import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
 import com.example.ui.theme.AppTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 private val Context.settingsDataStore by preferencesDataStore(name = "topik_settings")
+
+private object ApiKeyCipher {
+    private const val TAG = "ApiKeyCipher"
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "topik_gemini_api_key_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_IV_BYTES = 12
+    private const val GCM_TAG_BITS = 128
+    private const val PREFIX_V1 = "v1:"
+    private const val UNIT_TEST_KEY_FILE = "topik_api_key_test_master.bin"
+
+    private val lock = Any()
+
+    fun encrypt(context: Context, plainText: String): String {
+        val trimmed = plainText.trim()
+        if (trimmed.isEmpty()) return ""
+        val key = getOrCreateSecretKey(context.applicationContext)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        val cipherBytes = cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(GCM_IV_BYTES + cipherBytes.size)
+        System.arraycopy(iv, 0, combined, 0, GCM_IV_BYTES)
+        System.arraycopy(cipherBytes, 0, combined, GCM_IV_BYTES, cipherBytes.size)
+        return PREFIX_V1 + Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    fun decrypt(context: Context, stored: String): String {
+        if (stored.isBlank() || !stored.startsWith(PREFIX_V1)) return ""
+        return try {
+            val encoded = stored.removePrefix(PREFIX_V1)
+            val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size <= GCM_IV_BYTES) return ""
+            val iv = combined.copyOfRange(0, GCM_IV_BYTES)
+            val cipherBytes = combined.copyOfRange(GCM_IV_BYTES, combined.size)
+            val key = getOrCreateSecretKey(context.applicationContext)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed decrypting stored API key: ${e.message}")
+            ""
+        }
+    }
+
+    private fun getOrCreateSecretKey(appContext: Context): SecretKey {
+        synchronized(lock) {
+            return try {
+                val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
+                keyStore.load(null)
+                val existing = (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+                if (existing != null) return existing
+                val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                keyGen.init(spec)
+                keyGen.generateKey()
+            } catch (e: Exception) {
+                if (isUnitTestEnvironment()) {
+                    getOrCreateUnitTestKey(appContext)
+                } else {
+                    throw IllegalStateException("AndroidKeyStore AES key unavailable", e)
+                }
+            }
+        }
+    }
+
+    private fun isUnitTestEnvironment(): Boolean {
+        return Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    }
+
+    private fun getOrCreateUnitTestKey(appContext: Context): SecretKey {
+        val dir = appContext.noBackupFilesDir ?: appContext.filesDir
+        if (!dir.exists()) dir.mkdirs()
+        val keyFile = File(dir, UNIT_TEST_KEY_FILE)
+        val raw = if (keyFile.exists() && keyFile.length() == 32L) {
+            keyFile.readBytes()
+        } else {
+            ByteArray(32).also { bytes ->
+                SecureRandom().nextBytes(bytes)
+                keyFile.writeBytes(bytes)
+            }
+        }
+        return SecretKeySpec(raw, "AES")
+    }
+}
 
 enum class ThemeMode {
     SYSTEM,
@@ -100,6 +209,8 @@ data class NewYearEventProgress(
 class ApiKeyDataStore(private val context: Context) {
 
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
+    private val encryptedGeminiApiKeyPref = stringPreferencesKey("gemini_api_key_enc")
+    private val apiKeyMigrationMutex = Mutex()
     private val appThemePref = stringPreferencesKey("app_theme")
     private val themeModePref = stringPreferencesKey("theme_mode")
     private val reducedMotionPref = booleanPreferencesKey("reduced_motion")
@@ -132,9 +243,23 @@ class ApiKeyDataStore(private val context: Context) {
     private val newYearEventCookiesPref = intPreferencesKey("new_year_event_cookies")
     private val newYear2026UnlockedPref = booleanPreferencesKey("new_year_2026_unlocked")
 
-    val apiKeyFlow: Flow<String> = context.settingsDataStore.data.map { prefs ->
-        prefs[geminiApiKeyPref].orEmpty()
-    }
+    val apiKeyFlow: Flow<String> = context.settingsDataStore.data
+        .transform { prefs ->
+            val encrypted = prefs[encryptedGeminiApiKeyPref]
+            if (!encrypted.isNullOrBlank()) {
+                if (prefs.contains(geminiApiKeyPref)) {
+                    clearLegacyPlaintextKeyIfPresent()
+                }
+                emit(ApiKeyCipher.decrypt(context, encrypted))
+            } else {
+                val legacy = prefs[geminiApiKeyPref]?.trim().orEmpty()
+                if (legacy.isNotEmpty()) {
+                    migrateLegacyApiKeyIfNeeded()
+                }
+                emit(legacy)
+            }
+        }
+        .distinctUntilChanged()
 
     val appThemeFlow: Flow<AppTheme> = context.settingsDataStore.data.map { prefs ->
         val rawTheme = prefs[appThemePref]
@@ -221,21 +346,51 @@ class ApiKeyDataStore(private val context: Context) {
     suspend fun getLeaderboardPreferences(): LeaderboardPreferences = leaderboardPreferencesFlow.first()
 
     suspend fun saveApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        val encrypted = if (trimmed.isEmpty()) "" else ApiKeyCipher.encrypt(context, trimmed)
         context.settingsDataStore.edit { prefs ->
-            prefs[geminiApiKeyPref] = apiKey.trim()
+            prefs.remove(geminiApiKeyPref)
+            if (encrypted.isEmpty()) {
+                prefs.remove(encryptedGeminiApiKeyPref)
+            } else {
+                prefs[encryptedGeminiApiKeyPref] = encrypted
+            }
         }
     }
 
     suspend fun completeOnboarding(apiKey: String? = null) {
+        val trimmed = apiKey?.trim().orEmpty()
+        val encrypted = if (trimmed.isEmpty()) "" else ApiKeyCipher.encrypt(context, trimmed)
         context.settingsDataStore.edit { prefs ->
-            if (apiKey != null) {
-                val trimmed = apiKey.trim()
-                if (trimmed.isNotEmpty()) {
-                    prefs[geminiApiKeyPref] = trimmed
-                }
+            if (apiKey != null && encrypted.isNotEmpty()) {
+                prefs[encryptedGeminiApiKeyPref] = encrypted
+                prefs.remove(geminiApiKeyPref)
             }
             prefs[onboardingCompletedPref] = true
             prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
+        }
+    }
+
+    private suspend fun migrateLegacyApiKeyIfNeeded() {
+        apiKeyMigrationMutex.withLock {
+            context.settingsDataStore.edit { prefs ->
+                val legacy = prefs[geminiApiKeyPref]?.trim().orEmpty()
+                if (legacy.isNotEmpty() && prefs[encryptedGeminiApiKeyPref].isNullOrBlank()) {
+                    val encrypted = ApiKeyCipher.encrypt(context, legacy)
+                    if (encrypted.isNotEmpty()) {
+                        prefs[encryptedGeminiApiKeyPref] = encrypted
+                    }
+                }
+                prefs.remove(geminiApiKeyPref)
+            }
+        }
+    }
+
+    private suspend fun clearLegacyPlaintextKeyIfPresent() {
+        apiKeyMigrationMutex.withLock {
+            context.settingsDataStore.edit { prefs ->
+                prefs.remove(geminiApiKeyPref)
+            }
         }
     }
 
@@ -349,6 +504,21 @@ class ApiKeyDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs ->
             prefs.remove(newYear2026UnlockedPref)
             prefs.remove(newYearEventCookiesPref)
+        }
+    }
+
+    internal suspend fun hasPlaintextApiKeyStoredForTest(): Boolean {
+        return context.settingsDataStore.data.first().contains(geminiApiKeyPref)
+    }
+
+    internal suspend fun encryptedApiKeyStoredValueForTest(): String? {
+        return context.settingsDataStore.data.first()[encryptedGeminiApiKeyPref]
+    }
+
+    internal suspend fun seedLegacyPlaintextApiKeyForTest(rawKey: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs.remove(encryptedGeminiApiKeyPref)
+            prefs[geminiApiKeyPref] = rawKey
         }
     }
 

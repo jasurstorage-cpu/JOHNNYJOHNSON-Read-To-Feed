@@ -434,7 +434,17 @@ class BackupManager(
                     )
                     val wasAlreadyImported = legacyAlreadyImported || insertedBackupRow == -1L
 
-                    val existingReadingCountBefore = database.readingDao().getReadingCount()
+                    val existingReadingsBefore = database.readingDao().getAllReadingsOnce()
+                    val existingReadingsMap = existingReadingsBefore.associateBy { it.id }
+                    val hadLocalUserReadings = existingReadingsBefore.any {
+                        !TopikSeedData.isSampleReadingId(it.id) || it.quizBonusClaimed || it.studySeconds > 0L
+                    }
+                    val hasOverlappingUserReading = readingEntities.any { backupReading ->
+                        val local = existingReadingsMap[backupReading.id] ?: return@any false
+                        !TopikSeedData.isSampleReadingId(backupReading.id) ||
+                            local.quizBonusClaimed ||
+                            local.studySeconds > 0L
+                    }
                     val insertedRowIds = if (readingEntities.isNotEmpty()) {
                         database.readingDao().insertReadingsIfAbsent(readingEntities)
                     } else {
@@ -477,7 +487,8 @@ class BackupManager(
                             totalBackupReadings = readingEntities.size,
                             newlyInsertedReadings = newlyInsertedReadings,
                             progressByReadingId = progressByReadingId,
-                            hadLocalReadings = existingReadingCountBefore > 0,
+                            hadLocalReadings = hadLocalUserReadings,
+                            hasOverlappingUserReading = hasOverlappingUserReading,
                             currentWeekId = currentWeekId,
                             nowMillis = nowMillis
                         )
@@ -504,6 +515,7 @@ class BackupManager(
         newlyInsertedReadings: List<ReadingEntity>,
         progressByReadingId: Map<String, UserProgressEntity>,
         hadLocalReadings: Boolean,
+        hasOverlappingUserReading: Boolean,
         currentWeekId: String,
         nowMillis: Long
     ): StudyStatsEntity {
@@ -569,7 +581,7 @@ class BackupManager(
 
         val isDisjointMerge = hadLocalReadings &&
             totalBackupReadings > 0 &&
-            newlyInsertedReadings.size == totalBackupReadings
+            !hasOverlappingUserReading
 
         val newStudySeconds = newlyInsertedReadings.sumOf { it.studySeconds.coerceAtLeast(0L) }
         val newCompletedReadings = newlyInsertedReadings.filter { it.quizBonusClaimed }
@@ -660,6 +672,20 @@ class BackupManager(
         val latestQualifiedDate = maxIsoDate(current.lastQualifiedStreakDate, backup.lastQualifiedStreakDate)
         val resolvedWeekId = maxIsoDate(currentRollover.lastResetWeekId, backupRollover.lastResetWeekId)
             .ifEmpty { currentWeekId }
+        val latestTopik3Date = maxIsoDate(current.lastTopik3BonusDate, backup.lastTopik3BonusDate)
+        val mergedTopik3BonusesToday = when {
+            latestTopik3Date.isEmpty() -> 0
+            current.lastTopik3BonusDate.trim() == latestTopik3Date &&
+                backup.lastTopik3BonusDate.trim() == latestTopik3Date ->
+                maxOf(
+                    current.topik3BonusesToday.coerceAtLeast(0),
+                    backup.topik3BonusesToday.coerceAtLeast(0)
+                )
+            current.lastTopik3BonusDate.trim() == latestTopik3Date ->
+                current.topik3BonusesToday.coerceAtLeast(0)
+            else ->
+                backup.topik3BonusesToday.coerceAtLeast(0)
+        }
         return StudyStatsEntity(
             id = StudyStatsEntity.SINGLETON_ID,
             totalStudySeconds = mergedTotalSeconds,
@@ -684,8 +710,8 @@ class BackupManager(
             lastResetWeekId = resolvedWeekId,
             lastFirstBiteDate = maxIsoDate(current.lastFirstBiteDate, backup.lastFirstBiteDate),
             maxObservedEpochMillis = maxOf(current.maxObservedEpochMillis, backup.maxObservedEpochMillis, nowMillis),
-            topik3BonusesToday = maxOf(current.topik3BonusesToday, backup.topik3BonusesToday),
-            lastTopik3BonusDate = maxIsoDate(current.lastTopik3BonusDate, backup.lastTopik3BonusDate),
+            topik3BonusesToday = mergedTopik3BonusesToday,
+            lastTopik3BonusDate = latestTopik3Date,
             weeklyValidArticlesCount = mergedWeeklyValidArticles,
             weeklySealClaimed = currentRollover.weeklySealClaimed || backupRollover.weeklySealClaimed,
             weeklyStreakCount = maxOf(

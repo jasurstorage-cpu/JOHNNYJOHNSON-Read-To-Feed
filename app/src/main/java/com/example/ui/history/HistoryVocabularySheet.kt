@@ -52,7 +52,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.domain.model.Vocabulary
+import com.example.ui.common.StudySessionTracker
 import com.example.ui.common.parseEditorialMarkup
+import com.example.ui.common.trackStudyInteractions
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -66,7 +68,8 @@ import com.example.ui.theme.reedMinTouchTarget
 internal fun HistoryVocabularySheet(
     vocabulary: List<Vocabulary>,
     onDismiss: () -> Unit,
-    onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null
+    onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null,
+    studyTracker: StudySessionTracker? = null
 ) {
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
 
@@ -84,10 +87,18 @@ internal fun HistoryVocabularySheet(
             modifier = Modifier
                 .fillMaxSize()
                 .background(ReedTheme.colors.scrim)
+                .then(
+                    if (studyTracker != null) {
+                        Modifier.trackStudyInteractions(studyTracker)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
+                    studyTracker?.onUserInteraction()
                     if (editingVocab != null) {
                         editingVocab = null
                     } else {

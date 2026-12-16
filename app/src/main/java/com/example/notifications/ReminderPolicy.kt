@@ -1,5 +1,6 @@
 package com.example.notifications
 
+import com.example.ui.common.LocalDayUtil
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -268,9 +269,7 @@ object ReminderPolicy {
         timeZone: TimeZone = TimeZone.getDefault()
     ): Boolean {
         if (firstMillis <= 0L || secondMillis <= 0L) return false
-        val first = Calendar.getInstance(timeZone).apply { timeInMillis = firstMillis }
-        val second = Calendar.getInstance(timeZone).apply { timeInMillis = secondMillis }
-        return first.get(Calendar.YEAR) == second.get(Calendar.YEAR) &&
-            first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR)
+        return LocalDayUtil.studyDayEpochDay(firstMillis, timeZone) ==
+            LocalDayUtil.studyDayEpochDay(secondMillis, timeZone)
     }
 }

@@ -345,6 +345,33 @@ class NewYearEventRobolectricTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `awardSpareCarrot is idempotent across retries for New Year 2026 reward`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val readingRepo = TopikDataLocator.provideReadingRepository(context)
+        val nowMillis = 1_767_139_200_000L
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.studyStatsDao().upsert(
+                StudyStatsEntity(
+                    id = StudyStatsEntity.SINGLETON_ID,
+                    totalCookies = 250,
+                    weeklyCookies = 120,
+                    spareCarrotsCount = 1,
+                    lastResetWeekId = LocalDayUtil.studyIsoWeekId(nowMillis),
+                    updatedAt = nowMillis
+                )
+            )
+
+            readingRepo.awardSpareCarrot(nowMillis)
+            readingRepo.awardSpareCarrot(nowMillis + 5_000L)
+
+            assertEquals(2, db.studyStatsDao().getStats()?.spareCarrotsCount)
+        }
+    }
 }
 
 private class FakeEventGateway(

@@ -21,7 +21,7 @@ class VocabularyRepositoryImpl(
 
     override fun getVocabulary(filter: VocabularyFilter): Flow<List<Vocabulary>> {
         return vocabularyDao.getVocabularyFiltered(
-            query = filter.searchQuery.trim(),
+            query = escapeSqlLikeQuery(filter.searchQuery),
             translationStatus = filter.translationStatus?.name,
             learningStatus = filter.learningStatus?.name,
             exportStatus = filter.exportStatus?.name,
@@ -42,7 +42,7 @@ class VocabularyRepositoryImpl(
     }
 
     override fun searchVocabulary(query: String): Flow<List<Vocabulary>> {
-        return vocabularyDao.searchVocabulary(query.trim()).map { entities ->
+        return vocabularyDao.searchVocabulary(escapeSqlLikeQuery(query)).map { entities ->
             entities.map { it.toDomain() }
         }
     }
@@ -62,8 +62,10 @@ class VocabularyRepositoryImpl(
     }
 
     override suspend fun updateExportStatusBatch(ids: List<String>, status: ExportStatus) {
-        if (ids.isNotEmpty()) {
-            vocabularyDao.updateExportStatusBatch(ids, status.name)
+        if (ids.isEmpty()) return
+        val updatedAt = System.currentTimeMillis()
+        ids.distinct().chunked(EXPORT_BATCH_CHUNK_SIZE).forEach { chunk ->
+            vocabularyDao.updateExportStatusBatch(chunk, status.name, updatedAt)
         }
     }
 
@@ -129,5 +131,25 @@ class VocabularyRepositoryImpl(
 
     override suspend fun deleteVocabulary(id: String) {
         vocabularyDao.deleteVocabularyById(id)
+    }
+
+    private companion object {
+        const val EXPORT_BATCH_CHUNK_SIZE = 500
+
+        fun escapeSqlLikeQuery(rawQuery: String): String {
+            val trimmed = rawQuery.trim()
+            if (trimmed.isEmpty()) return ""
+            return buildString(trimmed.length + 4) {
+                for (ch in trimmed) {
+                    when (ch) {
+                        '\\', '%', '_' -> {
+                            append('\\')
+                            append(ch)
+                        }
+                        else -> append(ch)
+                    }
+                }
+            }
+        }
     }
 }

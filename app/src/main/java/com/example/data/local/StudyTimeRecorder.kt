@@ -2,7 +2,9 @@ package com.example.data.local
 
 import com.example.domain.model.QuizBonusEvent
 import com.example.domain.repository.ReadingRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +31,12 @@ class StudyTimeRecorder(
     private val onLegitimateBonusCookiesAwarded: (suspend (bonusCookies: Int, timestampMillis: Long) -> Unit)? = null
 ) {
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
-    private val scope = CoroutineScope(SupervisorJob() + serialDispatcher)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (throwable !is CancellationException) {
+            runCatching { android.util.Log.e("StudyTimeRecorder", "Failed to persist study stats", throwable) }
+        }
+    }
+    private val scope = CoroutineScope(SupervisorJob() + serialDispatcher + exceptionHandler)
     private val mutex = Mutex()
     private val articleSessionSeconds = ConcurrentHashMap<String, Long>()
 
@@ -142,7 +149,9 @@ class StudyTimeRecorder(
                     totalQuestions = totalQuestions,
                     timestampMillis = timestampMillis
                 )
-                articleSessionSeconds.remove(readingId)
+                if (bonusEvent?.blockedByAntiClicker != true) {
+                    articleSessionSeconds.remove(readingId)
+                }
                 if (bonusEvent != null) {
                     _latestQuizBonusEvent.update { bonusEvent }
                     if (!bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {

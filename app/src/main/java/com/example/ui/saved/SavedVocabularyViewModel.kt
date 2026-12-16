@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
 data class SavedArticlesUiState(
@@ -52,7 +53,10 @@ class SavedVocabularyViewModel(
     }
 
     private val articlesPageLimit = MutableStateFlow(ARTICLES_PAGE_SIZE)
-    private val vocabPageLimit = MutableStateFlow(VOCAB_PAGE_SIZE)
+    private val vocabPageLimits = ConcurrentHashMap<String, MutableStateFlow<Int>>()
+
+    private fun vocabPageLimitFor(readingId: String): MutableStateFlow<Int> =
+        vocabPageLimits.getOrPut(readingId) { MutableStateFlow(VOCAB_PAGE_SIZE) }
 
     val savedArticlesState: StateFlow<SavedArticlesUiState> = combine(
         articlesPageLimit.flatMapLatest { limit -> readingRepository.getSavedArticleSummaries(limit) },
@@ -73,17 +77,21 @@ class SavedVocabularyViewModel(
         articlesPageLimit.update { current -> current + ARTICLES_PAGE_SIZE }
     }
 
-    fun resetVocabularyPagination() {
-        vocabPageLimit.value = VOCAB_PAGE_SIZE
+    fun resetVocabularyPagination(readingId: String? = null) {
+        if (readingId == null) {
+            vocabPageLimits.values.forEach { it.value = VOCAB_PAGE_SIZE }
+        } else {
+            vocabPageLimitFor(readingId).value = VOCAB_PAGE_SIZE
+        }
     }
 
-    fun loadNextVocabularyPage() {
-        vocabPageLimit.update { current -> current + VOCAB_PAGE_SIZE }
+    fun loadNextVocabularyPage(readingId: String) {
+        vocabPageLimitFor(readingId).update { current -> current + VOCAB_PAGE_SIZE }
     }
 
     fun observeVocabularyForArticle(readingId: String): Flow<ArticleVocabularyUiState> {
         return combine(
-            vocabPageLimit.flatMapLatest { limit ->
+            vocabPageLimitFor(readingId).flatMapLatest { limit ->
                 vocabularyRepository.getVocabularyForReading(readingId, limit)
             },
             vocabularyRepository.getVocabularyCountForReading(readingId)
@@ -142,11 +150,15 @@ class SavedVocabularyViewModel(
             } else {
                 null
             }
-            if (duplicate != null) {
-                vocabularyRepository.updateWordAndMeaning(
+            if (duplicate != null && current != null) {
+                val mergedTranscription = duplicate.transcription.ifBlank { current.transcription }
+                val mergedExample = duplicate.example.ifBlank { current.example }
+                vocabularyRepository.updateTranslation(
                     id = duplicate.id,
                     word = trimmedWord,
                     translation = trimmedMeaning,
+                    transcription = mergedTranscription,
+                    example = mergedExample,
                     status = TranslationStatus.Translated
                 )
                 vocabularyRepository.deleteVocabulary(vocabId)

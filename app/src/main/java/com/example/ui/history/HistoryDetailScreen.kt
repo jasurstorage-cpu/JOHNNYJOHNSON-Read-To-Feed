@@ -308,7 +308,10 @@ fun HistoryDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ReedButton(
-                    onClick = { showAssessmentSheet = true },
+                    onClick = {
+                        studyTracker.onUserInteraction()
+                        showAssessmentSheet = true
+                    },
                     shape = CircleShape,
                     containerColor = HistoryEditorialColors.Accent,
                     modifier = Modifier
@@ -332,7 +335,10 @@ fun HistoryDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ReedButton(
-                        onClick = { showVocabSheet = true },
+                        onClick = {
+                            studyTracker.onUserInteraction()
+                            showVocabSheet = true
+                        },
                         shape = CircleShape,
                         containerColor = HistoryEditorialColors.Surface,
                         border = BorderStroke(1.dp, HistoryEditorialColors.CardBorder),
@@ -390,10 +396,14 @@ fun HistoryDetailScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(ReedTheme.colors.scrim)
+                        .trackStudyInteractions(studyTracker)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { showAssessmentSheet = false }
+                        ) {
+                            studyTracker.onUserInteraction()
+                            showAssessmentSheet = false
+                        }
                 ) {
                     ReedSurface(
                         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -542,8 +552,12 @@ fun HistoryDetailScreen(
         if (showVocabSheet) {
             HistoryVocabularySheet(
                 vocabulary = savedVocabulary,
-                onDismiss = { showVocabSheet = false },
-                onEditVocabulary = onEditVocabulary
+                onDismiss = {
+                    studyTracker.onUserInteraction()
+                    showVocabSheet = false
+                },
+                onEditVocabulary = onEditVocabulary,
+                studyTracker = studyTracker
             )
         }
     }

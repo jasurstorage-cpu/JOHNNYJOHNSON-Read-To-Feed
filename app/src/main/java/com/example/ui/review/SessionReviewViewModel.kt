@@ -12,6 +12,7 @@ import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,18 +62,31 @@ class SessionReviewViewModel(
     fun retrySessionAnalysis() {
         if (_uiState.value.isAnalyzingSession) return
         viewModelScope.launch {
-            val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
-            val savedVocab = vocabularyRepository.getVocabulary(
-                VocabularyFilter(sourceReadingId = readingId)
-            ).firstOrNull().orEmpty()
-            val questions = aggregate?.questions.orEmpty()
-            val selectedAnswers = aggregate?.userProgress?.answers.orEmpty()
-            val untranslated = savedVocab.filter { it.translationStatus == TranslationStatus.NotTranslated }
-            runAgent2Batch(
-                questions = questions,
-                selectedAnswers = selectedAnswers,
-                untranslated = untranslated
-            )
+            try {
+                val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
+                val savedVocab = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).firstOrNull().orEmpty()
+                val questions = aggregate?.questions.orEmpty()
+                val selectedAnswers = aggregate?.userProgress?.answers.orEmpty()
+                val untranslated = savedVocab.filter { it.translationStatus == TranslationStatus.NotTranslated }
+                runAgent2Batch(
+                    questions = questions,
+                    selectedAnswers = selectedAnswers,
+                    untranslated = untranslated
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingSession = false,
+                        isEnrichingVocabulary = false,
+                        canRetryAnalysis = true,
+                        analysisErrorMessage = e.message
+                    )
+                }
+            }
         }
     }
 
@@ -132,98 +146,130 @@ class SessionReviewViewModel(
             )
         }
 
-        val preGradedInputs = questions.mapIndexed { index, q ->
-            val userIdx = selectedAnswers[q.id]
-            Agent2QuestionInput(
-                questionId = index + 1,
-                questionText = q.text,
-                userChoice = userIdx?.let { q.options.getOrNull(it) } ?: "No answer",
-                correctOption = q.options.getOrNull(q.correctAnswer).orEmpty(),
-                isCorrect = userIdx == q.correctAnswer
-            )
-        }
-        val preCalculatedScore = preGradedInputs.count { it.isCorrect }
-        val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
-
-        val result = client.analyzeSessionWithAgent2(
-            score = preCalculatedScore,
-            preGradedQuestions = preGradedInputs,
-            highlightedWords = untranslated.map { it.word to it.example },
-            targetLanguage = activeLanguage
-        )
-
-        val analysisResponse = result.getOrNull()
-        if (analysisResponse != null) {
-            val explanationByIndex = analysisResponse.questionAnalyses.associateBy { it.questionId }
-            val explanationsToPersist = mutableMapOf<String, String>()
-            val updatedQuestions = questions.mapIndexed { index, q ->
-                val explanation = explanationByIndex[index + 1]?.explanation?.trim().orEmpty()
-                if (explanation.isNotBlank()) {
-                    explanationsToPersist[q.id] = explanation
-                    q.copy(explanation = explanation)
-                } else {
-                    q
-                }
-            }
-            readingRepository.updateQuestionExplanations(explanationsToPersist)
-
-            if (untranslated.isNotEmpty()) {
-                val occupiedWords = vocabularyRepository.getVocabulary(
-                    VocabularyFilter(sourceReadingId = readingId)
-                ).first().map { it.word.trim() }.toMutableSet()
-                val vocabByTerm = analysisResponse.vocabularyList.associateBy { it.term.trim() }
-                val vocabByCanonical = analysisResponse.vocabularyList
-                    .filter { it.canonicalWord.isNotBlank() }
-                    .associateBy { it.canonicalWord.trim() }
-                val vocabByNormalized = analysisResponse.vocabularyList
-                    .filter { it.normalizedTerm.isNotBlank() }
-                    .associateBy { it.normalizedTerm.trim() }
-                untranslated.forEachIndexed { idx, original ->
-                    val key = original.word.trim()
-                    val matched = vocabByTerm[key]
-                        ?: vocabByCanonical[key]
-                        ?: vocabByNormalized[key]
-                        ?: analysisResponse.vocabularyList.getOrNull(idx)
-                    if (matched != null && matched.translation.isNotBlank()) {
-                        val candidate = matched.resolvedWord(original.word).trim()
-                        val wordToPersist = resolveNonDuplicateWord(
-                            originalWord = key,
-                            candidateWord = candidate,
-                            occupiedWords = occupiedWords
-                        )
-                        vocabularyRepository.updateTranslation(
-                            id = original.id,
-                            word = wordToPersist,
-                            translation = matched.translation.trim(),
-                            transcription = matched.transcription.trim(),
-                            example = matched.example.trim(),
-                            status = TranslationStatus.Translated
-                        )
-                    }
-                }
-            }
-
-            val updatedVocab = vocabularyRepository.getVocabulary(
-                VocabularyFilter(sourceReadingId = readingId)
-            ).first()
-
-            _uiState.update {
-                it.copy(
-                    isAnalyzingSession = false,
-                    isEnrichingVocabulary = false,
-                    canRetryAnalysis = false,
-                    analysisErrorMessage = null,
-                    questions = updatedQuestions,
-                    sessionVocabulary = updatedVocab
+        try {
+            val preGradedInputs = questions.mapIndexed { index, q ->
+                val userIdx = selectedAnswers[q.id]
+                Agent2QuestionInput(
+                    questionId = index + 1,
+                    questionText = q.text,
+                    userChoice = userIdx?.let { q.options.getOrNull(it) } ?: "No answer",
+                    correctOption = q.options.getOrNull(q.correctAnswer).orEmpty(),
+                    isCorrect = userIdx == q.correctAnswer
                 )
             }
-        } else {
+            val preCalculatedScore = preGradedInputs.count { it.isCorrect }
+            val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
+
+            val result = client.analyzeSessionWithAgent2(
+                score = preCalculatedScore,
+                preGradedQuestions = preGradedInputs,
+                highlightedWords = untranslated.map { it.word to it.example },
+                targetLanguage = activeLanguage
+            )
+
+            val analysisResponse = result.getOrNull()
+            if (analysisResponse != null) {
+                val explanationByIndex = analysisResponse.questionAnalyses.associateBy { it.questionId }
+                val explanationsToPersist = mutableMapOf<String, String>()
+                val updatedQuestions = questions.mapIndexed { index, q ->
+                    val explanation = explanationByIndex[index + 1]?.explanation?.trim().orEmpty()
+                    if (explanation.isNotBlank()) {
+                        explanationsToPersist[q.id] = explanation
+                        q.copy(explanation = explanation)
+                    } else {
+                        q
+                    }
+                }
+                if (explanationsToPersist.isNotEmpty()) {
+                    readingRepository.updateQuestionExplanations(explanationsToPersist)
+                }
+
+                if (untranslated.isNotEmpty()) {
+                    val occupiedWords = vocabularyRepository.getVocabulary(
+                        VocabularyFilter(sourceReadingId = readingId)
+                    ).first().map { it.word.trim() }.toMutableSet()
+                    val vocabByTerm = analysisResponse.vocabularyList.associateBy { it.term.trim() }
+                    val vocabByCanonical = analysisResponse.vocabularyList
+                        .filter { it.canonicalWord.isNotBlank() }
+                        .associateBy { it.canonicalWord.trim() }
+                    val vocabByNormalized = analysisResponse.vocabularyList
+                        .filter { it.normalizedTerm.isNotBlank() }
+                        .associateBy { it.normalizedTerm.trim() }
+                    val vocabByLowerTerm = analysisResponse.vocabularyList.associateBy { it.term.trim().lowercase() }
+                    val vocabByLowerCanonical = analysisResponse.vocabularyList
+                        .filter { it.canonicalWord.isNotBlank() }
+                        .associateBy { it.canonicalWord.trim().lowercase() }
+                    val vocabByLowerNormalized = analysisResponse.vocabularyList
+                        .filter { it.normalizedTerm.isNotBlank() }
+                        .associateBy { it.normalizedTerm.trim().lowercase() }
+
+                    untranslated.forEach { original ->
+                        val key = original.word.trim()
+                        val lowerKey = key.lowercase()
+                        val matched = vocabByTerm[key]
+                            ?: vocabByCanonical[key]
+                            ?: vocabByNormalized[key]
+                            ?: vocabByLowerTerm[lowerKey]
+                            ?: vocabByLowerCanonical[lowerKey]
+                            ?: vocabByLowerNormalized[lowerKey]
+                        if (matched != null && matched.translation.isNotBlank()) {
+                            val candidate = matched.resolvedWord(original.word).trim()
+                            val wordToPersist = resolveNonDuplicateWord(
+                                originalWord = key,
+                                candidateWord = candidate,
+                                occupiedWords = occupiedWords
+                            )
+                            vocabularyRepository.updateTranslation(
+                                id = original.id,
+                                word = wordToPersist,
+                                translation = matched.translation.trim(),
+                                transcription = matched.transcription.trim(),
+                                example = matched.example.trim(),
+                                status = TranslationStatus.Translated
+                            )
+                        }
+                    }
+                }
+
+                val updatedVocab = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first()
+
+                val stillMissingExplanations = updatedQuestions.any { it.explanation.isBlank() }
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingSession = false,
+                        isEnrichingVocabulary = false,
+                        canRetryAnalysis = stillMissingExplanations,
+                        analysisErrorMessage = null,
+                        questions = updatedQuestions,
+                        sessionVocabulary = updatedVocab
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingSession = false,
+                        isEnrichingVocabulary = false,
+                        canRetryAnalysis = true,
+                        analysisErrorMessage = result.exceptionOrNull()?.message
+                    )
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    canRetryAnalysis = true,
+                    analysisErrorMessage = e.message
+                )
+            }
+        } finally {
             _uiState.update {
                 it.copy(
                     isAnalyzingSession = false,
-                    isEnrichingVocabulary = false,
-                    canRetryAnalysis = true,
-                    analysisErrorMessage = result.exceptionOrNull()?.message
+                    isEnrichingVocabulary = false
                 )
             }
         }

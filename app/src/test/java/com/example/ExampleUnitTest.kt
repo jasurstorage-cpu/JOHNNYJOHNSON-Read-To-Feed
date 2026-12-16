@@ -345,6 +345,14 @@ class ExampleUnitTest {
         assertTrue(enFormatted.isNotBlank())
         assertTrue(ruFormatted.isNotBlank())
         assertTrue(enFormatted != ruFormatted)
+
+        val isoEn = com.example.ui.common.DateFormatUtil.formatIsoDateEditorial("2026-12-25", java.util.Locale.ENGLISH)
+        val isoRu = com.example.ui.common.DateFormatUtil.formatIsoDateEditorial("2026-12-25", java.util.Locale("ru"))
+        assertTrue(isoEn.contains("25") && isoEn.contains("2026"))
+        assertTrue(isoRu.contains("25") && isoRu.contains("2026"))
+        assertTrue(isoEn != isoRu)
+        assertEquals("2026-13-40", com.example.ui.common.DateFormatUtil.formatIsoDateEditorial("2026-13-40", java.util.Locale.ENGLISH))
+        assertEquals("not-a-date", com.example.ui.common.DateFormatUtil.formatIsoDateEditorial("not-a-date", java.util.Locale.ENGLISH))
     }
 
     @Test
@@ -488,6 +496,40 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun `ReminderPolicy aligns same-day check with 04_00 AM study-day boundary`() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val lateNightAt2330 = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.MARCH, 5, 23, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val afterMidnightAt0130 = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.MARCH, 6, 1, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val nextEveningAt2000 = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.MARCH, 6, 20, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        // 23:30 on Mar 5 and 01:30 on Mar 6 belong to the same study day (before 04:00 AM cutoff)
+        assertTrue(
+            com.example.notifications.ReminderPolicy.isSameCalendarDay(
+                lateNightAt2330,
+                afterMidnightAt0130,
+                utc
+            )
+        )
+        // 01:30 on Mar 6 (Mar 5 study day) vs 20:00 on Mar 6 (Mar 6 study day) are different study days
+        assertTrue(
+            !com.example.notifications.ReminderPolicy.isSameCalendarDay(
+                afterMidnightAt0130,
+                nextEveningAt2000,
+                utc
+            )
+        )
+    }
+
+    @Test
     fun `typographyForLanguage returns Cyrillic font families and balanced spacing for Russian`() {
         val en = com.example.ui.theme.typographyForLanguage(com.example.data.local.AppLanguage.ENGLISH)
         val ru = com.example.ui.theme.typographyForLanguage(com.example.data.local.AppLanguage.RUSSIAN)
@@ -535,8 +577,8 @@ class ExampleUnitTest {
         val allEntries = seedEntries + complexEntry + emptyTranslationEntry
         val csv = com.example.ui.saved.CsvExporter.formatVocabularyCsv(allEntries)
 
-        // UTF-8 BOM + 2-column English header + round-trip check
-        assertTrue(csv.startsWith("\uFEFFTranslation,Korean\n"))
+        // UTF-8 BOM + 2-column English header + CRLF + round-trip check
+        assertTrue(csv.startsWith("\uFEFFTranslation,Korean\r\n"))
         val utf8Bytes = csv.toByteArray(java.nio.charset.StandardCharsets.UTF_8)
         assertEquals(0xEF.toByte(), utf8Bytes[0])
         assertEquals(0xBB.toByte(), utf8Bytes[1])
@@ -545,13 +587,13 @@ class ExampleUnitTest {
         assertEquals(csv, decoded)
 
         // Verify strictly 2 columns: Translation first, Korean second (no transcription or example)
-        assertTrue(decoded.contains("\"перегрузка, перегруженность\",과부하\n"))
-        assertTrue(decoded.contains("\"инициатива, ведущая роль, контроль\",주도권\n"))
-        assertTrue(decoded.contains("\"выражение, синоним \"\"фраза\"\", оборот\",\"표현, 문장\"\n"))
+        assertTrue(decoded.contains("\"перегрузка, перегруженность\",과부하\r\n"))
+        assertTrue(decoded.contains("\"инициатива, ведущая роль, контроль\",주도권\r\n"))
+        assertTrue(decoded.contains("\"выражение, синоним \"\"фраза\"\", оборот\",\"표현, 문장\"\r\n"))
         assertTrue(!decoded.contains("[표현 / 表現]"))
         assertTrue(!decoded.contains("첫째 줄입니다."))
         // Blank translation must remain empty without synthetic dash distortion
-        assertTrue(decoded.contains(",공백\n"))
+        assertTrue(decoded.contains(",공백\r\n"))
 
         // Full RFC 4180 round-trip parse (stripping leading BOM): header + all data rows preserved
         val parsedRows = parseRfc4180Csv(decoded.removePrefix("\uFEFF"), delimiter = ',')
@@ -569,17 +611,17 @@ class ExampleUnitTest {
             words = listOf(complexEntry),
             language = com.example.data.local.AppLanguage.RUSSIAN
         )
-        assertTrue(ruCsv.startsWith("\uFEFFПеревод,Корейский\n"))
+        assertTrue(ruCsv.startsWith("\uFEFFПеревод,Корейский\r\n"))
     }
 
     @Test
     fun `CsvExporter supports custom delimiter and empty list safely`() {
         assertEquals(
-            "\uFEFFTranslation,Korean\n",
+            "\uFEFFTranslation,Korean\r\n",
             com.example.ui.saved.CsvExporter.formatVocabularyCsv(emptyList())
         )
         assertEquals(
-            "\uFEFFПеревод,Корейский\n",
+            "\uFEFFПеревод,Корейский\r\n",
             com.example.ui.saved.CsvExporter.formatVocabularyCsv(
                 emptyList(),
                 com.example.data.local.AppLanguage.RUSSIAN
@@ -599,13 +641,31 @@ class ExampleUnitTest {
             delimiter = ';'
         )
         assertEquals(
-            "\uFEFFTranslation;Korean\nслово, термин;\"단어;어휘\"\n",
+            "\uFEFFTranslation;Korean\r\nслово, термин;\"단어;어휘\"\r\n",
             semicolonCsv
         )
         val parsed = parseRfc4180Csv(semicolonCsv.removePrefix("\uFEFF"), delimiter = ';')
         assertEquals(2, parsed.size)
         assertEquals(listOf("Translation", "Korean"), parsed[0])
         assertEquals(listOf("слово, термин", "단어;어휘"), parsed[1])
+    }
+
+    @Test
+    fun `CsvExporter neutralizes spreadsheet formula injection prefixes`() {
+        val entries = listOf(
+            Vocabulary(id = "f1", word = "-dash", translation = "=CMD()", transcription = "", example = "", exampleTranslation = ""),
+            Vocabulary(id = "f2", word = "+plus", translation = "@SUM(A1)", transcription = "", example = "", exampleTranslation = ""),
+            Vocabulary(id = "f3", word = "\ttab", translation = "\rcr", transcription = "", example = "", exampleTranslation = "")
+        )
+        val csv = com.example.ui.saved.CsvExporter.formatVocabularyCsv(entries)
+        val rows = parseRfc4180Csv(csv.removePrefix("\uFEFF"), delimiter = ',')
+        assertEquals(4, rows.size)
+        assertEquals("'=CMD()", rows[1][0])
+        assertEquals("'-dash", rows[1][1])
+        assertEquals("'@SUM(A1)", rows[2][0])
+        assertEquals("'+plus", rows[2][1])
+        assertEquals("'\rcr", rows[3][0])
+        assertEquals("'\ttab", rows[3][1])
     }
 
     @Test
@@ -683,11 +743,11 @@ class ExampleUnitTest {
         state.toggleHighlight(particle)
         assertEquals(listOf(0..0, 2..2), state.pinnedHighlights[0])
 
-        // Overlapping selection '작업' (0..1) merges with 0..0 while preserving adjacent 2..2 boundary
+        // Overlapping/adjacent selection '작업' (0..1) merges with 0..0 and adjacent 2..2 into 0..2
         state.selectRange(paragraphIndex = 0, start = 0, end = 1, paragraph = paragraph)
         assertTrue(!state.isSelectionHighlighted(state.activeSelection!!))
         state.toggleHighlight(state.activeSelection!!)
-        assertEquals(listOf(0..1, 2..2), state.pinnedHighlights[0])
+        assertEquals(listOf(0..2), state.pinnedHighlights[0])
 
         // Full coverage check across adjacent ranges '작업을' (0..2) returns true
         state.selectRange(paragraphIndex = 0, start = 0, end = 2, paragraph = paragraph)
@@ -1099,6 +1159,16 @@ class ExampleUnitTest {
                     delimiter -> {
                         currentRow.add(currentField.toString())
                         currentField.clear()
+                    }
+                    '\r' -> {
+                        if (i + 1 < content.length && content[i + 1] == '\n') {
+                            // Skip CR in CRLF sequence
+                        } else {
+                            currentRow.add(currentField.toString())
+                            currentField.clear()
+                            rows.add(currentRow)
+                            currentRow = mutableListOf()
+                        }
                     }
                     '\n' -> {
                         currentRow.add(currentField.toString())

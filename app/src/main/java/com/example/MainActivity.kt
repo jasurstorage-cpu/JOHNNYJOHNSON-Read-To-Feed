@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -189,7 +188,7 @@ class MainActivity : ComponentActivity() {
             }
             val localizedConfiguration = localizedContext.resources.configuration
 
-            SideEffect {
+            LaunchedEffect(appLanguage) {
                 val targetLocale = Locale.forLanguageTag(appLanguage.tag)
                 if (Locale.getDefault().language != targetLocale.language) {
                     Locale.setDefault(targetLocale)
@@ -209,11 +208,13 @@ class MainActivity : ComponentActivity() {
                     appLanguage = appLanguage
                 ) {
                     var resolvedStartDestination by remember { mutableStateOf<String?>(null) }
-                    if (resolvedStartDestination == null && onboardingGateState != OnboardingGateState.LOADING) {
-                        resolvedStartDestination = if (onboardingGateState == OnboardingGateState.COMPLETED) {
-                            Routes.HOME
-                        } else {
-                            Routes.ONBOARDING_WELCOME
+                    LaunchedEffect(onboardingGateState) {
+                        if (resolvedStartDestination == null && onboardingGateState != OnboardingGateState.LOADING) {
+                            resolvedStartDestination = if (onboardingGateState == OnboardingGateState.COMPLETED) {
+                                Routes.HOME
+                            } else {
+                                Routes.ONBOARDING_WELCOME
+                            }
                         }
                     }
 
@@ -375,9 +376,6 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = navigator::popBackStack,
                                 onMyProfileClick = {
                                     navigator.openLeaderboardProfile(Routes.LEADERBOARD_PROFILE_SELF_UID)
-                                },
-                                onUserClick = { uid ->
-                                    navigator.openLeaderboardProfile(uid)
                                 },
                                 onReadToFeedClick = navigator::popToHome
                             )
@@ -628,11 +626,15 @@ class MainActivity : ComponentActivity() {
 
                                 is HistoryDetailUiState.Ready -> {
                                     val targetId = current.reading.id
+                                    val highlightedPhrases = remember(current.savedVocabulary) {
+                                        current.savedVocabulary.map { it.word }.filter { it.isNotBlank() }.distinct()
+                                    }
                                     HistoryDetailScreen(
                                         reading = current.reading,
                                         questions = current.questions,
                                         selectedAnswers = current.selectedAnswers,
                                         savedVocabulary = current.savedVocabulary,
+                                        highlightedPhrases = highlightedPhrases,
                                         needsAgent2Analysis = current.needsAgent2Analysis,
                                         isAnalyzing = current.isAnalyzing,
                                         analysisError = current.analysisError,

@@ -65,7 +65,7 @@ abstract class TopikDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `readings` ADD COLUMN `quizBonusClaimed` INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `totalCookies` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `totalCookies` INTEGER NOT NULL DEFAULT 5")
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `pendingSeconds` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `weeklyCookies` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `articlesReadCount` INTEGER NOT NULL DEFAULT 0")
@@ -78,9 +78,11 @@ abstract class TopikDatabase : RoomDatabase() {
                 db.execSQL(
                     """
                     UPDATE `study_stats`
-                    SET `totalCookies` = MAX(`totalStudySeconds`, 0) / 60,
+                    SET `totalCookies` = CASE
+                            WHEN `totalStudySeconds` >= 60 THEN `totalStudySeconds` / 60
+                            ELSE 5
+                        END,
                         `pendingSeconds` = MAX(`totalStudySeconds`, 0) % 60
-                    WHERE `totalStudySeconds` > 0
                     """.trimIndent()
                 )
             }
@@ -134,23 +136,38 @@ abstract class TopikDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `study_stats` ADD COLUMN `completedLevel56Count` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL(
                     """
+                    INSERT OR IGNORE INTO `study_stats` (`id`, `totalStudySeconds`, `totalCookies`, `updatedAt`)
+                    SELECT 1, 0, 5, 0
+                    WHERE NOT EXISTS (SELECT 1 FROM `study_stats` WHERE `id` = 1)
+                      AND EXISTS (
+                          SELECT 1
+                          FROM `readings` r
+                          INNER JOIN `user_progress` p ON p.`readingId` = r.`id`
+                          WHERE r.`quizBonusClaimed` = 1
+                            AND p.`score` >= 6
+                            AND r.`level` IN ('4급', 'LEVEL_4', '5–6급', '5-6급', 'LEVEL_5_6')
+                      )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
                     UPDATE `study_stats`
-                    SET `completedLevel4PlusCount` = (
+                    SET `completedLevel4PlusCount` = COALESCE((
                             SELECT COUNT(*)
                             FROM `readings` r
                             INNER JOIN `user_progress` p ON p.`readingId` = r.`id`
                             WHERE r.`quizBonusClaimed` = 1
                               AND p.`score` >= 6
                               AND r.`level` IN ('4급', 'LEVEL_4', '5–6급', '5-6급', 'LEVEL_5_6')
-                        ),
-                        `completedLevel56Count` = (
+                        ), 0),
+                        `completedLevel56Count` = COALESCE((
                             SELECT COUNT(*)
                             FROM `readings` r
                             INNER JOIN `user_progress` p ON p.`readingId` = r.`id`
                             WHERE r.`quizBonusClaimed` = 1
                               AND p.`score` >= 6
                               AND r.`level` IN ('5–6급', '5-6급', 'LEVEL_5_6')
-                        )
+                        ), 0)
                     """.trimIndent()
                 )
             }
@@ -187,7 +204,6 @@ abstract class TopikDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8
                 )
-                .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 .also { INSTANCE = it }
             }

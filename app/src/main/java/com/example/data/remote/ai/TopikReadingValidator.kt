@@ -8,6 +8,7 @@ import com.example.domain.model.TopikLevel
 import com.example.domain.model.TopikQuestionType
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -36,11 +37,26 @@ class TopikReadingValidator(
             val readingId = "reading-${UUID.randomUUID()}"
             val now = System.currentTimeMillis()
 
+            val resolvedLevel = if (payload.level.isBlank()) {
+                requestedLevel
+            } else {
+                val trimmedLevel = payload.level.trim()
+                val normalizedLevel = trimmedLevel.replace('-', '–')
+                val matchedLevel = TopikLevel.entries.firstOrNull {
+                    it.displayName.equals(normalizedLevel, ignoreCase = true) ||
+                        it.name.equals(trimmedLevel, ignoreCase = true)
+                } ?: throw IllegalArgumentException("Unrecognized TOPIK level: '${payload.level}'")
+                require(matchedLevel == requestedLevel) {
+                    "Generated level '${payload.level}' does not match requested level '${requestedLevel.displayName}'"
+                }
+                matchedLevel
+            }
+
             val reading = Reading(
                 id = readingId,
                 title = payload.title.trim(),
                 topic = payload.topic.trim(),
-                level = TopikLevel.fromDisplayName(payload.level.ifBlank { requestedLevel.displayName }),
+                level = resolvedLevel,
                 passage = payload.passage.trim(),
                 createdAt = now
             )
@@ -111,10 +127,11 @@ class TopikReadingValidator(
 
     internal fun cleanJsonFences(raw: String): String {
         var trimmed = raw.trim()
-        if (trimmed.startsWith("```json")) {
-            trimmed = trimmed.removePrefix("```json")
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (lower.startsWith("```json")) {
+            trimmed = trimmed.substring(7)
         } else if (trimmed.startsWith("```")) {
-            trimmed = trimmed.removePrefix("```")
+            trimmed = trimmed.substring(3)
         }
         if (trimmed.endsWith("```")) {
             trimmed = trimmed.removeSuffix("```")

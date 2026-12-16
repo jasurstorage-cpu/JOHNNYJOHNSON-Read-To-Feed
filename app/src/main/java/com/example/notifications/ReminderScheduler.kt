@@ -58,6 +58,10 @@ class ReminderScheduler(
     }
 
     suspend fun syncScheduleAfterSystemEvent() {
+        if (!NotificationHelper.hasNotificationPermission(appContext)) {
+            cancelAlarm()
+            return
+        }
         val now = System.currentTimeMillis()
         val current = dataStore.getReminderPreferences()
         val triggerAt = ReminderPolicy.computeSyncTriggerMillis(current, now)
@@ -74,6 +78,10 @@ class ReminderScheduler(
     }
 
     suspend fun handleAlarmFired() {
+        if (!NotificationHelper.hasNotificationPermission(appContext)) {
+            cancelAlarm()
+            return
+        }
         val now = System.currentTimeMillis()
         val language = dataStore.getLanguage()
         var pendingTier: ReminderMessageTier? = null

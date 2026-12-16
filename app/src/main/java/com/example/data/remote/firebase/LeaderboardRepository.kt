@@ -223,7 +223,7 @@ class LeaderboardRepository(
 
     private fun cacheFile(): File = File(appContext.filesDir, CACHE_FILE_NAME)
 
-    fun clearCache() {
+    suspend fun clearCache() = withContext(ioDispatcher) {
         val clearedGeneration = synchronized(cacheLock) {
             diskCacheLoaded = true
             cacheGeneration += 1L
@@ -234,12 +234,10 @@ class LeaderboardRepository(
             lastSyncedSignature = null
             cacheGeneration
         }
-        backgroundScope.launch {
-            synchronized(cacheLock) {
-                if (cacheGeneration == clearedGeneration) {
-                    runCatching { cacheFile().delete() }
-                    runCatching { File(appContext.filesDir, "$CACHE_FILE_NAME.tmp").delete() }
-                }
+        synchronized(cacheLock) {
+            if (cacheGeneration == clearedGeneration) {
+                runCatching { cacheFile().delete() }
+                runCatching { File(appContext.filesDir, "$CACHE_FILE_NAME.tmp").delete() }
             }
         }
     }
@@ -363,7 +361,11 @@ class LeaderboardRepository(
             val nowMillis = clockMillis()
             val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
             val cached = _weeklyBoardCache.value
-            if (!forceRefresh && cached != null && cached.weekId == currentWeekId) {
+            val isFreshCache = cached != null &&
+                cached.weekId == currentWeekId &&
+                cached.fetchedAtMillis > 0L &&
+                (nowMillis - cached.fetchedAtMillis) in 0L until CACHE_TTL_MILLIS
+            if (!forceRefresh && isFreshCache) {
                 return@withContext Result.success(cached)
             }
 
@@ -440,7 +442,10 @@ class LeaderboardRepository(
             val nowMillis = clockMillis()
             val currentWeekId = LocalDayUtil.studyIsoWeekId(nowMillis, timeZone)
             val cached = _allTimeBoardCache.value
-            if (!forceRefresh && cached != null) {
+            val isFreshCache = cached != null &&
+                cached.fetchedAtMillis > 0L &&
+                (nowMillis - cached.fetchedAtMillis) in 0L until CACHE_TTL_MILLIS
+            if (!forceRefresh && isFreshCache) {
                 return@withContext Result.success(cached)
             }
 
@@ -591,6 +596,7 @@ class LeaderboardRepository(
     companion object {
         const val COLLECTION_LEADERBOARD = "leaderboard"
         internal const val CACHE_FILE_NAME = "leaderboard_cache.json"
+        internal const val CACHE_TTL_MILLIS = 60_000L
         internal const val FIRESTORE_TIMEOUT_MS = 10_000L
         private const val TAG = "LeaderboardRepo"
 
@@ -626,6 +632,11 @@ class LeaderboardRepository(
             val safeName = LeaderboardPreferences.sanitizeDisplayName(rawName)
                 .ifBlank { LeaderboardEntry.DEFAULT_DISPLAY_NAME }
 
+            val safeTotalCookies = maxOf(
+                summary.totalCookies.coerceAtLeast(0),
+                guardedWeeklyCookies
+            )
+
             return LeaderboardEntry(
                 uid = uid.trim(),
                 displayName = safeName,
@@ -633,7 +644,7 @@ class LeaderboardRepository(
                 avatarIcon = LeaderboardPreferences.clampAvatarIndex(prefs.leaderboardAvatarIcon),
                 avatarColor = LeaderboardPreferences.clampAvatarIndex(prefs.leaderboardAvatarColor),
                 weeklyCookies = guardedWeeklyCookies,
-                totalCookies = summary.totalCookies.coerceAtLeast(0),
+                totalCookies = safeTotalCookies,
                 streakDays = summary.currentStreakDays.coerceAtLeast(0),
                 bunnyStage = (summary.stage.index + 1).coerceIn(1, 5),
                 weekId = currentWeekId,

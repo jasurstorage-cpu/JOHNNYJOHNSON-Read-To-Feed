@@ -71,8 +71,8 @@ object NotificationHelper {
         context: Context,
         language: AppLanguage,
         tier: ReminderMessageTier
-    ) {
-        if (!hasNotificationPermission(context)) return
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
 
         ensureNotificationChannel(context, language)
         val localized = localizedContext(context, language)
@@ -111,9 +111,10 @@ object NotificationHelper {
             .setContentIntent(contentIntent)
             .build()
 
-        runCatching {
+        return runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        }
+            true
+        }.getOrDefault(false)
     }
 
     fun cancelActiveNotification(context: Context) {

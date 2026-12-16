@@ -25,9 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +53,7 @@ import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
 private object HistoryListColors {
@@ -134,20 +135,23 @@ fun HistoryScreen(
             }
         } else {
             val listState = rememberLazyListState()
-            val shouldLoadMore by remember(uiState.hasMore) {
-                derivedStateOf {
-                    if (!uiState.hasMore) return@derivedStateOf false
+            val itemCount = uiState.items.size
+            val hasMore = uiState.hasMore
+
+            LaunchedEffect(listState, itemCount, hasMore) {
+                if (!hasMore || itemCount == 0) return@LaunchedEffect
+                snapshotFlow {
                     val layoutInfo = listState.layoutInfo
                     val totalItems = layoutInfo.totalItemsCount
-                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    totalItems > 0 && lastVisible >= totalItems - 3
+                    val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    totalItems >= itemCount && totalItems > 0 && lastVisible >= totalItems - 3
                 }
-            }
-
-            LaunchedEffect(shouldLoadMore) {
-                if (shouldLoadMore) {
-                    viewModel.loadNextPage()
-                }
+                    .distinctUntilChanged()
+                    .collect { nearBottom ->
+                        if (nearBottom) {
+                            viewModel.loadNextPage()
+                        }
+                    }
             }
 
             LazyColumn(

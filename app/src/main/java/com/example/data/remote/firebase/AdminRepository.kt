@@ -403,14 +403,16 @@ class AdminRepository internal constructor(
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val timeZone: TimeZone = TimeZone.getDefault(),
     observeAuthImmediately: Boolean = true,
-    private val configCacheFile: File? = null
+    private val configCacheFile: File? = null,
+    private val onLeaderboardMutated: (suspend () -> Unit)? = null
 ) {
     constructor(
         context: Context,
         authManager: LeaderboardAuthManager,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         clockMillis: () -> Long = System::currentTimeMillis,
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getDefault(),
+        onLeaderboardMutated: (suspend () -> Unit)? = null
     ) : this(
         authManager = authManager,
         gateway = FirestoreAdminGateway(context.applicationContext),
@@ -418,7 +420,8 @@ class AdminRepository internal constructor(
         clockMillis = clockMillis,
         timeZone = timeZone,
         observeAuthImmediately = true,
-        configCacheFile = File(context.applicationContext.filesDir, CONFIG_CACHE_FILE_NAME)
+        configCacheFile = File(context.applicationContext.filesDir, CONFIG_CACHE_FILE_NAME),
+        onLeaderboardMutated = onLeaderboardMutated
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -730,20 +733,24 @@ class AdminRepository internal constructor(
         require(safeUid.isNotEmpty()) { "Reader UID is required" }
         val now = clockMillis()
         val currentWeekId = LocalDayUtil.studyIsoWeekId(now, timeZone)
+        val safeWeekly = weeklyCookies.coerceAtLeast(0)
+        val safeTotal = maxOf(totalCookies.coerceAtLeast(0), safeWeekly)
         gateway.updateReaderStats(
             uid = safeUid,
-            weeklyCookies = weeklyCookies.coerceAtLeast(0),
-            totalCookies = totalCookies.coerceAtLeast(0),
+            weeklyCookies = safeWeekly,
+            totalCookies = safeTotal,
             streakDays = streakDays.coerceAtLeast(0),
             weekId = currentWeekId,
             updatedAt = now
         )
+        notifyLeaderboardMutated()
     }
 
     suspend fun clearReaderBio(uid: String): Result<Unit> = runAdminWrite {
         val safeUid = uid.trim()
         require(safeUid.isNotEmpty()) { "Reader UID is required" }
         gateway.clearReaderBio(uid = safeUid, updatedAt = clockMillis())
+        notifyLeaderboardMutated()
     }
 
     suspend fun resetReaderDisplayName(uid: String): Result<Unit> = runAdminWrite {
@@ -754,12 +761,14 @@ class AdminRepository internal constructor(
             defaultName = LeaderboardEntry.DEFAULT_DISPLAY_NAME,
             updatedAt = clockMillis()
         )
+        notifyLeaderboardMutated()
     }
 
     suspend fun deleteReaderFromLeaderboard(uid: String): Result<Unit> = runAdminWrite {
         val safeUid = uid.trim()
         require(safeUid.isNotEmpty()) { "Reader UID is required" }
         gateway.deleteLeaderboardEntry(safeUid)
+        notifyLeaderboardMutated()
     }
 
     suspend fun banUser(uid: String, reason: String): Result<BanRecord> = runAdminWrite {
@@ -771,6 +780,7 @@ class AdminRepository internal constructor(
             bannedAt = clockMillis()
         )
         gateway.banUser(record)
+        notifyLeaderboardMutated()
         record
     }
 
@@ -778,6 +788,17 @@ class AdminRepository internal constructor(
         val safeUid = uid.trim()
         require(safeUid.isNotEmpty()) { "Reader UID is required" }
         gateway.unbanUser(safeUid)
+        notifyLeaderboardMutated()
+    }
+
+    private suspend fun notifyLeaderboardMutated() {
+        try {
+            onLeaderboardMutated?.invoke()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed invalidating leaderboard cache after admin mutation: ${e.message}")
+        }
     }
 
     internal fun seedStateForTest(

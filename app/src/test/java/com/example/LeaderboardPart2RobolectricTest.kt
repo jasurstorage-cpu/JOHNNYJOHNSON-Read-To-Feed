@@ -22,6 +22,7 @@ import com.example.data.TopikDataLocator
 import com.example.data.local.AppLanguage
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.data.remote.firebase.LeaderboardAuthManager
+import com.example.data.remote.firebase.LeaderboardAuthUser
 import com.example.data.remote.firebase.LeaderboardBoardData
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.data.remote.firebase.LeaderboardRepository
@@ -120,8 +121,7 @@ class LeaderboardPart2RobolectricTest {
                 LeaderboardScreen(
                     viewModel = viewModel,
                     onBackClick = { backClicks += 1 },
-                    onMyProfileClick = { myProfileClicks += 1 },
-                    onUserClick = {}
+                    onMyProfileClick = { myProfileClicks += 1 }
                 )
             }
         }
@@ -273,15 +273,16 @@ class LeaderboardPart2RobolectricTest {
         val rows = buildLeaderboardRowModels(entries, LeaderboardTab.THIS_WEEK, currentUid = "u1", resources = resources)
         assertEquals(listOf(1, 1, 3, 4), rows.map { it.competitionRank })
         assertEquals(listOf("01", "01", "03", "4"), rows.map { it.rankLabel })
-        assertEquals(2, rows[0].tiedWithRank)
+        assertEquals(1, rows[0].tiedWithRank)
         assertEquals(1, rows[1].tiedWithRank)
         assertNull(rows[2].tiedWithRank)
-        assertTrue(rows[0].metaLine.contains("Tied with #2"))
-        assertTrue(rows[1].metaLine.contains("Tied with #1"))
+        assertTrue(rows[0].metaLine.contains("Tied at #1"))
+        assertTrue(rows[1].metaLine.contains("Tied at #1"))
         assertTrue(rows[2].metaLine.contains("Essays"))
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h915dp")
     fun leaderboardScreenShowsPulseStripTiedRowsFooterCardAndReaderSheet() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)
@@ -335,8 +336,7 @@ class LeaderboardPart2RobolectricTest {
                     LeaderboardScreen(
                         viewModel = viewModel,
                         onBackClick = {},
-                        onMyProfileClick = {},
-                        onUserClick = {}
+                        onMyProfileClick = {}
                     )
                 }
             }
@@ -349,11 +349,17 @@ class LeaderboardPart2RobolectricTest {
             composeRule.onNodeWithTag("leaderboard_weekly_progress_track").assertIsDisplayed()
             composeRule.onNodeWithTag("leaderboard_row_pioneer_r1", useUnmergedTree = true).assertIsDisplayed()
             assertEquals(2, composeRule.onAllNodesWithText("01").fetchSemanticsNodes().size)
-            composeRule.onNodeWithText("Stage 3 · 🔥 5d · Tied with #2").assertIsDisplayed()
-            composeRule.onNodeWithText("Stage 2 · 🔥 3d · Tied with #1").assertIsDisplayed()
+            composeRule.onNodeWithText("Stage 3 · 🔥 5d · Tied at #1").assertIsDisplayed()
+            composeRule.onNodeWithText("Stage 2 · 🔥 3d · Tied at #1").assertIsDisplayed()
             composeRule.onNodeWithTag("leaderboard_list").performScrollToKey("leaderboard_editorial_footer")
             composeRule.onNodeWithTag("leaderboard_footer_card").assertIsDisplayed()
             composeRule.onNodeWithTag("leaderboard_invite_cta").assertIsDisplayed()
+
+            // Switch to All-Time tab and verify All-Time footer copy
+            composeRule.onNodeWithTag("leaderboard_tab_all_time").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("leaderboard_list").performScrollToKey("leaderboard_editorial_footer")
+            composeRule.onNodeWithText("Every cookie lasts · 120 total cookies earned").assertIsDisplayed()
 
             composeRule.onNodeWithTag("leaderboard_list").performScrollToKey("r1")
             composeRule.onNodeWithTag("leaderboard_row_r1").performClick()
@@ -366,7 +372,7 @@ class LeaderboardPart2RobolectricTest {
             composeRule.waitForIdle()
             assertTrue(composeRule.onAllNodesWithTag("leaderboard_reader_sheet").fetchSemanticsNodes().isEmpty())
         } finally {
-            repo.clearCache()
+            runBlocking { repo.clearCache() }
         }
     }
 
@@ -412,6 +418,87 @@ class LeaderboardPart2RobolectricTest {
         val leading = buildReaderRivalrySheetUiState(baseEntry.copy(weeklyCookies = 30), rank = 3, isCurrentUser = false, myWeeklyCookies = 45, myBunnyStage = 2, myAvatarColor = 0, resources = resources)
         assertEquals("You lead by +15 cookies. Lock in your lead today", leading.calloutText)
         assertEquals("Read to keep lead", leading.ctaLabel)
+
+        val singularBehind = buildReaderRivalrySheetUiState(
+            baseEntry.copy(weeklyCookies = 46),
+            rank = 1,
+            isCurrentUser = false,
+            myWeeklyCookies = 45,
+            myBunnyStage = 2,
+            myAvatarColor = 0,
+            resources = resources
+        )
+        assertEquals("Only 1 cookie behind — one timed read closes the gap", singularBehind.calloutText)
+
+        val singularLeading = buildReaderRivalrySheetUiState(
+            baseEntry.copy(weeklyCookies = 44),
+            rank = 2,
+            isCurrentUser = false,
+            myWeeklyCookies = 45,
+            myBunnyStage = 2,
+            myAvatarColor = 0,
+            resources = resources
+        )
+        assertEquals("You lead by +1 cookie. Lock in your lead today", singularLeading.calloutText)
+
+        val allTime = buildReaderRivalrySheetUiState(
+            entry = baseEntry.copy(weeklyCookies = 10, totalCookies = 4567, avatarIcon = 4),
+            rank = 1,
+            isCurrentUser = false,
+            myWeeklyCookies = 90,
+            myBunnyStage = 3,
+            myAvatarColor = 2,
+            resources = resources,
+            selectedTab = LeaderboardTab.ALL_TIME,
+            myTotalCookies = 1234,
+            myAvatarIcon = 5
+        )
+        assertEquals("1234", allTime.myWeeklyLabel)
+        assertEquals("4567", allTime.readerWeeklyLabel)
+        assertEquals(5, allTime.myAvatarIcon)
+        assertEquals(4, allTime.avatarIcon)
+        assertEquals(3333, allTime.delta)
+        assertEquals("+3333 cookies ahead all-time. Keep building your archive", allTime.calloutText)
+        assertEquals("Read to climb all-time", allTime.ctaLabel)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp")
+    fun rivalryBottomSheetDisplaysFourDigitAllTimeScoresWithoutClippingOnNarrowScreen() {
+        val resources = ApplicationProvider.getApplicationContext<Application>().resources
+        val state = buildReaderRivalrySheetUiState(
+            entry = LeaderboardEntry(
+                uid = "u_alltime",
+                displayName = "Archivist",
+                avatarIcon = 5,
+                avatarColor = 3,
+                weeklyCookies = 12,
+                totalCookies = 4567,
+                streakDays = 21,
+                bunnyStage = 5
+            ),
+            rank = 1,
+            isCurrentUser = false,
+            myWeeklyCookies = 10,
+            myBunnyStage = 4,
+            myAvatarColor = 1,
+            resources = resources,
+            selectedTab = LeaderboardTab.ALL_TIME,
+            myTotalCookies = 1234,
+            myAvatarIcon = 3
+        )
+        composeRule.setContent {
+            MyApplicationTheme(appTheme = AppTheme.CRISP_CREAM, reducedMotion = true) {
+                ReaderRivalryBottomSheet(
+                    state = state,
+                    onDismiss = {},
+                    onReadToFeedClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rivalry_my_weekly_count", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("1234")
+        composeRule.onNodeWithTag("rivalry_reader_weekly_count", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("4567")
     }
 
     @Test
@@ -508,5 +595,91 @@ class LeaderboardPart2RobolectricTest {
         val profile = state.resolveProfile(null)
         assertTrue(profile.isOwnProfile)
         assertTrue(profile.entry?.newYear2026Unlocked == true)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h915dp")
+    fun goldenRingBadgeRendersAt26DpAndOutsideTop30DisplaysRank30PlusAndAllTimeLeaderFooter() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = TopikDataLocator.provideDatabase(context)
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val readingRepo = TopikDataLocator.provideReadingRepository(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        val now = System.currentTimeMillis()
+        val weekId = LocalDayUtil.studyIsoWeekId(now)
+        val repo = LeaderboardRepository(
+            context = context,
+            studyStatsDao = db.studyStatsDao(),
+            dataStore = dataStore,
+            authManager = authManager
+        )
+        try {
+            authManager.seedUserForTest(LeaderboardAuthUser(uid = "me_outside", displayName = "Me"))
+            runBlocking {
+                dataStore.saveLeaderboardEnabled(true)
+                dataStore.saveLanguage(AppLanguage.ENGLISH)
+                db.studyStatsDao().upsert(
+                    StudyStatsEntity(
+                        id = StudyStatsEntity.SINGLETON_ID,
+                        totalCookies = 15,
+                        weeklyCookies = 15,
+                        currentStreakDays = 2,
+                        lastQualifiedStreakDate = LocalDayUtil.studyDayDateString(now),
+                        lastResetWeekId = weekId,
+                        updatedAt = now
+                    )
+                )
+            }
+            val weeklyBoard = LeaderboardBoardData(
+                entries = listOf(
+                    LeaderboardEntry(uid = "top1", displayName = "TopOne", weeklyCookies = 100, totalCookies = 300, streakDays = 7, bunnyStage = 4, weekId = weekId)
+                ),
+                ownEntry = LeaderboardEntry(uid = "me_outside", displayName = "Me", weeklyCookies = 15, totalCookies = 15, streakDays = 2, bunnyStage = 1, weekId = weekId, newYear2026Unlocked = true),
+                ownRank = null,
+                weekId = weekId,
+                fetchedAtMillis = now
+            )
+            repo.seedBoardCacheForTest(
+                weekly = weeklyBoard,
+                allTime = weeklyBoard,
+                weeklyFetchedAtMillis = now,
+                allTimeFetchedAtMillis = now
+            )
+            val viewModel = LeaderboardViewModel(
+                leaderboardRepository = repo,
+                authManager = authManager,
+                dataStore = dataStore,
+                readingRepository = readingRepo,
+                clockMillis = { now }
+            )
+
+            composeRule.setContent {
+                MyApplicationTheme(appTheme = AppTheme.WARM_CHARCOAL, reducedMotion = true) {
+                    androidx.compose.foundation.layout.Column {
+                        LeaderboardAvatarBadge(
+                            iconIndex = 1,
+                            colorIndex = 2,
+                            size = 26.dp,
+                            hasGoldenRing = true,
+                            contentDescription = "small_gold_badge"
+                        )
+                        LeaderboardScreen(
+                            viewModel = viewModel,
+                            onBackClick = {},
+                            onMyProfileClick = {}
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithTag("leaderboard_own_outside_row").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("leaderboard_own_outside_row").assertIsDisplayed()
+            composeRule.onNodeWithText("30+", useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            authManager.seedUserForTest(null)
+            runBlocking { repo.clearCache() }
+        }
     }
 }

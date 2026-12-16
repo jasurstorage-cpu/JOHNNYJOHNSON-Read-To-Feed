@@ -9,7 +9,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 
 private val EDITORIAL_TAG_REGEX = Regex(
-    pattern = """<\s*(/?)\s*(u|b|strong|i|em|br)\s*/?\s*>""",
+    pattern = """<\s*(?:(u|b|strong|i|em)\s*>|/\s*(u|b|strong|i|em)\s*>|(br)\s*/?\s*>)""",
+    option = RegexOption.IGNORE_CASE
+)
+
+private val EDITORIAL_ENTITY_REGEX = Regex(
+    pattern = """&(amp|lt|gt|quot|apos|#39|#x27|nbsp);""",
     option = RegexOption.IGNORE_CASE
 )
 
@@ -19,23 +24,39 @@ private val ITALIC_SPAN = SpanStyle(fontStyle = FontStyle.Italic)
 
 private val EDITORIAL_MARKUP_CACHE = LruCache<String, AnnotatedString>(128)
 
+private fun decodeEditorialEntities(segment: String): String {
+    if ('&' !in segment) return segment
+    return EDITORIAL_ENTITY_REGEX.replace(segment) { match ->
+        when (match.groupValues[1].lowercase()) {
+            "amp" -> "&"
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos", "#39", "#x27" -> "'"
+            "nbsp" -> " "
+            else -> match.value
+        }
+    }
+}
+
 /**
  * Parses lightweight inline HTML emitted by Gemini in TOPIK passages, questions, and evidence:
  * - `<u>...</u>` -> [TextDecoration.Underline]
  * - `<b>...</b>`, `<strong>...</strong>` -> [FontWeight.Bold]
  * - `<i>...</i>`, `<em>...</em>` -> [FontStyle.Italic]
  * - `<br>`, `<br/>`, `<br />` -> `\n`
+ * - Decodes standard HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&nbsp;`)
  *
- * Unclosed or stray opening/closing tags are stripped cleanly so raw markup is never shown.
+ * Unclosed or stray opening/closing tags are stripped cleanly, while malformed closing tags like `</u/>` are rejected.
  */
 fun parseEditorialMarkup(text: String): AnnotatedString {
-    if ('<' !in text) return AnnotatedString(text)
+    if ('<' !in text && '&' !in text) return AnnotatedString(text)
 
     EDITORIAL_MARKUP_CACHE.get(text)?.let { return it }
 
-    val iterator = EDITORIAL_TAG_REGEX.findAll(text).iterator()
-    if (!iterator.hasNext()) {
-        val plain = AnnotatedString(text)
+    val iterator = if ('<' in text) EDITORIAL_TAG_REGEX.findAll(text).iterator() else null
+    if (iterator == null || !iterator.hasNext()) {
+        val plain = AnnotatedString(decodeEditorialEntities(text))
         EDITORIAL_MARKUP_CACHE.put(text, plain)
         return plain
     }
@@ -49,10 +70,13 @@ fun parseEditorialMarkup(text: String): AnnotatedString {
         while (iterator.hasNext()) {
             val match = iterator.next()
             if (match.range.first > cursor) {
-                append(text.substring(cursor, match.range.first))
+                append(decodeEditorialEntities(text.substring(cursor, match.range.first)))
             }
-            val isClosing = match.groupValues[1] == "/"
-            val tagName = match.groupValues[2].lowercase()
+            val openTag = match.groupValues[1]
+            val closeTag = match.groupValues[2]
+            val brTag = match.groupValues[3]
+            val isClosing = closeTag.isNotEmpty()
+            val tagName = (openTag.ifEmpty { closeTag.ifEmpty { brTag } }).lowercase()
             val outPos = length
 
             when (tagName) {
@@ -98,7 +122,7 @@ fun parseEditorialMarkup(text: String): AnnotatedString {
         }
 
         if (cursor < text.length) {
-            append(text.substring(cursor))
+            append(decodeEditorialEntities(text.substring(cursor)))
         }
     }
 

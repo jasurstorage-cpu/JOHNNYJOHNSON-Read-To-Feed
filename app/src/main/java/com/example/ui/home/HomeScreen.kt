@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -121,8 +124,6 @@ import com.example.ui.theme.FestiveConstellationBackdrop
 import com.example.ui.theme.FestiveFourPointStar
 import com.example.ui.theme.FestiveGoldCrispCream
 import com.example.ui.theme.FestiveGoldWarmCharcoal
-import com.example.ui.theme.FestivePineSprig
-import com.example.ui.theme.FestivePineSprigCorner
 import com.example.ui.theme.FestiveSparkleCluster
 import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.FestiveTopGarland
@@ -511,13 +512,6 @@ private fun SplitEditorialHomeLayout(
                     .height(118.dp)
             )
 
-            FestivePineSprigCorner(
-                subtle = false,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 8.dp)
-            )
-
             Column(modifier = Modifier.fillMaxSize()) {
                 HistorySheetHeader(
                     selectedDate = state.selectedDate,
@@ -642,21 +636,13 @@ private fun CompactHomeLayout(
                 color = WarmEditorialColors.SheetIvory,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    FestivePineSprigCorner(
-                        subtle = false,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 8.dp)
-                    )
-                    HistorySheetHeader(
-                        selectedDate = state.selectedDate,
-                        showViewAll = readings.isNotEmpty(),
-                        isCompact = true,
-                        onHistoryClick = onHistoryClick,
-                        onClearDateFilter = onClearDateFilter
-                    )
-                }
+                HistorySheetHeader(
+                    selectedDate = state.selectedDate,
+                    showViewAll = readings.isNotEmpty(),
+                    isCompact = true,
+                    onHistoryClick = onHistoryClick,
+                    onClearDateFilter = onClearDateFilter
+                )
             }
         }
 
@@ -818,10 +804,16 @@ private fun HomeNewYearEventCard(
 ) {
     val colors = ReedTheme.colors
     val gold = festiveGoldColor()
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.isEmpty) Locale.getDefault() else it[0]
+    }
     val subtitleText = if (event.endDateIso.endsWith("-12-31")) {
         stringResource(R.string.home_ny_event_subtitle_dec31)
     } else {
-        stringResource(R.string.home_ny_event_subtitle_until, event.endDateIso)
+        val formattedDate = remember(event.endDateIso, locale) {
+            DateFormatUtil.formatIsoDateEditorial(event.endDateIso, locale)
+        }
+        stringResource(R.string.home_ny_event_subtitle_until, formattedDate)
     }
 
     ReedSurface(
@@ -850,7 +842,6 @@ private fun HomeNewYearEventCard(
                     ReedText(
                         text = stringResource(R.string.home_ny_event_eyebrow),
                         style = ReedTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.9.sp
                         ),
@@ -886,7 +877,7 @@ private fun HomeNewYearEventCard(
                 )
                 ReedText(
                     text = subtitleText,
-                    style = ReedTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = ReedTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -924,19 +915,31 @@ private fun HomeNewYearEventCard(
                     enabled = !event.isClaiming,
                     shape = CircleShape,
                     containerColor = colors.accentDark,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 40.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("home_ny_event_claim_btn")
                 ) {
-                    ReedText(
-                        text = stringResource(R.string.home_ny_event_claim),
-                        style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.onAccentDark,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        if (event.isClaiming) {
+                            ReedCircularProgressIndicator(
+                                color = colors.onAccentDark,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        ReedText(
+                            text = stringResource(R.string.home_ny_event_claim),
+                            style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onAccentDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -1094,7 +1097,7 @@ private fun ReedToFeedTopBar(
     val ringAccent = WarmEditorialColors.InkBlack
     val ringTrack = remember(ringAccent) { ringAccent.copy(alpha = 0.20f) }
     val ringDescription = stringResource(R.string.home_rabbit_logo_desc)
-    val stageStateDescription = "Stage ${displayedRingStageIndex + 1}"
+    val stageStateDescription = stringResource(R.string.leaderboard_stage_value, displayedRingStageIndex + 1)
 
     Row(
         modifier = Modifier
@@ -1106,7 +1109,6 @@ private fun ReedToFeedTopBar(
         ReedText(
             text = stringResource(R.string.home_brand_title),
             style = ReedTheme.typography.headlineLarge.copy(
-                fontSize = 32.sp,
                 letterSpacing = (-0.5).sp
             ),
             color = WarmEditorialColors.TextOnParchment,
@@ -1213,19 +1215,22 @@ private fun ReedToFeedTopBar(
                         }
                     }
 
+                    val density = LocalDensity.current
+                    val ringStroke = remember(density) {
+                        Stroke(width = with(density) { 2.75.dp.toPx() }, cap = StrokeCap.Round)
+                    }
+
                     Canvas(
                         modifier = Modifier
                             .size(46.dp)
                             .testTag("home_rabbit_progress_ring")
                     ) {
-                        val strokePx = 2.75.dp.toPx()
-                        val arcStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
                         drawArc(
                             color = ringTrack,
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
-                            style = arcStyle
+                            style = ringStroke
                         )
                         val progress = animatedRingProgressState.value.coerceIn(0f, 1f)
                         if (progress > 0f) {
@@ -1234,7 +1239,7 @@ private fun ReedToFeedTopBar(
                                 startAngle = -90f,
                                 sweepAngle = 360f * progress,
                                 useCenter = false,
-                                style = arcStyle
+                                style = ringStroke
                             )
                         }
                     }
@@ -1326,8 +1331,6 @@ private fun StreakCalendarStrip(
                         text = stringResource(weekdayShortRes(day.dayOfWeek)),
                         style = ReedTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
                             letterSpacing = 0.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                             lineHeightStyle = LineHeightStyle(
@@ -1352,8 +1355,6 @@ private fun StreakCalendarStrip(
                             } else {
                                 FontWeight.Normal
                             },
-                            fontSize = 18.sp,
-                            lineHeight = 20.sp,
                             letterSpacing = 0.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                             lineHeightStyle = LineHeightStyle(
@@ -1443,8 +1444,7 @@ private fun WeeklyGoalBlock(
             text = stringResource(R.string.home_weekly_goal_label),
             style = ReedTheme.typography.labelSmall.copy(
                 letterSpacing = 1.2.sp,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp
+                fontWeight = FontWeight.Bold
             ),
             color = WarmEditorialColors.MutedSecondary,
             modifier = Modifier.testTag("weekly_goal_label")
@@ -1464,10 +1464,7 @@ private fun WeeklyGoalBlock(
             ) {
                 ReedText(
                     text = counterLabel,
-                    style = ReedTheme.typography.headlineSmall.copy(
-                        fontSize = 21.sp,
-                        lineHeight = 26.sp
-                    ),
+                    style = ReedTheme.typography.headlineSmall,
                     color = WarmEditorialColors.TextOnParchment,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1574,56 +1571,96 @@ private fun WeeklyGoalBlock(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ReedSurface(
-                shape = CircleShape,
-                color = WarmEditorialColors.InkBlack,
-                modifier = Modifier.testTag("streak_days_badge")
-            ) {
+        @OptIn(ExperimentalLayoutApi::class)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useFlowLayout = summary.spareCarrotsCount > 0 || maxWidth < 340.dp
+            if (useFlowLayout) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    StreakDaysBadgePill(
+                        currentStreakDays = summary.currentStreakDays,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                    ReedText(
+                        text = statusText,
+                        style = ReedTheme.typography.bodySmall,
+                        color = ReedTheme.colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("home_mission_status")
+                    )
+                    WeeklyStampsIndicator(
+                        filledCount = summary.weeklyValidArticlesCount.coerceAtMost(StudyProgressCalculator.WEEKLY_STAMP_TARGET),
+                        sealClaimed = summary.weeklySealClaimed,
+                        spareCarrotsCount = summary.spareCarrotsCount,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+            } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    ReedIcon(
-                        imageVector = ReedIcons.CalendarToday,
-                        contentDescription = null,
-                        tint = WarmEditorialColors.OnInkBlack,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    StreakDaysBadgePill(currentStreakDays = summary.currentStreakDays)
                     ReedText(
-                        text = pluralStringResource(
-                            R.plurals.home_streak_days,
-                            summary.currentStreakDays,
-                            summary.currentStreakDays
-                        ),
-                        style = ReedTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.1.sp
-                        ),
-                        color = WarmEditorialColors.OnInkBlack
+                        text = statusText,
+                        style = ReedTheme.typography.bodySmall,
+                        color = ReedTheme.colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_mission_status")
+                    )
+                    WeeklyStampsIndicator(
+                        filledCount = summary.weeklyValidArticlesCount.coerceAtMost(StudyProgressCalculator.WEEKLY_STAMP_TARGET),
+                        sealClaimed = summary.weeklySealClaimed,
+                        spareCarrotsCount = summary.spareCarrotsCount
                     )
                 }
             }
+        }
+    }
+}
 
-            ReedText(
-                text = statusText,
-                style = ReedTheme.typography.bodySmall,
-                color = ReedTheme.colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("home_mission_status")
+@Composable
+private fun StreakDaysBadgePill(
+    currentStreakDays: Int,
+    modifier: Modifier = Modifier
+) {
+    ReedSurface(
+        shape = CircleShape,
+        color = WarmEditorialColors.InkBlack,
+        modifier = modifier.testTag("streak_days_badge")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            ReedIcon(
+                imageVector = ReedIcons.CalendarToday,
+                contentDescription = null,
+                tint = WarmEditorialColors.OnInkBlack,
+                modifier = Modifier.size(13.dp)
             )
-
-            WeeklyStampsIndicator(
-                filledCount = summary.weeklyValidArticlesCount.coerceAtMost(StudyProgressCalculator.WEEKLY_STAMP_TARGET),
-                sealClaimed = summary.weeklySealClaimed,
-                spareCarrotsCount = summary.spareCarrotsCount
+            Spacer(modifier = Modifier.width(6.dp))
+            ReedText(
+                text = pluralStringResource(
+                    R.plurals.home_streak_days,
+                    currentStreakDays,
+                    currentStreakDays
+                ),
+                style = ReedTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.1.sp
+                ),
+                color = WarmEditorialColors.OnInkBlack
             )
         }
     }
@@ -1633,14 +1670,15 @@ private fun WeeklyGoalBlock(
 private fun WeeklyStampsIndicator(
     filledCount: Int,
     sealClaimed: Boolean,
-    spareCarrotsCount: Int
+    spareCarrotsCount: Int,
+    modifier: Modifier = Modifier
 ) {
     val safeFilled = filledCount.coerceIn(0, StudyProgressCalculator.WEEKLY_STAMP_TARGET)
     ReedSurface(
         shape = CircleShape,
         color = ReedTheme.colors.surface,
         border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
-        modifier = Modifier.testTag("weekly_stamps_row")
+        modifier = modifier.testTag("weekly_stamps_row")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1674,8 +1712,7 @@ private fun WeeklyStampsIndicator(
                     "$safeFilled/3"
                 },
                 style = ReedTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = if (sealClaimed) ReedTheme.colors.textPrimary else ReedTheme.colors.textSecondary,
                 maxLines = 1
@@ -1684,8 +1721,7 @@ private fun WeeklyStampsIndicator(
                 ReedText(
                     text = "· ${stringResource(R.string.home_spare_carrots_short, spareCarrotsCount)}",
                     style = ReedTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 10.sp
+                        fontWeight = FontWeight.Medium
                     ),
                     color = ReedTheme.colors.textSecondary,
                     maxLines = 1,
@@ -1723,8 +1759,6 @@ private fun HistorySheetHeader(
         ReedText(
             text = stringResource(R.string.home_history_title),
             style = ReedTheme.typography.headlineMedium.copy(
-                fontSize = 24.sp,
-                lineHeight = 28.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(
                     alignment = LineHeightStyle.Alignment.Center,
@@ -1763,7 +1797,6 @@ private fun HistorySheetHeader(
                             text = formattedDate,
                             style = ReedTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                lineHeight = 16.sp,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                                 lineHeightStyle = LineHeightStyle(
                                     alignment = LineHeightStyle.Alignment.Center,
@@ -1798,17 +1831,10 @@ private fun HistorySheetHeader(
                         .align(Alignment.Center)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    FestivePineSprig(
-                        mirrored = false,
-                        color = WarmEditorialColors.TextOnSheet,
-                        tag = "festive_history_all_sprig_left",
-                        modifier = Modifier.size(16.dp)
-                    )
                     ReedText(
                         text = stringResource(R.string.home_view_all),
                         style = ReedTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
-                            lineHeight = 16.sp,
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                             lineHeightStyle = LineHeightStyle(
                                 alignment = LineHeightStyle.Alignment.Center,
@@ -1823,12 +1849,6 @@ private fun HistorySheetHeader(
                         contentDescription = stringResource(R.string.home_history_title),
                         tint = WarmEditorialColors.MutedSecondary,
                         modifier = Modifier.size(14.dp)
-                    )
-                    FestivePineSprig(
-                        mirrored = true,
-                        color = WarmEditorialColors.TextOnSheet,
-                        tag = "festive_history_all_sprig_right",
-                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -1961,8 +1981,7 @@ private fun EditorialHistoryCard(
             ReedText(
                 text = reading.title,
                 style = ReedTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 22.sp
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = WarmEditorialColors.TextOnSheet,
                 maxLines = 2,

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.remote.firebase.AdminDashboardSummary
 import com.example.data.remote.firebase.AdminReaderRecord
+import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.ui.leaderboard.LeaderboardAvatarBadge
 import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.ReedButton
@@ -76,7 +78,18 @@ import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 private val AdminCardShape = RoundedCornerShape(14.dp)
 private val AdminInputShape = RoundedCornerShape(10.dp)
 private val AdminAlertShape = RoundedCornerShape(16.dp)
-private val AdminDangerColor = Color(0xFFB33A2E)
+
+@Composable
+@ReadOnlyComposable
+private fun adminDangerColor(): Color {
+    return if (ReedTheme.colors.isDark) Color(0xFFF27A6E) else Color(0xFFA62C22)
+}
+
+@Composable
+@ReadOnlyComposable
+private fun adminOnDangerColor(): Color {
+    return if (ReedTheme.colors.isDark) ReedTheme.colors.onAccentDark else Color.White
+}
 
 @Composable
 fun AdminPanelScreen(
@@ -246,6 +259,12 @@ fun AdminPanelScreen(
                             placeholder = BuildConfig.VERSION_CODE.toString(),
                             singleLine = true,
                             keyboardType = KeyboardType.Number,
+                            errorText = if (uiState.updateVersionError) {
+                                stringResource(R.string.admin_feedback_invalid_number)
+                            } else {
+                                null
+                            },
+                            errorTag = "admin_update_version_error",
                             inputTag = "admin_update_version_input"
                         )
                         AdminLabeledInput(
@@ -255,6 +274,12 @@ fun AdminPanelScreen(
                             placeholder = stringResource(R.string.admin_update_url_placeholder),
                             singleLine = true,
                             keyboardType = KeyboardType.Uri,
+                            errorText = if (uiState.updateUrlError) {
+                                stringResource(R.string.admin_feedback_invalid_url)
+                            } else {
+                                null
+                            },
+                            errorTag = "admin_update_url_error",
                             inputTag = "admin_update_url_input"
                         )
                         AdminActionButton(
@@ -281,6 +306,12 @@ fun AdminPanelScreen(
                             placeholder = "150",
                             singleLine = true,
                             keyboardType = KeyboardType.Number,
+                            errorText = if (uiState.challengeTargetError) {
+                                stringResource(R.string.admin_feedback_invalid_number)
+                            } else {
+                                null
+                            },
+                            errorTag = "admin_challenge_target_error",
                             inputTag = "admin_challenge_target_input"
                         )
                         AdminLabeledInput(
@@ -328,6 +359,12 @@ fun AdminPanelScreen(
                             onValueChange = viewModel::onNewYearEventEndDateChange,
                             placeholder = stringResource(R.string.admin_ny_event_end_date_placeholder),
                             singleLine = true,
+                            errorText = if (uiState.nyEventDateError) {
+                                stringResource(R.string.admin_feedback_invalid_date)
+                            } else {
+                                null
+                            },
+                            errorTag = "admin_ny_event_date_error",
                             inputTag = "admin_ny_event_end_date_input"
                         )
                         AdminLabeledInput(
@@ -337,6 +374,12 @@ fun AdminPanelScreen(
                             placeholder = "250",
                             singleLine = true,
                             keyboardType = KeyboardType.Number,
+                            errorText = if (uiState.nyEventTargetError) {
+                                stringResource(R.string.admin_feedback_invalid_number)
+                            } else {
+                                null
+                            },
+                            errorTag = "admin_ny_event_target_error",
                             inputTag = "admin_ny_event_target_input"
                         )
                         AdminActionButton(
@@ -571,12 +614,13 @@ private fun AdminFeedbackStrip(
     modifier: Modifier = Modifier
 ) {
     val colors = ReedTheme.colors
+    val dangerColor = adminDangerColor()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .clip(AdminCardShape)
             .background(if (isError) colors.surfaceSoft else colors.surface)
-            .border(1.dp, if (isError) AdminDangerColor.copy(alpha = 0.45f) else borderColor, AdminCardShape)
+            .border(1.dp, if (isError) dangerColor.copy(alpha = 0.55f) else borderColor, AdminCardShape)
             .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
             .testTag("admin_feedback_banner")
     ) {
@@ -587,7 +631,7 @@ private fun AdminFeedbackStrip(
             ReedText(
                 text = message,
                 style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isError) AdminDangerColor else colors.textPrimary
+                color = if (isError) dangerColor else colors.textPrimary
             )
             if (!detail.isNullOrBlank()) {
                 ReedText(
@@ -751,9 +795,12 @@ private fun AdminLabeledInput(
     placeholder: String,
     inputTag: String,
     singleLine: Boolean = false,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    errorText: String? = null,
+    errorTag: String? = null
 ) {
     val colors = ReedTheme.colors
+    val dangerColor = adminDangerColor()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ReedText(
             text = label,
@@ -778,8 +825,23 @@ private fun AdminLabeledInput(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (!errorText.isNullOrBlank()) {
+                        Modifier.border(1.dp, dangerColor, AdminInputShape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .testTag(inputTag)
         )
+        if (!errorText.isNullOrBlank()) {
+            ReedText(
+                text = errorText,
+                style = ReedTheme.typography.labelMedium,
+                color = dangerColor,
+                modifier = if (errorTag != null) Modifier.testTag(errorTag) else Modifier
+            )
+        }
     }
 }
 
@@ -823,13 +885,15 @@ private fun AdminReaderRow(
     onClick: () -> Unit
 ) {
     val colors = ReedTheme.colors
+    val dangerColor = adminDangerColor()
+    val onDangerColor = adminOnDangerColor()
     ReedSurface(
         onClick = onClick,
         shape = AdminCardShape,
         color = colors.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (record.isBanned) AdminDangerColor.copy(alpha = 0.45f) else borderColor
+            color = if (record.isBanned) dangerColor.copy(alpha = 0.55f) else borderColor
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -846,7 +910,8 @@ private fun AdminReaderRow(
             LeaderboardAvatarBadge(
                 iconIndex = record.entry.avatarIcon,
                 colorIndex = record.entry.avatarColor,
-                size = 38.dp
+                size = 38.dp,
+                hasGoldenRing = record.entry.newYear2026Unlocked
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -868,7 +933,7 @@ private fun AdminReaderRow(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(AdminDangerColor)
+                                .background(dangerColor)
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                                 .testTag("admin_reader_banned_badge_${record.uid}")
                         ) {
@@ -878,7 +943,7 @@ private fun AdminReaderRow(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = Color.White,
+                                color = onDangerColor,
                                 maxLines = 1
                             )
                         }
@@ -922,6 +987,10 @@ private fun ReaderModerationModal(
 ) {
     val colors = ReedTheme.colors
     val hairline = colors.textPrimary.copy(alpha = 0.14f)
+    val dangerColor = adminDangerColor()
+    val onDangerColor = adminOnDangerColor()
+    val canClearBio = !isModerating && record.entry.bio.isNotBlank()
+    val canResetName = !isModerating && record.entry.displayName != LeaderboardEntry.DEFAULT_DISPLAY_NAME
 
     var weeklyText by remember(record.uid, record.entry.weeklyCookies) {
         mutableStateOf(record.entry.weeklyCookies.toString())
@@ -1008,7 +1077,8 @@ private fun ReaderModerationModal(
                     LeaderboardAvatarBadge(
                         iconIndex = record.entry.avatarIcon,
                         colorIndex = record.entry.avatarColor,
-                        size = 44.dp
+                        size = 44.dp,
+                        hasGoldenRing = record.entry.newYear2026Unlocked
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         ReedText(
@@ -1082,7 +1152,7 @@ private fun ReaderModerationModal(
                     ReedText(
                         text = stringResource(R.string.admin_feedback_invalid_number),
                         style = ReedTheme.typography.labelMedium,
-                        color = AdminDangerColor,
+                        color = dangerColor,
                         modifier = Modifier.testTag("admin_modal_stats_error")
                     )
                 }
@@ -1105,10 +1175,10 @@ private fun ReaderModerationModal(
                 ) {
                     ReedButton(
                         onClick = onClearBio,
-                        enabled = !isModerating,
+                        enabled = canClearBio,
                         shape = CircleShape,
                         containerColor = colors.surface,
-                        border = BorderStroke(1.dp, hairline),
+                        border = BorderStroke(1.dp, if (canClearBio) hairline else hairline.copy(alpha = 0.08f)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1118,7 +1188,7 @@ private fun ReaderModerationModal(
                         ReedText(
                             text = stringResource(R.string.admin_modal_clear_bio),
                             style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textPrimary,
+                            color = if (canClearBio) colors.textPrimary else colors.textSecondary.copy(alpha = 0.5f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1126,10 +1196,10 @@ private fun ReaderModerationModal(
 
                     ReedButton(
                         onClick = onResetName,
-                        enabled = !isModerating,
+                        enabled = canResetName,
                         shape = CircleShape,
                         containerColor = colors.surface,
-                        border = BorderStroke(1.dp, hairline),
+                        border = BorderStroke(1.dp, if (canResetName) hairline else hairline.copy(alpha = 0.08f)),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -1139,7 +1209,7 @@ private fun ReaderModerationModal(
                         ReedText(
                             text = stringResource(R.string.admin_modal_reset_name),
                             style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textPrimary,
+                            color = if (canResetName) colors.textPrimary else colors.textSecondary.copy(alpha = 0.5f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1153,7 +1223,7 @@ private fun ReaderModerationModal(
                         ReedText(
                             text = record.banRecord?.reason.orEmpty(),
                             style = ReedTheme.typography.bodySmall,
-                            color = AdminDangerColor
+                            color = dangerColor
                         )
                     }
                     ReedButton(
@@ -1170,7 +1240,9 @@ private fun ReaderModerationModal(
                         ReedText(
                             text = stringResource(R.string.admin_modal_unban_user),
                             style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textPrimary
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 } else {
@@ -1186,7 +1258,7 @@ private fun ReaderModerationModal(
                         onClick = { onBanUser(banReasonText) },
                         enabled = !isModerating,
                         shape = CircleShape,
-                        containerColor = AdminDangerColor,
+                        containerColor = dangerColor,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 44.dp)
@@ -1195,14 +1267,16 @@ private fun ReaderModerationModal(
                         ReedIcon(
                             imageVector = ReedIcons.Block,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = onDangerColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         ReedText(
                             text = stringResource(R.string.admin_modal_ban_user),
                             style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            color = onDangerColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1213,7 +1287,7 @@ private fun ReaderModerationModal(
                         enabled = !isModerating,
                         shape = CircleShape,
                         containerColor = colors.surface,
-                        border = BorderStroke(1.dp, AdminDangerColor.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, dangerColor.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 44.dp)
@@ -1222,14 +1296,16 @@ private fun ReaderModerationModal(
                         ReedIcon(
                             imageVector = ReedIcons.DeleteOutline,
                             contentDescription = null,
-                            tint = AdminDangerColor,
+                            tint = dangerColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         ReedText(
                             text = stringResource(R.string.admin_modal_delete_entry),
                             style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = AdminDangerColor
+                            color = dangerColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 } else {
@@ -1239,13 +1315,13 @@ private fun ReaderModerationModal(
                             .fillMaxWidth()
                             .clip(AdminInputShape)
                             .background(colors.surface)
-                            .border(1.dp, AdminDangerColor.copy(alpha = 0.55f), AdminInputShape)
+                            .border(1.dp, dangerColor.copy(alpha = 0.55f), AdminInputShape)
                             .padding(12.dp)
                     ) {
                         ReedText(
                             text = stringResource(R.string.admin_modal_delete_confirm_prompt),
                             style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = AdminDangerColor
+                            color = dangerColor
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1266,7 +1342,7 @@ private fun ReaderModerationModal(
                                 onClick = onDeleteEntry,
                                 enabled = !isModerating,
                                 shape = CircleShape,
-                                containerColor = AdminDangerColor,
+                                containerColor = dangerColor,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
@@ -1275,7 +1351,7 @@ private fun ReaderModerationModal(
                                 ReedText(
                                     text = stringResource(R.string.admin_modal_delete_confirm_action),
                                     style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
+                                    color = onDangerColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,11 +37,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -89,6 +92,7 @@ internal data class ReaderRivalrySheetUiState(
     val bio: String?,
     val avatarIcon: Int,
     val avatarColor: Int,
+    val myAvatarIcon: Int,
     val myAvatarColor: Int,
     val weekValue: String,
     val streakValue: String,
@@ -129,11 +133,17 @@ internal fun buildReaderRivalrySheetUiState(
     myBunnyStage: Int,
     myAvatarColor: Int,
     resources: Resources,
-    myHasGoldenRing: Boolean = false
+    myHasGoldenRing: Boolean = false,
+    selectedTab: LeaderboardTab = LeaderboardTab.THIS_WEEK,
+    myTotalCookies: Int = 0,
+    myAvatarIcon: Int = 0
 ): ReaderRivalrySheetUiState {
     val safeMyWeekly = myWeeklyCookies.coerceAtLeast(0)
     val safeReaderWeekly = entry.weeklyCookies.coerceAtLeast(0)
+    val safeMyTotal = myTotalCookies.coerceAtLeast(0)
     val safeTotal = entry.totalCookies.coerceAtLeast(0)
+    val safeMyScore = if (selectedTab == LeaderboardTab.ALL_TIME) safeMyTotal else safeMyWeekly
+    val safeReaderScore = if (selectedTab == LeaderboardTab.ALL_TIME) safeTotal else safeReaderWeekly
     val safeStreak = entry.streakDays.coerceAtLeast(0)
     val safeReaderStage = entry.bunnyStage.coerceIn(1, 5)
     val safeMyStage = myBunnyStage.coerceIn(1, 5)
@@ -149,22 +159,47 @@ internal fun buildReaderRivalrySheetUiState(
         .take(MAX_RIVALRY_BIO_LENGTH)
         .takeIf { it.isNotEmpty() }
 
-    val delta = safeReaderWeekly - safeMyWeekly
-    val calloutText = when {
-        delta == 0 -> resources.getString(R.string.leaderboard_rivalry_callout_tied)
-        delta in 1..CLOSE_GAP_THRESHOLD ->
-            resources.getString(R.string.leaderboard_rivalry_callout_close, delta)
-        delta > CLOSE_GAP_THRESHOLD ->
-            resources.getString(R.string.leaderboard_rivalry_callout_far, delta)
-        else ->
-            resources.getString(R.string.leaderboard_rivalry_callout_leading, -delta)
-    }
-    val ctaLabel = if (delta < 0) {
-        resources.getString(R.string.leaderboard_rivalry_cta_keep_lead)
+    val delta = safeReaderScore - safeMyScore
+    val isAllTime = selectedTab == LeaderboardTab.ALL_TIME
+    val calloutText = if (isAllTime) {
+        when {
+            delta == 0 -> resources.getString(R.string.leaderboard_rivalry_all_time_callout_tied)
+            delta in 1..CLOSE_GAP_THRESHOLD ->
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_all_time_callout_close, delta, delta)
+            delta > CLOSE_GAP_THRESHOLD ->
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_all_time_callout_far, delta, delta)
+            else -> {
+                val lead = -delta
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_all_time_callout_leading, lead, lead)
+            }
+        }
     } else {
-        resources.getString(R.string.leaderboard_rivalry_cta_pass)
+        when {
+            delta == 0 -> resources.getString(R.string.leaderboard_rivalry_callout_tied)
+            delta in 1..CLOSE_GAP_THRESHOLD ->
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_callout_close, delta, delta)
+            delta > CLOSE_GAP_THRESHOLD ->
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_callout_far, delta, delta)
+            else -> {
+                val lead = -delta
+                resources.getQuantityString(R.plurals.leaderboard_rivalry_callout_leading, lead, lead)
+            }
+        }
     }
-    val myFraction = computeTugOfWarLeftFraction(safeMyWeekly, safeReaderWeekly)
+    val ctaLabel = if (isAllTime) {
+        if (delta < 0) {
+            resources.getString(R.string.leaderboard_rivalry_all_time_cta_keep_lead)
+        } else {
+            resources.getString(R.string.leaderboard_rivalry_all_time_cta_pass)
+        }
+    } else {
+        if (delta < 0) {
+            resources.getString(R.string.leaderboard_rivalry_cta_keep_lead)
+        } else {
+            resources.getString(R.string.leaderboard_rivalry_cta_pass)
+        }
+    }
+    val myFraction = computeTugOfWarLeftFraction(safeMyScore, safeReaderScore)
 
     return ReaderRivalrySheetUiState(
         uid = entry.uid,
@@ -173,14 +208,15 @@ internal fun buildReaderRivalrySheetUiState(
         bio = trimmedBio,
         avatarIcon = LeaderboardPreferences.clampAvatarIndex(entry.avatarIcon),
         avatarColor = LeaderboardPreferences.clampAvatarIndex(entry.avatarColor),
+        myAvatarIcon = LeaderboardPreferences.clampAvatarIndex(myAvatarIcon),
         myAvatarColor = LeaderboardPreferences.clampAvatarIndex(myAvatarColor),
         weekValue = safeReaderWeekly.toString(),
         streakValue = resources.getString(R.string.leaderboard_rivalry_streak_short, safeStreak),
         totalValue = safeTotal.toString(),
         myStageLabel = resources.getString(R.string.leaderboard_rivalry_you_stage, safeMyStage),
         readerStageLabel = resources.getString(R.string.leaderboard_rivalry_reader_stage, safeReaderStage),
-        myWeeklyLabel = safeMyWeekly.toString(),
-        readerWeeklyLabel = safeReaderWeekly.toString(),
+        myWeeklyLabel = safeMyScore.toString(),
+        readerWeeklyLabel = safeReaderScore.toString(),
         myBarWeight = myFraction,
         readerBarWeight = 1f - myFraction,
         delta = delta,
@@ -213,9 +249,7 @@ internal fun ReaderRivalryBottomSheet(
     val dragPillColor = colors.textPrimary.copy(alpha = 0.28f)
     val bioRuleColor = colors.textPrimary.copy(alpha = 0.65f)
     val serifFamily = typography.titleMedium.fontFamily
-    val topBorderPath = remember { Path() }
     val scrimInteractionSource = remember { MutableInteractionSource() }
-    val fallbackOffsetPx = with(LocalDensity.current) { 420.dp.toPx() }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     val slideProgress = remember(state.uid) {
         Animatable(if (reducedMotion) 0f else 1f)
@@ -225,6 +259,7 @@ internal fun ReaderRivalryBottomSheet(
         if (reducedMotion) {
             slideProgress.snapTo(0f)
         } else {
+            snapshotFlow { sheetHeightPx }.first { it > 0f }
             slideProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
@@ -257,41 +292,46 @@ internal fun ReaderRivalryBottomSheet(
                 .fillMaxWidth()
                 .onSizeChanged { sheetHeightPx = it.height.toFloat() }
                 .graphicsLayer {
-                    val distance = if (sheetHeightPx > 0f) sheetHeightPx else fallbackOffsetPx
-                    translationY = slideProgress.value * distance
+                    val ready = reducedMotion || sheetHeightPx > 0f
+                    alpha = if (ready) 1f else 0f
+                    translationY = if (ready) slideProgress.value * sheetHeightPx else 0f
                 }
                 .clip(RivalrySheetTopShape)
                 .background(colors.background)
-                .drawWithContent {
-                    drawContent()
+                .drawWithCache {
                     val stroke = 1.dp.toPx()
                     val radius = 20.dp.toPx()
                     val half = stroke / 2f
-                    topBorderPath.reset()
-                    topBorderPath.moveTo(half, radius)
-                    topBorderPath.arcTo(
-                        rect = Rect(half, half, radius * 2f - half, radius * 2f - half),
-                        startAngleDegrees = 180f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false
-                    )
-                    topBorderPath.lineTo(size.width - radius, half)
-                    topBorderPath.arcTo(
-                        rect = Rect(
-                            size.width - radius * 2f + half,
-                            half,
-                            size.width - half,
-                            radius * 2f - half
-                        ),
-                        startAngleDegrees = 270f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false
-                    )
-                    drawPath(
-                        path = topBorderPath,
-                        color = topHairlineColor,
-                        style = Stroke(width = stroke)
-                    )
+                    val borderStroke = Stroke(width = stroke)
+                    val borderPath = Path().apply {
+                        moveTo(half, radius)
+                        arcTo(
+                            rect = Rect(half, half, radius * 2f - half, radius * 2f - half),
+                            startAngleDegrees = 180f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false
+                        )
+                        lineTo(size.width - radius, half)
+                        arcTo(
+                            rect = Rect(
+                                size.width - radius * 2f + half,
+                                half,
+                                size.width - half,
+                                radius * 2f - half
+                            ),
+                            startAngleDegrees = 270f,
+                            sweepAngleDegrees = 90f,
+                            forceMoveTo = false
+                        )
+                    }
+                    onDrawWithContent {
+                        drawContent()
+                        drawPath(
+                            path = borderPath,
+                            color = topHairlineColor,
+                            style = borderStroke
+                        )
+                    }
                 }
                 .pointerInput(Unit) { detectTapGestures { /* consume interior sheet taps */ } }
                 .verticalScroll(rememberScrollState())
@@ -333,8 +373,6 @@ internal fun ReaderRivalryBottomSheet(
                             text = state.displayName,
                             style = typography.titleMedium.copy(
                                 fontFamily = serifFamily,
-                                fontSize = 18.sp,
-                                lineHeight = 23.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = colors.textPrimary,
@@ -359,7 +397,6 @@ internal fun ReaderRivalryBottomSheet(
                                 ReedText(
                                     text = "✦",
                                     style = typography.labelSmall.copy(
-                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = gold,
@@ -372,8 +409,6 @@ internal fun ReaderRivalryBottomSheet(
                     ReedText(
                         text = state.subtitle,
                         style = typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colors.textSecondary,
@@ -399,10 +434,7 @@ internal fun ReaderRivalryBottomSheet(
                         ) {
                             ReedText(
                                 text = state.bio,
-                                style = typography.bodySmall.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp
-                                ),
+                                style = typography.bodySmall,
                                 color = colors.textPrimary.copy(alpha = 0.85f),
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
@@ -486,7 +518,7 @@ internal fun ReaderRivalryBottomSheet(
                 ) {
                     ReedText(
                         text = stringResource(R.string.leaderboard_rivalry_self_note),
-                        style = typography.bodySmall.copy(fontSize = 13.sp),
+                        style = typography.bodySmall,
                         color = colors.textSecondary,
                         textAlign = TextAlign.Center
                     )
@@ -501,8 +533,6 @@ internal fun ReaderRivalryBottomSheet(
                     ReedText(
                         text = stringResource(R.string.leaderboard_rivalry_eyebrow),
                         style = typography.labelSmall.copy(
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.2.sp
                         ),
@@ -523,7 +553,7 @@ internal fun ReaderRivalryBottomSheet(
                             modifier = Modifier.weight(1f)
                         ) {
                             LeaderboardAvatarBadge(
-                                iconIndex = 0,
+                                iconIndex = state.myAvatarIcon,
                                 colorIndex = state.myAvatarColor,
                                 size = 26.dp,
                                 hasGoldenRing = state.myHasGoldenRing
@@ -531,7 +561,6 @@ internal fun ReaderRivalryBottomSheet(
                             ReedText(
                                 text = state.myStageLabel,
                                 style = typography.labelMedium.copy(
-                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFeatureSettings = "tnum"
                                 ),
@@ -552,7 +581,6 @@ internal fun ReaderRivalryBottomSheet(
                             ReedText(
                                 text = state.readerStageLabel,
                                 style = typography.labelMedium.copy(
-                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFeatureSettings = "tnum"
                                 ),
@@ -563,7 +591,7 @@ internal fun ReaderRivalryBottomSheet(
                                 modifier = Modifier.testTag("rivalry_reader_stage")
                             )
                             LeaderboardAvatarBadge(
-                                iconIndex = 0,
+                                iconIndex = state.avatarIcon,
                                 colorIndex = state.avatarColor,
                                 size = 26.dp,
                                 hasGoldenRing = state.hasGoldenRing
@@ -600,8 +628,6 @@ internal fun ReaderRivalryBottomSheet(
                     ReedText(
                         text = state.calloutText,
                         style = typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = colors.textPrimary.copy(alpha = 0.90f),
@@ -625,7 +651,6 @@ internal fun ReaderRivalryBottomSheet(
                     ReedText(
                         text = state.ctaLabel,
                         style = typography.labelLarge.copy(
-                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         color = colors.onAccentDark,
@@ -655,8 +680,6 @@ private fun RivalrySummaryCell(
             text = value,
             style = typography.titleMedium.copy(
                 fontFamily = typography.titleMedium.fontFamily,
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"
             ),
@@ -668,8 +691,6 @@ private fun RivalrySummaryCell(
         ReedText(
             text = label,
             style = typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
                 letterSpacing = 0.2.sp
             ),
             color = colors.textSecondary,
@@ -694,26 +715,32 @@ private fun RivalryTugOfWarBar(
     val vsBg = if (colors.isDark) colors.background else colors.textPrimary
     val vsFg = if (colors.isDark) colors.textPrimary else colors.background
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
-            .height(28.dp)
+            .height(30.dp)
             .clip(CircleShape)
             .border(1.dp, borderColor, CircleShape)
     ) {
+        val minFraction = if (maxWidth > 0.dp) {
+            (60.dp / maxWidth).coerceIn(MIN_TUG_SEGMENT_FRACTION, 0.36f)
+        } else {
+            MIN_TUG_SEGMENT_FRACTION
+        }
+        val clampedMyWeight = myWeight.coerceIn(minFraction, 1f - minFraction)
+        val clampedReaderWeight = (1f - clampedMyWeight).coerceAtLeast(minFraction)
+
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
-                    .weight(myWeight)
+                    .weight(clampedMyWeight)
                     .fillMaxHeight()
                     .background(colors.accentDark)
-                    .padding(start = 12.dp, end = 16.dp)
+                    .padding(horizontal = 10.dp)
             ) {
                 ReedText(
                     text = myWeeklyLabel,
                     style = typography.labelSmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
                     ),
@@ -726,7 +753,7 @@ private fun RivalryTugOfWarBar(
             Box(
                 contentAlignment = Alignment.CenterEnd,
                 modifier = Modifier
-                    .weight(readerWeight)
+                    .weight(clampedReaderWeight)
                     .fillMaxHeight()
                     .background(colors.surfaceSoft)
                     .drawBehind {
@@ -738,13 +765,11 @@ private fun RivalryTugOfWarBar(
                             strokeWidth = stroke
                         )
                     }
-                    .padding(start = 8.dp, end = 12.dp)
+                    .padding(horizontal = 10.dp)
             ) {
                 ReedText(
                     text = readerWeeklyLabel,
                     style = typography.labelSmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
                     ),
@@ -769,8 +794,6 @@ private fun RivalryTugOfWarBar(
             ReedText(
                 text = stringResource(R.string.leaderboard_rivalry_vs),
                 style = typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    lineHeight = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.3.sp
                 ),

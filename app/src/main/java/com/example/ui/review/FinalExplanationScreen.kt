@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -237,7 +238,6 @@ fun FinalExplanationScreen(
                         ReedText(
                             text = stringResource(R.string.review_session_title),
                             style = ReedTheme.typography.headlineLarge.copy(
-                                fontSize = 30.sp,
                                 letterSpacing = (-0.6).sp
                             ),
                             color = FinalReviewColors.Accent
@@ -470,7 +470,7 @@ fun FinalExplanationScreen(
 
                             ReedIconButton(
                                 onClick = { isVocabSheetOpen = false },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 ReedIcon(
                                     imageVector = Icons.Default.Close,
@@ -545,12 +545,12 @@ private fun SessionSummaryCard(
                 subtle = true,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 6.dp)
+                    .offset(x = 26.dp, y = (-18).dp)
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 54.dp, top = 16.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {

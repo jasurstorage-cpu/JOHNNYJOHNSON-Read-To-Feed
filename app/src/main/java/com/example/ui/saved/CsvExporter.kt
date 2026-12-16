@@ -66,19 +66,30 @@ object CsvExporter {
         headerColumns = headerColumnsFor(language)
     )
 
+    private val FORMULA_TRIGGER_CHARS = setOf('=', '+', '-', '@', '\t', '\r')
+
+    fun sanitizeFormulaCell(value: String): String {
+        return if (value.isNotEmpty() && value[0] in FORMULA_TRIGGER_CHARS) {
+            "'$value"
+        } else {
+            value
+        }
+    }
+
     fun formatCell(
         value: String,
         delimiter: Char = DEFAULT_DELIMITER
     ): String {
-        val needsQuoting = value.any { ch ->
+        val safeValue = sanitizeFormulaCell(value)
+        val needsQuoting = safeValue.any { ch ->
             ch == delimiter || ch == '"' || ch == '\n' || ch == '\r'
-        } || (value.isNotEmpty() && (value.first().isWhitespace() || value.last().isWhitespace()))
+        } || (safeValue.isNotEmpty() && (safeValue.first().isWhitespace() || safeValue.last().isWhitespace()))
 
-        if (!needsQuoting) return value
+        if (!needsQuoting) return safeValue
 
-        val sb = StringBuilder(value.length + 4)
+        val sb = StringBuilder(safeValue.length + 4)
         sb.append('"')
-        for (ch in value) {
+        for (ch in safeValue) {
             if (ch == '"') {
                 sb.append("\"\"")
             } else {
@@ -98,6 +109,6 @@ object CsvExporter {
             if (index > 0) sb.append(delimiter)
             sb.append(formatCell(cell, delimiter))
         }
-        sb.append('\n')
+        sb.append("\r\n")
     }
 }

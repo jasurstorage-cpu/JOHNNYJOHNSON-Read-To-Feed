@@ -41,9 +41,9 @@ interface VocabularyDao {
           AND (:sourceReadingId IS NULL OR sourceReadingId = :sourceReadingId)
           AND (
                 :query = '' 
-                OR word LIKE '%' || :query || '%'
-                OR translation LIKE '%' || :query || '%'
-                OR example LIKE '%' || :query || '%'
+                OR word LIKE '%' || :query || '%' ESCAPE '\'
+                OR translation LIKE '%' || :query || '%' ESCAPE '\'
+                OR example LIKE '%' || :query || '%' ESCAPE '\'
               )
         ORDER BY updatedAt DESC
     """)
@@ -57,8 +57,8 @@ interface VocabularyDao {
 
     @Query("""
         SELECT * FROM vocabulary 
-        WHERE word LIKE '%' || :query || '%' 
-           OR translation LIKE '%' || :query || '%'
+        WHERE word LIKE '%' || :query || '%' ESCAPE '\'
+           OR translation LIKE '%' || :query || '%' ESCAPE '\'
         ORDER BY updatedAt DESC
     """)
     fun searchVocabulary(query: String): Flow<List<VocabularyEntity>>

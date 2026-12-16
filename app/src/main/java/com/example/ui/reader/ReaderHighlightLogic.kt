@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextLayoutResult
@@ -81,6 +83,57 @@ internal class ReaderSelectionState {
             pinnedHighlights + (selection.paragraphIndex to updated)
         }
         activeSelection = null
+    }
+
+    companion object {
+        val Saver: Saver<ReaderSelectionState, Any> = listSaver(
+            save = { state ->
+                val active = state.activeSelection
+                val flatPinned = ArrayList<Int>(state.pinnedHighlights.values.sumOf { it.size } * 3)
+                state.pinnedHighlights.forEach { (paragraphIdx, ranges) ->
+                    ranges.forEach { range ->
+                        flatPinned.add(paragraphIdx)
+                        flatPinned.add(range.first)
+                        flatPinned.add(range.last)
+                    }
+                }
+                listOf(
+                    active != null,
+                    active?.paragraphIndex ?: 0,
+                    active?.start ?: 0,
+                    active?.end ?: 0,
+                    active?.text.orEmpty(),
+                    active?.contextSentence.orEmpty(),
+                    flatPinned
+                )
+            },
+            restore = { saved ->
+                val state = ReaderSelectionState()
+                val hasActive = saved[0] as Boolean
+                if (hasActive) {
+                    state.activeSelection = TextSelection(
+                        paragraphIndex = saved[1] as Int,
+                        start = saved[2] as Int,
+                        end = saved[3] as Int,
+                        text = saved[4] as String,
+                        contextSentence = saved[5] as String
+                    )
+                }
+                @Suppress("UNCHECKED_CAST")
+                val flatPinned = saved[6] as List<Int>
+                val restoredMap = linkedMapOf<Int, List<IntRange>>()
+                var i = 0
+                while (i + 2 < flatPinned.size) {
+                    val pIdx = flatPinned[i]
+                    val start = flatPinned[i + 1]
+                    val end = flatPinned[i + 2]
+                    restoredMap[pIdx] = mergeHighlightRange(restoredMap[pIdx].orEmpty(), start..end)
+                    i += 3
+                }
+                state.pinnedHighlights = restoredMap
+                state
+            }
+        )
     }
 }
 
@@ -237,8 +290,8 @@ internal fun mergeHighlightRange(
 
     for (range in existing) {
         when {
-            range.last < newRange.first -> result.add(range)
-            range.first > newRange.last -> {
+            range.last.toLong() + 1L < mergedStart.toLong() -> result.add(range)
+            range.first.toLong() - 1L > mergedEnd.toLong() -> {
                 if (!inserted) {
                     result.add(mergedStart..mergedEnd)
                     inserted = true

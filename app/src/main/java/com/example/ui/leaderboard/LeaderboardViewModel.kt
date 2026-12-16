@@ -273,17 +273,20 @@ class LeaderboardViewModel(
         loadBoards(forceRefresh = true)
     }
 
-    fun refreshIfStale(maxAgeMillis: Long = DEFAULT_REFRESH_MAX_AGE_MILLIS) {
+    fun refreshIfStale(
+        maxAgeMillis: Long = DEFAULT_REFRESH_MAX_AGE_MILLIS,
+        forceRefresh: Boolean = false
+    ) {
         adminRepository?.let { repo ->
             viewModelScope.launch(ioDispatcher) {
-                repo.verifyAdminStatus(forceRefresh = false)
+                repo.verifyAdminStatus(forceRefresh = forceRefresh)
                 repo.refreshAppConfig()
             }
         }
         if (!uiState.value.leaderboardEnabled) return
         val controls = controlsState.value
         val activeTab = controls.selectedTab
-        if (loadJob?.isActive == true && loadJobTab == activeTab) return
+        if (!forceRefresh && loadJob?.isActive == true && loadJobTab == activeTab) return
 
         val (cachedBoard, repoLastFetchedAt, tabLoadFailed) = when (activeTab) {
             LeaderboardTab.THIS_WEEK -> Triple(
@@ -302,7 +305,7 @@ class LeaderboardViewModel(
         val lastFetchedAtMillis = maxOf(repoLastFetchedAt, cachedBoard?.fetchedAtMillis ?: 0L)
         val isStale = lastFetchedAtMillis <= 0L || (clockMillis() - lastFetchedAtMillis) >= maxAgeMillis
 
-        if (isCacheEmpty || hasLoadError || isStale) {
+        if (forceRefresh || isCacheEmpty || hasLoadError || isStale) {
             loadBoards(forceRefresh = true, targetTab = activeTab)
         }
     }
@@ -559,8 +562,8 @@ class LeaderboardViewModel(
                 }
                 controlsState.update {
                     it.copy(
-                        isLoading = activeEmpty && !forceRefresh,
-                        isRefreshing = forceRefresh || !activeEmpty,
+                        isLoading = activeEmpty,
+                        isRefreshing = !activeEmpty && forceRefresh,
                         notice = if (forceRefresh) null else it.notice,
                         noticeDetail = if (forceRefresh) null else it.noticeDetail
                     )

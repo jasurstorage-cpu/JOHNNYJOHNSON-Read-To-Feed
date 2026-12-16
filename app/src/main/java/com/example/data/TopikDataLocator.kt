@@ -180,7 +180,8 @@ object TopikDataLocator {
             val appCtx = context.applicationContext
             adminRepository ?: AdminRepository(
                 context = appCtx,
-                authManager = provideLeaderboardAuthManager(appCtx)
+                authManager = provideLeaderboardAuthManager(appCtx),
+                onLeaderboardMutated = { provideLeaderboardRepository(appCtx).clearCache() }
             ).also { adminRepository = it }
         }
     }

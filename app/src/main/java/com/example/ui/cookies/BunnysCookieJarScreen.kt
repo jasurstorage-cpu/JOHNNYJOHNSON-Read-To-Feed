@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -290,8 +293,7 @@ fun BunnysCookieJarScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 StageLadderSection(
-                    activeStage = displayedStage,
-                    language = language
+                    activeStage = displayedStage
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -332,9 +334,7 @@ private fun CookieJarTopBar(
 
         ReedText(
             text = stringResource(R.string.cookie_jar_title),
-            style = ReedTheme.typography.headlineSmall.copy(
-                fontSize = 22.sp
-            ),
+            style = ReedTheme.typography.headlineSmall,
             color = ReedTheme.colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -427,19 +427,22 @@ private fun CookieJarHeroSection(
                 }
             }
 
+            val density = LocalDensity.current
+            val ringStroke = remember(density) {
+                Stroke(width = with(density) { 3.dp.toPx() }, cap = StrokeCap.Round)
+            }
+
             Canvas(
                 modifier = Modifier
                     .size(132.dp)
                     .testTag("cookie_jar_hero_ring")
             ) {
-                val strokePx = 3.dp.toPx()
-                val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
                 drawArc(
                     color = trackColor,
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
-                    style = stroke
+                    style = ringStroke
                 )
                 val progress = animatedRingProgress.value.coerceIn(0f, 1f)
                 if (progress > 0f) {
@@ -448,7 +451,7 @@ private fun CookieJarHeroSection(
                         startAngle = -90f,
                         sweepAngle = 360f * progress,
                         useCenter = false,
-                        style = stroke
+                        style = ringStroke
                     )
                 }
             }
@@ -480,9 +483,11 @@ private fun CookieJarHeroSection(
 
         if (summary.goldenCarrotsCount > 0 || summary.spareCarrotsCount > 0) {
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 if (summary.goldenCarrotsCount > 0) {
                     ReedSurface(
@@ -642,9 +647,7 @@ private fun StatTile(
             Spacer(modifier = Modifier.height(6.dp))
             ReedText(
                 text = value,
-                style = ReedTheme.typography.headlineSmall.copy(
-                    fontSize = 22.sp
-                ),
+                style = ReedTheme.typography.headlineSmall,
                 color = ReedTheme.colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -656,8 +659,7 @@ private fun StatTile(
 
 @Composable
 private fun StageLadderSection(
-    activeStage: RabbitGrowthStage,
-    language: AppLanguage
+    activeStage: RabbitGrowthStage
 ) {
     Column(
         modifier = Modifier
@@ -679,7 +681,7 @@ private fun StageLadderSection(
             RabbitGrowthStage.entries.forEach { stage ->
                 val isCompleted = stage.index < activeStage.index
                 val isActive = stage.index == activeStage.index
-                val thresholdText = formatStageThreshold(stage, language)
+                val thresholdText = stageThresholdText(stage)
                 val border = when {
                     isActive -> BorderStroke(1.5.dp, ReedTheme.colors.accentDark)
                     isCompleted -> BorderStroke(1.dp, ReedTheme.colors.cardBorder)
@@ -763,9 +765,15 @@ private fun StageLadderSection(
                                 ReedText(
                                     text = thresholdText,
                                     style = ReedTheme.typography.labelSmall,
-                                    color = ReedTheme.colors.textSecondary
+                                    color = ReedTheme.colors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        }
+
+                        if (isActive || isCompleted) {
+                            Spacer(modifier = Modifier.width(10.dp))
                         }
 
                         if (isActive) {
@@ -853,16 +861,14 @@ private fun HowItWorksLine(text: String) {
     }
 }
 
-private fun formatStageThreshold(stage: RabbitGrowthStage, language: AppLanguage): String {
+@Composable
+private fun stageThresholdText(stage: RabbitGrowthStage): String {
     val range = if (stage.endCookies != null) {
         "${stage.startCookies}–${stage.endCookies}"
     } else {
         "${stage.startCookies}+"
     }
-    return when (language) {
-        AppLanguage.ENGLISH -> "$range cookies"
-        AppLanguage.RUSSIAN -> "$range печенек"
-    }
+    return stringResource(R.string.cookie_jar_stage_threshold_cookies, range)
 }
 
 private fun stageNameRes(stage: RabbitGrowthStage): Int = when (stage) {

@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -39,6 +41,7 @@ import com.example.ui.leaderboard.LeaderboardScreen
 import com.example.ui.leaderboard.LeaderboardViewModel
 import com.example.ui.theme.AppTheme
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -422,8 +425,7 @@ class AdminPanelRobolectricTest {
                 LeaderboardScreen(
                     viewModel = vm,
                     onBackClick = { backClicks += 1 },
-                    onMyProfileClick = {},
-                    onUserClick = {}
+                    onMyProfileClick = {}
                 )
             }
         }
@@ -646,6 +648,148 @@ class AdminPanelRobolectricTest {
             assertTrue(vm.uiState.value.feedbackIsError)
         } finally {
             cacheFile.delete()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `AdminRepository invalidates leaderboard cache on moderation, clamps totalCookies, and AdminViewModel sets inline error flags`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        authManager.seedUserForTest(LeaderboardAuthUser(uid = "admin_uid_mod", displayName = "Admin"))
+
+        var cacheInvalidations = 0
+        val gateway = FakeAdminRemoteGateway().apply {
+            adminUids.add("admin_uid_mod")
+            entries.add(
+                LeaderboardEntry(
+                    uid = "u_mod",
+                    displayName = "Minho",
+                    bio = "Bio",
+                    weeklyCookies = 40,
+                    totalCookies = 100,
+                    streakDays = 3
+                )
+            )
+        }
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val repo = AdminRepository(
+                authManager = authManager,
+                gateway = gateway,
+                ioDispatcher = dispatcher,
+                observeAuthImmediately = false,
+                onLeaderboardMutated = { cacheInvalidations += 1 }
+            )
+            runBlocking {
+                assertTrue(repo.verifyAdminStatus(forceRefresh = true))
+                // Clamping: totalCookies (30) < weeklyCookies (80) -> clamped to 80
+                assertTrue(repo.updateReaderStats("u_mod", weeklyCookies = 80, totalCookies = 30, streakDays = 4).isSuccess)
+                assertEquals(80, gateway.entries.first { it.uid == "u_mod" }.totalCookies)
+                assertEquals(1, cacheInvalidations)
+
+                assertTrue(repo.banUser("u_mod", "Test ban").isSuccess)
+                assertEquals(2, cacheInvalidations)
+
+                assertTrue(repo.deleteReaderFromLeaderboard("u_mod").isSuccess)
+                assertEquals(3, cacheInvalidations)
+            }
+
+            // Inline error flags in AdminViewModel
+            val vm = AdminViewModel(adminRepository = repo, ioDispatcher = dispatcher)
+            vm.onUpdateMinVersionCodeChange("")
+            vm.saveUpdatePrompt()
+            assertTrue(vm.uiState.value.updateVersionError)
+            vm.onUpdateMinVersionCodeChange("1")
+            assertFalse(vm.uiState.value.updateVersionError)
+
+            vm.onUpdateEnabledChange(true)
+            vm.onUpdateDownloadUrlChange("javascript:evil")
+            vm.saveUpdatePrompt()
+            assertTrue(vm.uiState.value.updateUrlError)
+
+            vm.onChallengeTargetCookiesChange("0")
+            vm.saveWeeklyChallenge()
+            assertTrue(vm.uiState.value.challengeTargetError)
+
+            vm.onNewYearEventEndDateChange("invalid")
+            vm.saveNewYearEvent()
+            assertTrue(vm.uiState.value.nyEventDateError)
+
+            vm.onNewYearEventEndDateChange("2026-12-31")
+            vm.onNewYearEventTargetCookiesChange("0")
+            vm.saveNewYearEvent()
+            assertTrue(vm.uiState.value.nyEventTargetError)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h915dp")
+    fun `AdminPanelScreen disables Clear Bio and Reset Name when already clean and displays inline field errors`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dataStore = TopikDataLocator.provideSettingsDataStore(context)
+        val authManager = LeaderboardAuthManager(context = context, dataStore = dataStore)
+        authManager.seedUserForTest(LeaderboardAuthUser(uid = "admin_uid_ui", displayName = "Admin"))
+
+        val weekId = LocalDayUtil.studyIsoWeekId(1_700_000_000_000L)
+        val gateway = FakeAdminRemoteGateway().apply {
+            adminUids.add("admin_uid_ui")
+            entries.add(
+                LeaderboardEntry(
+                    uid = "u_clean",
+                    displayName = LeaderboardEntry.DEFAULT_DISPLAY_NAME,
+                    bio = "   ",
+                    weeklyCookies = 20,
+                    totalCookies = 50,
+                    streakDays = 1,
+                    bunnyStage = 1,
+                    weekId = weekId,
+                    newYear2026Unlocked = true,
+                    updatedAt = 100L
+                )
+            )
+        }
+        val dispatcher = UnconfinedTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            val adminRepo = AdminRepository(
+                authManager = authManager,
+                gateway = gateway,
+                ioDispatcher = dispatcher,
+                clockMillis = { 1_700_000_000_000L },
+                observeAuthImmediately = false
+            )
+            runBlocking { adminRepo.verifyAdminStatus(forceRefresh = true) }
+            val vm = AdminViewModel(adminRepository = adminRepo, ioDispatcher = dispatcher)
+            vm.refreshDashboard()
+
+            // Trigger inline validation error on NY Event target
+            vm.onNewYearEventTargetCookiesChange("0")
+            vm.saveNewYearEvent()
+
+            composeRule.setContent {
+                MyApplicationTheme(appTheme = AppTheme.CRISP_CREAM, reducedMotion = true) {
+                    AdminPanelScreen(viewModel = vm, onBackClick = {})
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_panel_list").performScrollToKey("admin_ny_event")
+            composeRule.onNodeWithTag("admin_ny_event_target_error", useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+
+            composeRule.onNodeWithTag("admin_panel_list").performScrollToKey("u_clean")
+            composeRule.onNodeWithTag("admin_reader_row_u_clean").performClick()
+            composeRule.onNodeWithTag("admin_moderation_modal").assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_modal_clear_bio_btn").performScrollTo().assertIsNotEnabled()
+            composeRule.onNodeWithTag("admin_modal_reset_name_btn").performScrollTo().assertIsNotEnabled()
+            composeRule.onNodeWithTag("admin_modal_save_stats_btn").performScrollTo().assertIsEnabled()
+        } finally {
             Dispatchers.resetMain()
         }
     }

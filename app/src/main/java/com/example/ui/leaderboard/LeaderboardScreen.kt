@@ -36,9 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +78,7 @@ import com.example.ui.theme.ReedPalette
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.ReedTypography
+import com.example.ui.theme.FestiveGoldWarmCharcoal
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.isNewYearDecorEnabled
@@ -129,45 +132,31 @@ private fun rememberLeaderboardRowStyles(
     LeaderboardRowStyles(
         rankTopStyle = typography.titleMedium.copy(
             fontFamily = serifFamily,
-            fontSize = 17.sp,
-            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum"
         ),
         rankRegularStyle = typography.bodyMedium.copy(
             fontFamily = serifFamily,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
             fontFeatureSettings = "tnum",
             color = colors.textSecondary
         ),
         nameRegularStyle = typography.bodyMedium.copy(
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary
         ),
         nameCurrentStyle = typography.bodyMedium.copy(
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = colors.textPrimary
+            color = if (colors.isDark) FestiveGoldWarmCharcoal else Color(0xFF7A5318)
         ),
         youBadgeStyle = typography.labelSmall.copy(
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
             fontWeight = FontWeight.Bold,
             color = colors.onAccentDark
         ),
         metaStyle = typography.bodySmall.copy(
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
             color = colors.textSecondary
         ),
         scoreStyle = typography.labelLarge.copy(
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
             fontWeight = FontWeight.SemiBold,
             fontFeatureSettings = "tnum",
             color = colors.textPrimary
@@ -180,7 +169,6 @@ fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     onBackClick: () -> Unit,
     onMyProfileClick: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onUserClick: (String) -> Unit,
     onReadToFeedClick: () -> Unit = onBackClick
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -241,10 +229,31 @@ fun LeaderboardScreen(
         }
         (boardEntry?.weeklyCookies ?: uiState.localSummary.weeklyCookies).coerceAtLeast(0)
     }
+    val ownTotalCookies = remember(currentUid, uiState.allTimeBoard, uiState.localSummary.totalCookies) {
+        val boardEntry = if (currentUid != null) {
+            uiState.allTimeBoard.entries.firstOrNull { it.uid == currentUid }
+                ?: uiState.allTimeBoard.ownEntry?.takeIf { it.uid == currentUid }
+        } else {
+            null
+        }
+        (boardEntry?.totalCookies ?: uiState.localSummary.totalCookies).coerceAtLeast(0)
+    }
 
-    val countdownText = remember(uiState.weeklyBoard.fetchedAtMillis, selectedTab, appLanguage, resources) {
+    var countdownNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != LeaderboardTab.THIS_WEEK) return@LaunchedEffect
+        countdownNowMillis = System.currentTimeMillis()
+        while (true) {
+            val now = System.currentTimeMillis()
+            val delayToNextMinute = (60_000L - (now % 60_000L)).coerceAtLeast(1_000L)
+            delay(delayToNextMinute)
+            countdownNowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val countdownText = remember(countdownNowMillis, selectedTab, appLanguage, resources) {
         formatWeeklyResetCountdown(
-            countdown = computeWeeklyResetCountdown(System.currentTimeMillis()),
+            countdown = computeWeeklyResetCountdown(countdownNowMillis),
             resources = resources
         )
     }
@@ -308,21 +317,38 @@ fun LeaderboardScreen(
         currentUid,
         ownCompetitionRank,
         ownWeeklyCookies,
+        ownTotalCookies,
         weeklyGoalTarget,
         appLanguage,
         resources
     ) {
-        val remaining = (weeklyGoalTarget - ownWeeklyCookies).coerceAtLeast(0)
-        val leaderWeekly = entries.firstOrNull()?.weeklyCookies ?: 0
-        when {
-            ownWeeklyCookies >= weeklyGoalTarget ->
-                resources.getString(R.string.leaderboard_footer_goal_reached, ownWeeklyCookies)
-            selectedTab == LeaderboardTab.THIS_WEEK && currentUid != null && ownCompetitionRank == 1 ->
-                resources.getString(R.string.leaderboard_footer_leading, remaining)
-            selectedTab == LeaderboardTab.THIS_WEEK && currentUid != null && leaderWeekly > ownWeeklyCookies ->
-                resources.getString(R.string.leaderboard_footer_chasing, leaderWeekly - ownWeeklyCookies, remaining)
-            else ->
-                resources.getString(R.string.leaderboard_footer_encourage, remaining)
+        if (selectedTab == LeaderboardTab.ALL_TIME) {
+            val leaderTotal = entries.firstOrNull()?.totalCookies ?: 0
+            when {
+                currentUid != null && ownCompetitionRank == 1 ->
+                    resources.getString(R.string.leaderboard_footer_all_time_leading, ownTotalCookies)
+                currentUid != null && leaderTotal > ownTotalCookies ->
+                    resources.getString(
+                        R.string.leaderboard_footer_all_time_chasing,
+                        leaderTotal - ownTotalCookies,
+                        ownTotalCookies
+                    )
+                else ->
+                    resources.getString(R.string.leaderboard_footer_all_time_encourage, ownTotalCookies)
+            }
+        } else {
+            val remaining = (weeklyGoalTarget - ownWeeklyCookies).coerceAtLeast(0)
+            val leaderWeekly = entries.firstOrNull()?.weeklyCookies ?: 0
+            when {
+                ownWeeklyCookies >= weeklyGoalTarget ->
+                    resources.getString(R.string.leaderboard_footer_goal_reached, ownWeeklyCookies)
+                currentUid != null && ownCompetitionRank == 1 ->
+                    resources.getString(R.string.leaderboard_footer_leading, remaining)
+                currentUid != null && leaderWeekly > ownWeeklyCookies ->
+                    resources.getString(R.string.leaderboard_footer_chasing, leaderWeekly - ownWeeklyCookies, remaining)
+                else ->
+                    resources.getString(R.string.leaderboard_footer_encourage, remaining)
+            }
         }
     }
 
@@ -348,18 +374,16 @@ fun LeaderboardScreen(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                FestiveTopGarland(modifier = Modifier.align(Alignment.TopCenter))
-                LeaderboardTopBar(
-                    avatarIcon = uiState.preferences.leaderboardAvatarIcon,
-                    avatarColor = uiState.preferences.leaderboardAvatarColor,
-                    hasGoldenRing = uiState.preferences.newYear2026Unlocked,
-                    isRefreshing = uiState.isRefreshing,
-                    onBackClick = onBackClick,
-                    onRefreshClick = viewModel::refresh,
-                    onMyProfileClick = onMyProfileClick
-                )
-            }
+            FestiveTopGarland()
+            LeaderboardTopBar(
+                avatarIcon = uiState.preferences.leaderboardAvatarIcon,
+                avatarColor = uiState.preferences.leaderboardAvatarColor,
+                hasGoldenRing = uiState.preferences.newYear2026Unlocked,
+                isRefreshing = uiState.isRefreshing,
+                onBackClick = onBackClick,
+                onRefreshClick = viewModel::refresh,
+                onMyProfileClick = onMyProfileClick
+            )
             ReedDivider(color = rowHairline)
 
             if (uiState.maintenanceConfig.enabled && !uiState.isAdmin) {
@@ -588,12 +612,16 @@ fun LeaderboardScreen(
 
         if (activeInspectedRow != null) {
             val myBunnyStage = (uiState.localSummary.stage.index + 1).coerceIn(1, 5)
+            val myAvatarIcon = uiState.preferences.leaderboardAvatarIcon
             val myAvatarColor = uiState.preferences.leaderboardAvatarColor
             val myHasGoldenRing = uiState.preferences.newYear2026Unlocked
             val rivalrySheetState = remember(
                 activeInspectedRow,
+                selectedTab,
                 ownWeeklyCookies,
+                ownTotalCookies,
                 myBunnyStage,
+                myAvatarIcon,
                 myAvatarColor,
                 myHasGoldenRing,
                 appLanguage,
@@ -607,7 +635,10 @@ fun LeaderboardScreen(
                     myBunnyStage = myBunnyStage,
                     myAvatarColor = myAvatarColor,
                     resources = resources,
-                    myHasGoldenRing = myHasGoldenRing
+                    myHasGoldenRing = myHasGoldenRing,
+                    selectedTab = selectedTab,
+                    myTotalCookies = ownTotalCookies,
+                    myAvatarIcon = myAvatarIcon
                 )
             }
             ReaderRivalryBottomSheet(
@@ -636,7 +667,7 @@ private fun LeaderboardTopBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
     ) {
         ReedIconButton(
             onClick = onBackClick,
@@ -654,9 +685,7 @@ private fun LeaderboardTopBar(
 
         ReedText(
             text = stringResource(R.string.leaderboard_title),
-            style = ReedTheme.typography.headlineSmall.copy(
-                fontSize = 22.sp
-            ),
+            style = ReedTheme.typography.headlineSmall,
             color = ReedTheme.colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -773,7 +802,6 @@ private fun LeaderboardPillTab(
         ReedText(
             text = label,
             style = ReedTheme.typography.labelMedium.copy(
-                fontSize = 13.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             ),
             color = if (isSelected) colors.onAccentDark else colors.textSecondary,
@@ -831,8 +859,6 @@ private fun WeeklyPulseStrip(
             ReedText(
                 text = leftLabel,
                 style = ReedTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 color = colors.textSecondary,
@@ -845,8 +871,6 @@ private fun WeeklyPulseStrip(
                 ReedText(
                     text = rightLabel,
                     style = ReedTheme.typography.labelSmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
                     ),
@@ -994,7 +1018,7 @@ private fun LeaderboardRow(
             style = if (row.isTopThree) styles.rankTopStyle else styles.rankRegularStyle,
             color = if (hasAccentStripe) accentStripeColor else styles.rankRegularStyle.color,
             maxLines = 1,
-            modifier = Modifier.width(34.dp)
+            modifier = Modifier.defaultMinSize(minWidth = 44.dp)
         )
 
         Spacer(modifier = Modifier.width(6.dp))
@@ -1019,7 +1043,7 @@ private fun LeaderboardRow(
                 ReedText(
                     text = row.entry.displayName,
                     style = if (row.isCurrentUser) styles.nameCurrentStyle else styles.nameRegularStyle,
-                    color = styles.nameRegularStyle.color,
+                    color = if (row.isCurrentUser) styles.nameCurrentStyle.color else styles.nameRegularStyle.color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1038,10 +1062,7 @@ private fun LeaderboardRow(
                     ) {
                         ReedText(
                             text = "✦",
-                            style = styles.youBadgeStyle.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
+                            style = styles.youBadgeStyle,
                             color = gold,
                             maxLines = 1
                         )
@@ -1103,8 +1124,6 @@ private fun EditorialFooterCard(
         ReedText(
             text = statusLine,
             style = ReedTheme.typography.bodySmall.copy(
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
                 fontFeatureSettings = "tnum"
             ),
             color = colors.textSecondary
@@ -1120,7 +1139,6 @@ private fun EditorialFooterCard(
             ReedText(
                 text = stringResource(R.string.leaderboard_invite_cta),
                 style = ReedTheme.typography.labelLarge.copy(
-                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = colors.textPrimary,
@@ -1327,12 +1345,11 @@ internal fun buildLeaderboardRowModels(
         val score = entryScore(entry, selectedTab)
         indicesByScore.getOrPut(score) { ArrayList(2) }.add(index)
     }
-    return entries.mapIndexed { index, entry ->
+    return entries.map { entry ->
         val score = entryScore(entry, selectedTab)
         val group = indicesByScore.getValue(score)
         val competitionRank = group.first() + 1
-        val tiedPeerIndex = if (group.size > 1) group.firstOrNull { it != index } else null
-        val tiedWithRank = tiedPeerIndex?.plus(1)
+        val tiedWithRank = if (group.size > 1) competitionRank else null
         val isTopThree = competitionRank in 1..3
         val rankLabel = if (isTopThree) "0$competitionRank" else competitionRank.toString()
         LeaderboardRowUiModel(
@@ -1343,7 +1360,7 @@ internal fun buildLeaderboardRowModels(
             tiedWithRank = tiedWithRank,
             metaLine = formatRowMetaLine(entry, tiedWithRank, resources),
             score = score,
-            scoreLabel = resources.getString(R.string.leaderboard_cookies_unit, score),
+            scoreLabel = resources.getQuantityString(R.plurals.leaderboard_cookies_unit, score, score),
             isCurrentUser = currentUid != null && entry.uid == currentUid,
             isOutsideTop30 = false
         )
@@ -1364,7 +1381,7 @@ private fun buildOutsideTop30RowModel(
         tiedWithRank = null,
         metaLine = formatRowMetaLine(entry, tiedWithRank = null, resources = resources),
         score = score,
-        scoreLabel = resources.getString(R.string.leaderboard_cookies_unit, score),
+        scoreLabel = resources.getQuantityString(R.plurals.leaderboard_cookies_unit, score, score),
         isCurrentUser = true,
         isOutsideTop30 = true
     )
