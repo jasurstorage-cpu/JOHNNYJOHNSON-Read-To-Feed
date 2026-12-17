@@ -33,7 +33,7 @@ val CrispCreamCardSurface = Color(0xFFEAE2D3)
 val CrispCreamMutedSurface = Color(0xFFD5CCB9)
 val CrispCreamPrimaryInk = Color(0xFF2B2118)
 val CrispCreamSheetOptionSurface = Color(0xFF3C3025)
-val CrispCreamSecondaryText = Color(0xFF8C7F70)
+val CrispCreamSecondaryText = Color(0xFF5C5248)
 val CrispCreamBorderStrong = Color(0xFF2B2118)
 val CrispCreamBorderSubtle = Color(0xFFD5CCB9)
 

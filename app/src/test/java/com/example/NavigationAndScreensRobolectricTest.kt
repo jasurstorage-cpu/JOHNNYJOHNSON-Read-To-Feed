@@ -134,7 +134,7 @@ class NavigationAndScreensRobolectricTest {
         runBlocking(kotlinx.coroutines.Dispatchers.IO) {
             org.junit.Assert.assertEquals(AppTheme.WARM_CHARCOAL, dataStore.appThemeFlow.first())
         }
-        // In Warm Charcoal with snow enabled and reducedMotion off, snow canvas & snowdrift appear, festive accents hide
+        // In Warm Charcoal with snow enabled and reducedMotion off, snow canvas, snowdrift, and static festive accents appear
         composeRule.waitUntil(5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("winter_snow_canvas", useUnmergedTree = true)
@@ -142,7 +142,7 @@ class NavigationAndScreensRobolectricTest {
                 composeRule.onAllNodesWithTag("warm_charcoal_snowdrift", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty() &&
                 composeRule.onAllNodesWithTag("festive_settings_header_star", useUnmergedTree = true)
-                    .fetchSemanticsNodes().isEmpty()
+                    .fetchSemanticsNodes().isNotEmpty()
         }
 
         composeRule.onNodeWithTag("winter_snow_row").performScrollTo().performClick()

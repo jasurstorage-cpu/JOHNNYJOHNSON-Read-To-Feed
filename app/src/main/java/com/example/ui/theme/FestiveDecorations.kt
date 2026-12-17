@@ -44,7 +44,7 @@ fun festiveGoldColor(): Color {
 @Composable
 @ReadOnlyComposable
 fun isNewYearDecorEnabled(): Boolean {
-    return ReedTheme.colors.isFestiveDecorEnabled || LocalWinterSnowEnabled.current
+    return ReedTheme.colors.isFestiveDecorEnabled
 }
 
 /**

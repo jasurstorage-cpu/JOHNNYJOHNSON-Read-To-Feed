@@ -1057,7 +1057,6 @@ private fun HomeEditorialUpdateBanner(
                 containerColor = colors.accentDark,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 36.dp)
                     .testTag("home_update_action_btn")
             ) {
                 ReedText(
@@ -1131,7 +1130,7 @@ private fun ReedToFeedTopBar(
                     color = ReedTheme.colors.surface,
                     border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("home_admin_btn")
                 ) {
                     Box(
@@ -1155,7 +1154,7 @@ private fun ReedToFeedTopBar(
                     color = ReedTheme.colors.surface,
                     border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("home_leaderboard_btn")
                 ) {
                     Box(
@@ -1177,9 +1176,9 @@ private fun ReedToFeedTopBar(
                     color = ringAccent,
                     tag = "festive_rabbit_sparkle",
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = (-18).dp, y = (-2).dp)
-                        .size(20.dp)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 8.dp, y = (-6).dp)
+                        .size(16.dp)
                 )
 
                 Box(

@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1359,7 +1360,10 @@ fun SettingsScreen(
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf(false to amPmLabels[0], true to amPmLabels[1]).forEach { (pmFlag, label) ->
+                                listOf(
+                                    false to amPmLabels.getOrElse(0) { "AM" },
+                                    true to amPmLabels.getOrElse(1) { "PM" }
+                                ).forEach { (pmFlag, label) ->
                                     val selected = isPm == pmFlag
                                     ReedSurface(
                                         onClick = {
@@ -1524,11 +1528,14 @@ private fun ApiKeySection(
     onClearSavedFeedback: () -> Unit,
     onSaveApiKey: (String) -> Unit
 ) {
-    var apiKeyInput by remember { mutableStateOf(savedKey) }
-    var isKeyVisible by remember { mutableStateOf(false) }
+    var apiKeyInput by rememberSaveable { mutableStateOf(savedKey) }
+    var hasUserEdited by rememberSaveable { mutableStateOf(false) }
+    var isKeyVisible by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(savedKey) {
-        apiKeyInput = savedKey
+        if (!hasUserEdited) {
+            apiKeyInput = savedKey
+        }
     }
 
     SettingsSectionGroup(
@@ -1555,6 +1562,7 @@ private fun ApiKeySection(
                 ReedTextField(
                     value = apiKeyInput,
                     onValueChange = {
+                        hasUserEdited = true
                         apiKeyInput = it
                         onClearSavedFeedback()
                     },
@@ -1602,7 +1610,10 @@ private fun ApiKeySection(
                 )
 
                 ReedButton(
-                    onClick = { onSaveApiKey(apiKeyInput) },
+                    onClick = {
+                        hasUserEdited = false
+                        onSaveApiKey(apiKeyInput)
+                    },
                     shape = CircleShape,
                     containerColor = ReedTheme.colors.accentDark,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),

@@ -50,6 +50,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
@@ -358,6 +361,17 @@ fun OnboardingApiKeyScreen(
     LaunchedEffect(initialApiKey) {
         if (!hasUserEdited && apiKeyInput.isEmpty() && initialApiKey.isNotEmpty()) {
             apiKeyInput = initialApiKey
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        isSubmitting = false
+    }
+
+    LaunchedEffect(isSubmitting) {
+        if (isSubmitting) {
+            delay(3_000L)
+            isSubmitting = false
         }
     }
 

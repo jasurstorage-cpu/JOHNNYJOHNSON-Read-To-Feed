@@ -69,7 +69,12 @@
     <string name="cookie_jar_stage_ladder_title">ЭТАПЫ РОСТА</string>
     <string name="cookie_jar_stage_active">Текущий</string>
     <string name="cookie_jar_stage_completed">Пройден</string>
-    <string name="cookie_jar_stage_threshold_cookies">%1$s печенек</string>
+    <plurals name="cookie_jar_stage_threshold_cookies">
+        <item quantity="one">%1$s печенька</item>
+        <item quantity="few">%1$s печеньки</item>
+        <item quantity="many">%1$s печенек</item>
+        <item quantity="other">%1$s печенек</item>
+    </plurals>
     <string name="cookie_jar_how_it_works_title">Как это работает</string>
     <string name="cookie_jar_gate_hint_4plus">Пройдите ещё %1$d ст. TOPIK 4+ (≥6/10), чтобы открыть Хранителя полей</string>
     <string name="cookie_jar_gate_hint_56">Пройдите ещё %1$d ст. TOPIK 5–6 (≥6/10), чтобы открыть Лунного архивариуса</string>

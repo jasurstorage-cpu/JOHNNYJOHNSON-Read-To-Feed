@@ -67,7 +67,10 @@
     <string name="cookie_jar_stage_ladder_title">STAGE LADDER</string>
     <string name="cookie_jar_stage_active">Current</string>
     <string name="cookie_jar_stage_completed">Completed</string>
-    <string name="cookie_jar_stage_threshold_cookies">%1$s cookies</string>
+    <plurals name="cookie_jar_stage_threshold_cookies">
+        <item quantity="one">%1$s cookie</item>
+        <item quantity="other">%1$s cookies</item>
+    </plurals>
     <string name="cookie_jar_how_it_works_title">How it works</string>
     <string name="cookie_jar_gate_hint_4plus">Complete %1$d more TOPIK 4+ article(s) (≥6/10) to unlock Margin Sage</string>
     <string name="cookie_jar_gate_hint_56">Complete %1$d more TOPIK 5–6 article(s) (≥6/10) to unlock Moonlight Archivist</string>

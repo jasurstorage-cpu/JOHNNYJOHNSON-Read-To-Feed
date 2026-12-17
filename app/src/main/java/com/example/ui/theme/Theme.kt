@@ -103,7 +103,7 @@ val WarmCharcoalPalette = ReedPalette(
     isDark = true,
     hasSnow = true,
     hasSnowdrift = true,
-    isFestiveDecorEnabled = false
+    isFestiveDecorEnabled = true
 )
 
 fun paletteForTheme(appTheme: AppTheme): ReedPalette = when (appTheme) {
@@ -186,7 +186,12 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     val textSecondary by animateColorAsState(targetPalette.textSecondary, animSpec, label = "textSecondary")
     val accentDark by animateColorAsState(targetPalette.accentDark, animSpec, label = "accentDark")
     val onAccentDark by animateColorAsState(targetPalette.onAccentDark, animSpec, label = "onAccentDark")
+    val borderSubtle by animateColorAsState(targetPalette.borderSubtle, animSpec, label = "borderSubtle")
+    val borderStrong by animateColorAsState(targetPalette.borderStrong, animSpec, label = "borderStrong")
     val cardBorder by animateColorAsState(targetPalette.cardBorder, animSpec, label = "cardBorder")
+    val scrim by animateColorAsState(targetPalette.scrim, animSpec, label = "scrim")
+    val progressTrack by animateColorAsState(targetPalette.progressTrack, animSpec, label = "progressTrack")
+    val progressFill by animateColorAsState(targetPalette.progressFill, animSpec, label = "progressFill")
 
     return targetPalette.copy(
         headerBackground = headerBackground,
@@ -199,6 +204,11 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
         textSecondary = textSecondary,
         accentDark = accentDark,
         onAccentDark = onAccentDark,
-        cardBorder = cardBorder
+        borderSubtle = borderSubtle,
+        borderStrong = borderStrong,
+        cardBorder = cardBorder,
+        scrim = scrim,
+        progressTrack = progressTrack,
+        progressFill = progressFill
     )
 }

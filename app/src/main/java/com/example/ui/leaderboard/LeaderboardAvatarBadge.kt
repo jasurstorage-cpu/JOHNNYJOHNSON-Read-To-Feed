@@ -1,7 +1,6 @@
 package com.example.ui.leaderboard
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -11,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -91,7 +90,7 @@ fun LeaderboardAvatarBadge(
     val badgeBgColor = LeaderboardAvatarColors[safeColor].color
     val goldenRingColor = if (hasGoldenRing) festiveGoldColor() else Color.Transparent
 
-    // Reuse Path allocations across draws to avoid GC churn during LazyColumn scrolling.
+    // Reuse Path allocations across cache rebuilds to avoid GC churn during LazyColumn scrolling.
     val primaryPath = remember { Path() }
     val secondaryPath = remember { Path() }
 
@@ -105,56 +104,239 @@ fun LeaderboardAvatarBadge(
         contentAlignment = Alignment.Center,
         modifier = semanticModifier.size(size)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val diameter = this.size.minDimension
-            val radius = diameter / 2f
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val unit = diameter / 100f
-            val originX = center.x - diameter / 2f
-            val originY = center.y - diameter / 2f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val diameter = this.size.minDimension
+                    val radius = diameter / 2f
+                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val unit = diameter / 100f
+                    val originX = center.x - diameter / 2f
+                    val originY = center.y - diameter / 2f
 
-            // Outer solid circle
-            drawCircle(
-                color = badgeBgColor,
-                radius = radius,
-                center = center
-            )
+                    fun x(v: Float) = originX + v * unit
+                    fun y(v: Float) = originY + v * unit
 
-            // Concentric inner ring scaled smoothly for compact badges (e.g. 26.dp) and separated from golden ring
-            val scale = (diameter / 34.dp.toPx()).coerceAtLeast(0.5f)
-            val goldStrokePx = (1.5.dp.toPx() * scale).coerceIn(1.0.dp.toPx(), 2.4.dp.toPx())
-            val innerRingStrokePx = (1.5.dp.toPx() * scale).coerceIn(0.85.dp.toPx(), 2.2.dp.toPx())
-            val ringGapPx = (1.25.dp.toPx() * scale).coerceAtLeast(1.0.dp.toPx())
-            val innerRingRadius = if (hasGoldenRing) {
-                (radius - goldStrokePx - ringGapPx - innerRingStrokePx / 2f).coerceAtLeast(1f)
-            } else {
-                (radius * 0.855f).coerceAtLeast(1f)
-            }
-            drawCircle(
-                color = LeaderboardEmblemInk,
-                radius = innerRingRadius,
-                center = center,
-                style = Stroke(width = innerRingStrokePx)
-            )
+                    val scale = (diameter / 34.dp.toPx()).coerceAtLeast(0.5f)
+                    val goldStrokePx = (1.5.dp.toPx() * scale).coerceIn(1.0.dp.toPx(), 2.4.dp.toPx())
+                    val innerRingStrokePx = (1.5.dp.toPx() * scale).coerceIn(0.85.dp.toPx(), 2.2.dp.toPx())
+                    val ringGapPx = (1.25.dp.toPx() * scale).coerceAtLeast(1.0.dp.toPx())
+                    val innerRingRadius = if (hasGoldenRing) {
+                        (radius - goldStrokePx - ringGapPx - innerRingStrokePx / 2f).coerceAtLeast(1f)
+                    } else {
+                        (radius * 0.855f).coerceAtLeast(1f)
+                    }
+                    val goldRingRadius = (radius - goldStrokePx / 2f).coerceAtLeast(1f)
 
-            when (safeIcon) {
-                0 -> drawRunningBunnyEmblem(originX, originY, unit, primaryPath, secondaryPath)
-                1 -> drawDojangStampEmblem(originX, originY, unit)
-                2 -> drawCarrotEmblem(originX, originY, unit, primaryPath, secondaryPath)
-                3 -> drawOpenBookEmblem(originX, originY, unit, primaryPath, secondaryPath)
-                4 -> drawFountainPenEmblem(originX, originY, unit, primaryPath, secondaryPath)
-                5 -> drawCrescentMoonEmblem(originX, originY, unit, primaryPath, secondaryPath)
-            }
+                    val innerRingStroke = Stroke(width = innerRingStrokePx)
+                    val goldRingStroke = if (hasGoldenRing) Stroke(width = goldStrokePx) else null
 
-            if (hasGoldenRing) {
-                drawCircle(
-                    color = goldenRingColor,
-                    radius = (radius - goldStrokePx / 2f).coerceAtLeast(1f),
-                    center = center,
-                    style = Stroke(width = goldStrokePx)
-                )
-            }
-        }
+                    when (safeIcon) {
+                        0 -> {
+                            populateRunningBunnyPaths(::x, ::y, primaryPath, secondaryPath)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawPath(path = primaryPath, color = LeaderboardEmblemInk)
+                                drawPath(path = secondaryPath, color = LeaderboardEmblemInk)
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+
+                        1 -> {
+                            val frameStroke = Stroke(width = 2.8f * unit, join = StrokeJoin.Round)
+                            val frameTopLeft = Offset(x(25f), y(25f))
+                            val frameSize = Size(50f * unit, 50f * unit)
+                            val frameCorner = CornerRadius(3.4f * unit, 3.4f * unit)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawRoundRect(
+                                    color = LeaderboardEmblemInk,
+                                    topLeft = frameTopLeft,
+                                    size = frameSize,
+                                    cornerRadius = frameCorner,
+                                    style = frameStroke
+                                )
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+
+                        2 -> {
+                            populateCarrotPaths(::x, ::y, primaryPath, secondaryPath)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawPath(path = secondaryPath, color = LeaderboardEmblemInk)
+                                drawPath(path = primaryPath, color = LeaderboardEmblemInk)
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+
+                        3 -> {
+                            val strokeStyle = Stroke(
+                                width = 2.8f * unit,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                            populateOpenBookPaths(::x, ::y, primaryPath, secondaryPath)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawPath(path = primaryPath, color = LeaderboardEmblemInk, style = strokeStyle)
+                                drawPath(path = secondaryPath, color = LeaderboardEmblemInk, style = strokeStyle)
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+
+                        4 -> {
+                            val mainStroke = Stroke(
+                                width = 2.8f * unit,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                            val accentStroke = Stroke(
+                                width = 2.0f * unit,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                            val collarTopLeft = Offset(x(38.5f), y(67.5f))
+                            val collarSize = Size(23.0f * unit, 7.6f * unit)
+                            val collarCorner = CornerRadius(2.0f * unit, 2.0f * unit)
+                            val tipCenter = Offset(x(50.0f), y(24.2f))
+                            val tipRadius = 3.2f * unit
+                            val breatherCenter = Offset(x(50.0f), y(50.8f))
+                            val breatherRadius = 2.9f * unit
+                            val slitStart = Offset(x(50.0f), y(47.8f))
+                            val slitEnd = Offset(x(50.0f), y(27.2f))
+                            val slitStrokeWidth = 2.4f * unit
+                            populateFountainPenPaths(::x, ::y, primaryPath, secondaryPath)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawRoundRect(
+                                    color = LeaderboardEmblemInk,
+                                    topLeft = collarTopLeft,
+                                    size = collarSize,
+                                    cornerRadius = collarCorner,
+                                    style = mainStroke
+                                )
+                                drawPath(path = primaryPath, color = LeaderboardEmblemInk, style = mainStroke)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = tipRadius,
+                                    center = tipCenter,
+                                    style = mainStroke
+                                )
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = breatherRadius,
+                                    center = breatherCenter,
+                                    style = mainStroke
+                                )
+                                drawLine(
+                                    color = LeaderboardEmblemInk,
+                                    start = slitStart,
+                                    end = slitEnd,
+                                    strokeWidth = slitStrokeWidth,
+                                    cap = StrokeCap.Round
+                                )
+                                drawPath(path = secondaryPath, color = LeaderboardEmblemInk, style = accentStroke)
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            val strokeStyle = Stroke(
+                                width = 2.8f * unit,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                            populateCrescentMoonPaths(::x, ::y, primaryPath, secondaryPath)
+                            onDrawBehind {
+                                drawCircle(color = badgeBgColor, radius = radius, center = center)
+                                drawCircle(
+                                    color = LeaderboardEmblemInk,
+                                    radius = innerRingRadius,
+                                    center = center,
+                                    style = innerRingStroke
+                                )
+                                drawPath(path = primaryPath, color = LeaderboardEmblemInk, style = strokeStyle)
+                                drawPath(path = secondaryPath, color = LeaderboardEmblemInk, style = strokeStyle)
+                                if (goldRingStroke != null) {
+                                    drawCircle(
+                                        color = goldenRingColor,
+                                        radius = goldRingRadius,
+                                        center = center,
+                                        style = goldRingStroke
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+        )
 
         if (safeIcon == 1) {
             val glyphFactor = if (size <= 28.dp) 0.25f else 0.24f
@@ -178,16 +360,12 @@ fun LeaderboardAvatarBadge(
     }
 }
 
-private fun DrawScope.drawRunningBunnyEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float,
+private inline fun populateRunningBunnyPaths(
+    x: (Float) -> Float,
+    y: (Float) -> Float,
     bodyPath: Path,
     hindLegPath: Path
 ) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
     // Main leaping bunny silhouette facing right (head, swept ears, forelegs, arched back, tail, outer hind leg)
     bodyPath.reset()
     bodyPath.apply {
@@ -225,7 +403,6 @@ private fun DrawScope.drawRunningBunnyEmblem(
         cubicTo(x(63.8f), y(40.4f), x(61.5f), y(40.4f), x(59.5f), y(40.5f))
         close()
     }
-    drawPath(path = bodyPath, color = LeaderboardEmblemInk)
 
     // Tucked second hind leg separated by a crisp editorial negative gap
     hindLegPath.reset()
@@ -238,38 +415,14 @@ private fun DrawScope.drawRunningBunnyEmblem(
         cubicTo(x(44.2f), y(60.6f), x(43.8f), y(58.6f), x(41.8f), y(58.6f))
         close()
     }
-    drawPath(path = hindLegPath, color = LeaderboardEmblemInk)
 }
 
-private fun DrawScope.drawDojangStampEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float
-) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
-    val frameStroke = 2.8f * s
-    // Square Korean dojang border ("독서" rendered as crisp centered BasicText)
-    drawRoundRect(
-        color = LeaderboardEmblemInk,
-        topLeft = Offset(x(25f), y(25f)),
-        size = Size(50f * s, 50f * s),
-        cornerRadius = CornerRadius(3.4f * s, 3.4f * s),
-        style = Stroke(width = frameStroke, join = StrokeJoin.Round)
-    )
-}
-
-private fun DrawScope.drawCarrotEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float,
+private inline fun populateCarrotPaths(
+    x: (Float) -> Float,
+    y: (Float) -> Float,
     carrotPath: Path,
     leavesPath: Path
 ) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
     // Three splayed wedge leaves at top
     leavesPath.reset()
     leavesPath.apply {
@@ -292,7 +445,6 @@ private fun DrawScope.drawCarrotEmblem(
         lineTo(x(55.4f), y(32.8f))
         close()
     }
-    drawPath(path = leavesPath, color = LeaderboardEmblemInk)
 
     // Minimalist carrot body with alternating side wedge notches
     carrotPath.reset()
@@ -322,25 +474,14 @@ private fun DrawScope.drawCarrotEmblem(
         lineTo(x(39.4f), y(45.2f))
         close()
     }
-    drawPath(path = carrotPath, color = LeaderboardEmblemInk)
 }
 
-private fun DrawScope.drawOpenBookEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float,
+private inline fun populateOpenBookPaths(
+    x: (Float) -> Float,
+    y: (Float) -> Float,
     pagesPath: Path,
     coverPath: Path
 ) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
-    val strokeStyle = Stroke(
-        width = 2.8f * s,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round
-    )
-
     // Inner pages & central spine
     pagesPath.reset()
     pagesPath.apply {
@@ -358,7 +499,6 @@ private fun DrawScope.drawOpenBookEmblem(
         moveTo(x(50.0f), y(38.0f))
         lineTo(x(50.0f), y(65.8f))
     }
-    drawPath(path = pagesPath, color = LeaderboardEmblemInk, style = strokeStyle)
 
     // Outer cover wrap & spine cradle at bottom
     coverPath.reset()
@@ -378,39 +518,14 @@ private fun DrawScope.drawOpenBookEmblem(
         quadraticTo(x(74.8f), y(37.8f), x(73.5f), y(37.8f))
         lineTo(x(69.8f), y(37.8f))
     }
-    drawPath(path = coverPath, color = LeaderboardEmblemInk, style = strokeStyle)
 }
 
-private fun DrawScope.drawFountainPenEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float,
+private inline fun populateFountainPenPaths(
+    x: (Float) -> Float,
+    y: (Float) -> Float,
     nibPath: Path,
     detailPath: Path
 ) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
-    val mainStroke = Stroke(
-        width = 2.8f * s,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round
-    )
-    val accentStroke = Stroke(
-        width = 2.0f * s,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round
-    )
-
-    // Nib base collar
-    drawRoundRect(
-        color = LeaderboardEmblemInk,
-        topLeft = Offset(x(38.5f), y(67.5f)),
-        size = Size(23.0f * s, 7.6f * s),
-        cornerRadius = CornerRadius(2.0f * s, 2.0f * s),
-        style = mainStroke
-    )
-
     // Nib shoulders + upper blades
     nibPath.reset()
     nibPath.apply {
@@ -421,30 +536,6 @@ private fun DrawScope.drawFountainPenEmblem(
         cubicTo(x(59.5f), y(59.0f), x(62.2f), y(54.0f), x(65.8f), y(49.5f))
         cubicTo(x(60.2f), y(41.5f), x(55.2f), y(33.2f), x(51.8f), y(24.8f))
     }
-    drawPath(path = nibPath, color = LeaderboardEmblemInk, style = mainStroke)
-
-    // Tip bead circle
-    drawCircle(
-        color = LeaderboardEmblemInk,
-        radius = 3.2f * s,
-        center = Offset(x(50.0f), y(24.2f)),
-        style = mainStroke
-    )
-
-    // Breather hole + center ink slit
-    drawCircle(
-        color = LeaderboardEmblemInk,
-        radius = 2.9f * s,
-        center = Offset(x(50.0f), y(50.8f)),
-        style = mainStroke
-    )
-    drawLine(
-        color = LeaderboardEmblemInk,
-        start = Offset(x(50.0f), y(47.8f)),
-        end = Offset(x(50.0f), y(27.2f)),
-        strokeWidth = 2.4f * s,
-        cap = StrokeCap.Round
-    )
 
     // Editorial inner cheek accent ticks
     detailPath.reset()
@@ -461,25 +552,14 @@ private fun DrawScope.drawFountainPenEmblem(
         moveTo(x(56.8f), y(59.2f))
         lineTo(x(55.8f), y(63.2f))
     }
-    drawPath(path = detailPath, color = LeaderboardEmblemInk, style = accentStroke)
 }
 
-private fun DrawScope.drawCrescentMoonEmblem(
-    ox: Float,
-    oy: Float,
-    s: Float,
+private inline fun populateCrescentMoonPaths(
+    x: (Float) -> Float,
+    y: (Float) -> Float,
     moonPath: Path,
     starPath: Path
 ) {
-    fun x(v: Float) = ox + v * s
-    fun y(v: Float) = oy + v * s
-
-    val strokeStyle = Stroke(
-        width = 2.8f * s,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round
-    )
-
     // Crescent moon open toward top-right
     moonPath.reset()
     moonPath.apply {
@@ -491,7 +571,6 @@ private fun DrawScope.drawCrescentMoonEmblem(
         cubicTo(x(39.2f), y(45.5f), x(42.5f), y(35.0f), x(51.5f), y(29.5f))
         close()
     }
-    drawPath(path = moonPath, color = LeaderboardEmblemInk, style = strokeStyle)
 
     // 4-point diamond star in the open crescent curve
     val cx = 60.5f
@@ -507,5 +586,4 @@ private fun DrawScope.drawCrescentMoonEmblem(
         quadraticTo(x(cx - waist), y(cy - waist), x(cx), y(cy - r))
         close()
     }
-    drawPath(path = starPath, color = LeaderboardEmblemInk, style = strokeStyle)
 }

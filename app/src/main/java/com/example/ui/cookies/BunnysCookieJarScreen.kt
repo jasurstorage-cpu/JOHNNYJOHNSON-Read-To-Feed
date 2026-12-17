@@ -44,7 +44,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -65,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.R
 import com.example.data.local.AppLanguage
 import com.example.domain.model.RabbitGrowthStage
@@ -111,54 +114,60 @@ fun BunnysCookieJarScreen(
     }
     var ringSnapInstant by remember { mutableStateOf(false) }
 
-    LaunchedEffect(summary.stage.index, summary.stageProgress, reducedMotion) {
+    val latestSummary by rememberUpdatedState(summary)
+
+    LaunchedEffect(reducedMotion) {
         try {
-            val targetStageIndex = summary.stage.index
-            val targetProgress = summary.stageProgress.coerceIn(0f, 1f)
-
-            if (!hasInitializedRing) {
-                displayedStageIndex = targetStageIndex
-                hasInitializedRing = true
-                if (reducedMotion) {
-                    hasSettledEntry = true
-                    ringSnapInstant = true
-                    ringTargetProgress = targetProgress
-                    delay(16L)
-                    ringSnapInstant = false
-                } else {
-                    ringSnapInstant = true
-                    ringTargetProgress = 0f
-                    delay(120L)
-                    hasSettledEntry = true
-                    ringSnapInstant = false
-                    ringTargetProgress = targetProgress
-                }
-                return@LaunchedEffect
+            snapshotFlow {
+                latestSummary.stage.index to latestSummary.stageProgress.coerceIn(0f, 1f)
             }
-
-            if (targetStageIndex > displayedStageIndex) {
-                if (reducedMotion) {
-                    displayedStageIndex = targetStageIndex
-                    ringSnapInstant = true
-                    ringTargetProgress = targetProgress
-                } else {
-                    while (displayedStageIndex < targetStageIndex) {
-                        ringSnapInstant = false
-                        ringTargetProgress = 1f
-                        delay(1220L)
-                        displayedStageIndex += 1
-                        ringSnapInstant = true
-                        ringTargetProgress = 0f
-                        delay(32L)
+                .distinctUntilChanged()
+                .collect { (initialStageIndex, initialProgress) ->
+                    if (!hasInitializedRing) {
+                        displayedStageIndex = initialStageIndex
+                        hasInitializedRing = true
+                        if (reducedMotion) {
+                            hasSettledEntry = true
+                            ringSnapInstant = true
+                            ringTargetProgress = initialProgress
+                            delay(16L)
+                            ringSnapInstant = false
+                        } else {
+                            ringSnapInstant = true
+                            ringTargetProgress = 0f
+                            delay(120L)
+                            hasSettledEntry = true
+                            ringSnapInstant = false
+                            ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
+                        }
+                        return@collect
                     }
-                    ringSnapInstant = false
-                    ringTargetProgress = targetProgress
+
+                    val targetStageIndex = latestSummary.stage.index
+                    if (targetStageIndex > displayedStageIndex) {
+                        if (reducedMotion) {
+                            displayedStageIndex = latestSummary.stage.index
+                            ringSnapInstant = true
+                            ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
+                        } else {
+                            while (displayedStageIndex < latestSummary.stage.index) {
+                                ringSnapInstant = false
+                                ringTargetProgress = 1f
+                                delay(1220L)
+                                displayedStageIndex += 1
+                                ringSnapInstant = true
+                                ringTargetProgress = 0f
+                                delay(32L)
+                            }
+                            ringSnapInstant = false
+                            ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
+                        }
+                    } else {
+                        displayedStageIndex = targetStageIndex
+                        ringSnapInstant = reducedMotion
+                        ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
+                    }
                 }
-            } else {
-                displayedStageIndex = targetStageIndex
-                ringSnapInstant = reducedMotion
-                ringTargetProgress = targetProgress
-            }
         } finally {
             ringSnapInstant = false
         }
@@ -204,6 +213,7 @@ fun BunnysCookieJarScreen(
         WarmCharcoalBottomSnowdrift(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .fillMaxWidth()
                 .height(110.dp)
         )
@@ -868,7 +878,11 @@ private fun stageThresholdText(stage: RabbitGrowthStage): String {
     } else {
         "${stage.startCookies}+"
     }
-    return stringResource(R.string.cookie_jar_stage_threshold_cookies, range)
+    return pluralStringResource(
+        R.plurals.cookie_jar_stage_threshold_cookies,
+        stage.endCookies ?: stage.startCookies,
+        range
+    )
 }
 
 private fun stageNameRes(stage: RabbitGrowthStage): Int = when (stage) {

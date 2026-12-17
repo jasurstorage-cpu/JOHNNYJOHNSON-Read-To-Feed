@@ -112,7 +112,8 @@ class HomeViewModel(
     private val onConsumeQuizBonus: (Long) -> Unit = {},
     private val adminRepository: AdminRepository? = null,
     private val leaderboardRepository: LeaderboardRepository? = null,
-    private val currentVersionCode: Int = BuildConfig.VERSION_CODE
+    private val currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    private val clockMs: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
     private companion object {
@@ -124,7 +125,7 @@ class HomeViewModel(
     private val isGenerating = MutableStateFlow(false)
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val selectedDate = MutableStateFlow<Long?>(null)
-    private val clockTickMillis = MutableStateFlow(System.currentTimeMillis())
+    private val clockTickMillis = MutableStateFlow(clockMs())
     private val localDismissedAnnouncementSig = MutableStateFlow("")
     private val localDismissedUpdateSig = MutableStateFlow("")
     private val isClaimingNewYearReward = MutableStateFlow(false)
@@ -180,7 +181,7 @@ class HomeViewModel(
             settingsDataStore.onboardingCompletedFlow,
             settingsDataStore.lastSeenVersionCodeFlow
         ) { onboardingCompleted, lastSeenVersionCode ->
-            onboardingCompleted && lastSeenVersionCode < BuildConfig.VERSION_CODE
+            onboardingCompleted && lastSeenVersionCode < currentVersionCode
         }.distinctUntilChanged()
     } else {
         flowOf(false)
@@ -321,7 +322,7 @@ class HomeViewModel(
         }
     }
 
-    fun refreshStaleStats(nowMillis: Long = System.currentTimeMillis()) {
+    fun refreshStaleStats(nowMillis: Long = clockMs()) {
         clockTickMillis.value = nowMillis
         viewModelScope.launch(Dispatchers.IO) {
             readingRepository.refreshStaleStudyStats(nowMillis)
@@ -358,7 +359,7 @@ class HomeViewModel(
     fun dismissWhatsNew() {
         val store = settingsDataStore ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            store.saveLastSeenVersionCode(BuildConfig.VERSION_CODE)
+            store.saveLastSeenVersionCode(currentVersionCode)
         }
     }
 
@@ -398,7 +399,7 @@ class HomeViewModel(
                 val progress = store.newYearEventProgressFlow.first()
                 val target = nyConfig.effectiveTargetCookies()
                 if (!progress.unlocked && progress.cookies >= target) {
-                    readingRepository.awardSpareCarrot(System.currentTimeMillis())
+                    readingRepository.awardSpareCarrot(clockMs())
                     store.unlockNewYear2026Status()
                     leaderboardRepository?.syncQuietly(force = true)
                 }
@@ -505,7 +506,9 @@ class HomeViewModel(
         private val quizBonusEventsFlow: Flow<QuizBonusEvent?> = flowOf(null),
         private val onConsumeQuizBonus: (Long) -> Unit = {},
         private val adminRepository: AdminRepository? = null,
-        private val leaderboardRepository: LeaderboardRepository? = null
+        private val leaderboardRepository: LeaderboardRepository? = null,
+        private val currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        private val clockMs: () -> Long = System::currentTimeMillis
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -516,7 +519,9 @@ class HomeViewModel(
                 quizBonusEventsFlow = quizBonusEventsFlow,
                 onConsumeQuizBonus = onConsumeQuizBonus,
                 adminRepository = adminRepository,
-                leaderboardRepository = leaderboardRepository
+                leaderboardRepository = leaderboardRepository,
+                currentVersionCode = currentVersionCode,
+                clockMs = clockMs
             ) as T
         }
     }

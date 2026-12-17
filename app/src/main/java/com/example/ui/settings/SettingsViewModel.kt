@@ -145,7 +145,13 @@ class SettingsViewModel(
 
     fun completeOnboarding(apiKey: String? = null, onCompleted: () -> Unit) {
         viewModelScope.launch {
-            dataStore.completeOnboarding(apiKey)
+            try {
+                dataStore.completeOnboarding(apiKey)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                return@launch
+            }
             runCatching { onEnsureStudyStatsInitialized?.invoke() }
             onCompleted()
         }

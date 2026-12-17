@@ -8,10 +8,12 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TopikDataLocator
 import com.example.data.local.AppLanguage
@@ -107,6 +109,11 @@ class StudyProgressRobolectricTest {
         // Old horizontal stage bar under header is removed; top-right rabbit ring & Weekly Goal below calendar exist
         assertTrue(composeRule.onAllNodesWithTag("home_study_stage_label").fetchSemanticsNodes().isEmpty())
         val ringBounds = composeRule.onNodeWithTag("home_rabbit_ring_button").getBoundsInRoot()
+        val leaderboardBounds = composeRule.onNodeWithTag("home_leaderboard_btn").getBoundsInRoot()
+        val sparkleBounds = composeRule.onNodeWithTag("festive_rabbit_sparkle", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue((leaderboardBounds.right - leaderboardBounds.left) >= 48.dp)
+        assertTrue((leaderboardBounds.bottom - leaderboardBounds.top) >= 48.dp)
+        assertTrue(sparkleBounds.left >= leaderboardBounds.right)
         val calendarBounds = composeRule.onNodeWithTag("streak_calendar_row").getBoundsInRoot()
         val weeklyBounds = composeRule.onNodeWithTag("weekly_goal_card").getBoundsInRoot()
         assertTrue(calendarBounds.top >= ringBounds.bottom - 4.dpValue())
@@ -298,7 +305,9 @@ class StudyProgressRobolectricTest {
         composeRule.waitUntil(10_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
             composeRule.onAllNodesWithTag("weekly_bonus_badge", useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("+33", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("+33", useUnmergedTree = true).assertExists()
 

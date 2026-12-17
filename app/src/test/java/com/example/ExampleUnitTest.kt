@@ -1104,7 +1104,7 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFFEAE2D3), cream.surface)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF2B2118), cream.textPrimary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF2B2118), cream.borderStrong)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF8C7F70), cream.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF5C5248), cream.textSecondary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFD5CCB9), cream.progressTrack)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFD5CCB9), cream.surfaceSoft)
         org.junit.Assert.assertNotEquals(cream.surface, cream.surfaceSoft)
@@ -1130,7 +1130,30 @@ class ExampleUnitTest {
         assertEquals(true, charcoal.isDark)
         assertEquals(true, charcoal.hasSnow)
         assertEquals(true, charcoal.hasSnowdrift)
-        assertEquals(false, charcoal.isFestiveDecorEnabled)
+        assertEquals(true, charcoal.isFestiveDecorEnabled)
+    }
+
+    @Test
+    fun `CrispCream textSecondary satisfies WCAG AA contrast on all cream surfaces`() {
+        val cream = com.example.ui.theme.paletteForTheme(com.example.ui.theme.AppTheme.CRISP_CREAM)
+        assertTrue(wcagContrast(cream.textSecondary, cream.background) >= 4.5)
+        assertTrue(wcagContrast(cream.textSecondary, cream.surface) >= 4.5)
+        assertTrue(wcagContrast(cream.textSecondary, cream.surfaceSoft) >= 4.5)
+    }
+
+    private fun wcagContrast(fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color): Double {
+        fun linearize(channel: Float): Double {
+            val c = channel.toDouble()
+            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        fun relLuminance(color: androidx.compose.ui.graphics.Color): Double =
+            0.2126 * linearize(color.red) + 0.7152 * linearize(color.green) + 0.0722 * linearize(color.blue)
+
+        val l1 = relLuminance(fg)
+        val l2 = relLuminance(bg)
+        val lighter = maxOf(l1, l2)
+        val darker = minOf(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
     }
 
     private fun parseRfc4180Csv(content: String, delimiter: Char): List<List<String>> {

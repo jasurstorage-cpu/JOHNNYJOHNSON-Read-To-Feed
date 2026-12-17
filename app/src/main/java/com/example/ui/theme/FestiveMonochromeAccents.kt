@@ -30,7 +30,7 @@ fun FestiveSparkleCluster(
     color: Color = ReedTheme.colors.textPrimary,
     tag: String = "festive_sparkle_cluster"
 ) {
-    if (!ReedTheme.colors.isFestiveDecorEnabled) return
+    if (!isNewYearDecorEnabled()) return
 
     val mainStarPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
@@ -96,7 +96,7 @@ fun FestiveTinyStar(
     color: Color = ReedTheme.colors.textPrimary,
     tag: String? = null
 ) {
-    if (!ReedTheme.colors.isFestiveDecorEnabled) return
+    if (!isNewYearDecorEnabled()) return
 
     val starPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }
@@ -145,7 +145,7 @@ fun FestivePineSprig(
     color: Color = ReedTheme.colors.textPrimary,
     tag: String? = null
 ) {
-    if (!ReedTheme.colors.isFestiveDecorEnabled) return
+    if (!isNewYearDecorEnabled()) return
 
     val sprigPath = remember { Path() }
     var cachedSize by remember { mutableStateOf(IntSize.Zero) }

@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -203,7 +204,7 @@ fun ReedButton(
         shape = shape,
         color = bgColor,
         border = border,
-        modifier = modifier.defaultMinSize(minHeight = 40.dp)
+        modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
             modifier = Modifier
@@ -227,7 +228,7 @@ fun ReedTextButton(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(contentPadding),
@@ -282,24 +283,31 @@ fun ReedSwitch(
 
     Box(
         modifier = modifier
-            .size(width = 52.dp, height = 32.dp)
+            .defaultMinSize(minWidth = 52.dp, minHeight = 48.dp)
             .clip(CircleShape)
-            .background(trackColor, CircleShape)
-            .border(1.5.dp, borderColor, CircleShape)
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 onValueChange = onCheckedChange,
                 role = Role.Switch
             ),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset - (thumbSize - 16.dp) / 2)
-                .size(thumbSize)
-                .background(thumbColor, CircleShape)
-        )
+                .size(width = 52.dp, height = 32.dp)
+                .clip(CircleShape)
+                .background(trackColor, CircleShape)
+                .border(1.5.dp, borderColor, CircleShape),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset - (thumbSize - 16.dp) / 2)
+                    .size(thumbSize)
+                    .background(thumbColor, CircleShape)
+            )
+        }
     }
 }
 
@@ -341,16 +349,18 @@ fun ReedTextField(
         keyboardActions = keyboardActions,
         modifier = modifier.onFocusChanged { isFocused = it.isFocused },
         decorationBox = { innerTextField ->
+            val verticalPadding = if (singleLine && trailingIcon != null) 2.dp else 10.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
                     .background(containerColor, shape)
                     .border(
                         width = if (isFocused) 1.5.dp else 1.dp,
                         color = if (isFocused || value.isNotEmpty()) focusedBorderColor else unfocusedBorderColor,
                         shape = shape
                     )
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = verticalPadding),
                 verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
             ) {
                 Box(modifier = Modifier.weight(1f)) {
@@ -388,21 +398,26 @@ fun ReedCircularProgressIndicator(
         animated
     }
 
+    val density = LocalDensity.current
+    val strokeStyle = remember(density, strokeWidth) {
+        Stroke(width = with(density) { strokeWidth.toPx() }, cap = StrokeCap.Round)
+    }
+    val trackColor = remember(color) { color.copy(alpha = 0.2f) }
+
     Canvas(modifier = modifier) {
-        val strokePx = strokeWidth.toPx()
         drawArc(
-            color = color.copy(alpha = 0.2f),
+            color = trackColor,
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            style = strokeStyle
         )
         drawArc(
             color = color,
             startAngle = startAngle,
             sweepAngle = 250f,
             useCenter = false,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            style = strokeStyle
         )
     }
 }
@@ -410,7 +425,7 @@ fun ReedCircularProgressIndicator(
 @Composable
 fun ReedLinearProgressIndicator(
     color: Color = ReedTheme.colors.accentDark,
-    trackColor: Color = ReedTheme.colors.borderStrong,
+    trackColor: Color = ReedTheme.colors.progressTrack,
     progress: (() -> Float)? = null,
     modifier: Modifier = Modifier
 ) {
