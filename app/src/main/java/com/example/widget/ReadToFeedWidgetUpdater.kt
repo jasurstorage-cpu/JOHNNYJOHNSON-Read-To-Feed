@@ -16,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 object ReadToFeedWidgetUpdater {
 
@@ -35,6 +37,7 @@ object ReadToFeedWidgetUpdater {
 
     private val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
+    private val refreshMutex = Mutex()
 
     fun refreshAllAsync(context: Context) {
         val appContext = context.applicationContext
@@ -45,27 +48,29 @@ object ReadToFeedWidgetUpdater {
 
     suspend fun refreshAllNow(context: Context) {
         val appContext = context.applicationContext
-        val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
-        val wideIds = runCatching {
-            manager.getAppWidgetIds(ComponentName(appContext, ReadToFeedWideWidgetProvider::class.java))
-        }.getOrDefault(IntArray(0))
-        val compactIds = runCatching {
-            manager.getAppWidgetIds(ComponentName(appContext, ReadToFeedCompactWidgetProvider::class.java))
-        }.getOrDefault(IntArray(0))
+        refreshMutex.withLock {
+            val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
+            val wideIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(appContext, ReadToFeedWideWidgetProvider::class.java))
+            }.getOrDefault(IntArray(0))
+            val compactIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(appContext, ReadToFeedCompactWidgetProvider::class.java))
+            }.getOrDefault(IntArray(0))
 
-        if (wideIds.isEmpty() && compactIds.isEmpty()) return
+            if (wideIds.isEmpty() && compactIds.isEmpty()) return
 
-        val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
-        if (wideIds.isNotEmpty()) {
-            val wideViews = buildWideRemoteViews(appContext, model)
-            wideIds.forEach { widgetId ->
-                manager.updateAppWidget(widgetId, wideViews)
+            val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
+            if (wideIds.isNotEmpty()) {
+                val wideViews = buildWideRemoteViews(appContext, model)
+                wideIds.forEach { widgetId ->
+                    manager.updateAppWidget(widgetId, wideViews)
+                }
             }
-        }
-        if (compactIds.isNotEmpty()) {
-            val compactViews = buildCompactRemoteViews(appContext, model)
-            compactIds.forEach { widgetId ->
-                manager.updateAppWidget(widgetId, compactViews)
+            if (compactIds.isNotEmpty()) {
+                val compactViews = buildCompactRemoteViews(appContext, model)
+                compactIds.forEach { widgetId ->
+                    manager.updateAppWidget(widgetId, compactViews)
+                }
             }
         }
     }
@@ -73,22 +78,26 @@ object ReadToFeedWidgetUpdater {
     suspend fun refreshWideNow(context: Context, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val appContext = context.applicationContext
-        val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
-        val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
-        val wideViews = buildWideRemoteViews(appContext, model)
-        appWidgetIds.forEach { widgetId ->
-            manager.updateAppWidget(widgetId, wideViews)
+        refreshMutex.withLock {
+            val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
+            val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
+            val wideViews = buildWideRemoteViews(appContext, model)
+            appWidgetIds.forEach { widgetId ->
+                manager.updateAppWidget(widgetId, wideViews)
+            }
         }
     }
 
     suspend fun refreshCompactNow(context: Context, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val appContext = context.applicationContext
-        val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
-        val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
-        val compactViews = buildCompactRemoteViews(appContext, model)
-        appWidgetIds.forEach { widgetId ->
-            manager.updateAppWidget(widgetId, compactViews)
+        refreshMutex.withLock {
+            val manager = runCatching { AppWidgetManager.getInstance(appContext) }.getOrNull() ?: return
+            val model = ReadToFeedWidgetStateBuilder.loadFromApp(appContext)
+            val compactViews = buildCompactRemoteViews(appContext, model)
+            appWidgetIds.forEach { widgetId ->
+                manager.updateAppWidget(widgetId, compactViews)
+            }
         }
     }
 
