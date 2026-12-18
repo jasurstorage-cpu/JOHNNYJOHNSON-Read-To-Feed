@@ -408,7 +408,38 @@ class WidgetUiAndProviderRobolectricTest {
             composeRule.onNodeWithTag("home_rabbit_ring_button").assertIsDisplayed()
         }
 
-        // 2. Non-onboarded user tapping Read button -> stays gated on OnboardingWelcomeScreen
+        // 2. Warm singleTop onNewIntent: HOME pops Create Reading back to Home, then CREATE_READING re-opens Create Reading
+        val homeIntent = Intent(appContext, MainActivity::class.java).apply {
+            action = ReadToFeedWidgetContract.ACTION_OPEN_HOME
+            putExtra(
+                ReadToFeedWidgetContract.EXTRA_WIDGET_DESTINATION,
+                ReadToFeedWidgetContract.DESTINATION_HOME
+            )
+        }
+        runBlocking { dataStore.setOnboardingCompleted(true) }
+        ActivityScenario.launch<MainActivity>(homeIntent).use { scenario ->
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
+            }
+            val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            scenario.onActivity { activity ->
+                instrumentation.callActivityOnNewIntent(activity, createIntent)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("create_screen_title").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("create_screen_title").assertIsDisplayed()
+
+            scenario.onActivity { activity ->
+                instrumentation.callActivityOnNewIntent(activity, homeIntent)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("home_rabbit_ring_button").assertIsDisplayed()
+        }
+
+        // 3. Non-onboarded user tapping Read button -> stays gated on OnboardingWelcomeScreen
         runBlocking { dataStore.setOnboardingCompleted(false) }
         ActivityScenario.launch<MainActivity>(createIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000) {
