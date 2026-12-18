@@ -12,6 +12,12 @@ import com.example.domain.model.SavedArticleSummary
 import com.example.domain.model.TopikLevel
 import kotlinx.coroutines.flow.Flow
 
+data class ReadingMergeMeta(
+    val id: String,
+    val quizBonusClaimed: Boolean = false,
+    val studySeconds: Long = 0L
+)
+
 data class ReadingSummaryTuple(
     val id: String,
     val title: String,
@@ -238,6 +244,9 @@ interface ReadingDao {
 
     @Query("SELECT * FROM readings ORDER BY createdAt ASC")
     suspend fun getAllReadingsOnce(): List<ReadingEntity>
+
+    @Query("SELECT id, quizBonusClaimed, studySeconds FROM readings")
+    suspend fun getAllReadingMergeMetasOnce(): List<ReadingMergeMeta>
 
     @Query("DELETE FROM readings")
     suspend fun deleteAllReadings()

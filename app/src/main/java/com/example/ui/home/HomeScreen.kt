@@ -70,7 +70,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -81,7 +83,6 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -98,6 +99,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -1535,24 +1537,27 @@ private fun WeeklyGoalBlock(
                     .background(ReedTheme.colors.progressTrack)
                     .testTag("home_study_progress_bar")
             ) {
-                Box(
+                Spacer(
                     modifier = Modifier
-                        .layout { measurable, constraints ->
+                        .fillMaxSize()
+                        .drawBehind {
                             val fraction = animatedWeeklyProgressState.value.coerceIn(0f, 1f)
-                            val targetWidthPx = (constraints.maxWidth * fraction).roundToInt()
-                                .coerceIn(0, constraints.maxWidth)
-                            val placeable = measurable.measure(
-                                constraints.copy(
-                                    minWidth = targetWidthPx,
-                                    maxWidth = targetWidthPx
+                            val fillWidth = size.width * fraction
+                            if (fillWidth > 0f && size.height > 0f) {
+                                val cornerPx = size.height * 0.5f
+                                val startX = if (layoutDirection == LayoutDirection.Rtl) {
+                                    size.width - fillWidth
+                                } else {
+                                    0f
+                                }
+                                drawRoundRect(
+                                    color = progressFillColor,
+                                    topLeft = Offset(startX, 0f),
+                                    size = Size(fillWidth, size.height),
+                                    cornerRadius = CornerRadius(cornerPx, cornerPx)
                                 )
-                            )
-                            layout(targetWidthPx, placeable.height) {
-                                placeable.placeRelative(0, 0)
                             }
                         }
-                        .height(5.dp)
-                        .background(progressFillColor, barShape)
                         .testTag("home_study_progress_fill")
                 )
             }

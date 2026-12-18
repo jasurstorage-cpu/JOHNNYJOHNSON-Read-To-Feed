@@ -149,7 +149,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
+        if (savedInstanceState == null) {
+            pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
+        }
         val readingRepository = TopikDataLocator.provideReadingRepository(applicationContext)
         val vocabularyRepository = TopikDataLocator.provideVocabularyRepository(applicationContext)
         val settingsDataStore = TopikDataLocator.provideSettingsDataStore(applicationContext)
@@ -162,7 +164,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
-        val isLowRamDevice = getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
+        val activityManager = getSystemService(ActivityManager::class.java)
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager?.getMemoryInfo(memoryInfo)
+        val isLowRamDevice = activityManager?.isLowRamDevice == true ||
+            (memoryInfo.totalMem in 1L..3_500_000_000L)
 
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel(
@@ -177,10 +183,16 @@ class MainActivity : ComponentActivity() {
                 )
             )
             val onboardingGateState by settingsViewModel.onboardingGateState.collectAsStateWithLifecycle()
+            val isStartupReady by settingsViewModel.isStartupReady.collectAsStateWithLifecycle()
             val appTheme by settingsViewModel.appTheme.collectAsStateWithLifecycle()
             val reducedMotion by settingsViewModel.reducedMotion.collectAsStateWithLifecycle()
             val winterSnowEnabled by settingsViewModel.winterSnowEnabled.collectAsStateWithLifecycle()
             val appLanguage by settingsViewModel.appLanguage.collectAsStateWithLifecycle()
+
+            if (!isStartupReady || onboardingGateState == OnboardingGateState.LOADING) {
+                Box(modifier = Modifier.fillMaxSize())
+                return@setContent
+            }
 
             val baseContext = LocalContext.current
             val baseConfiguration = LocalConfiguration.current
@@ -214,25 +226,14 @@ class MainActivity : ComponentActivity() {
                     winterSnowEnabled = winterSnowEnabled,
                     appLanguage = appLanguage
                 ) {
-                    var resolvedStartDestination by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(onboardingGateState) {
-                        if (resolvedStartDestination == null && onboardingGateState != OnboardingGateState.LOADING) {
-                            resolvedStartDestination = if (onboardingGateState == OnboardingGateState.COMPLETED) {
-                                Routes.HOME
-                            } else {
-                                Routes.ONBOARDING_WELCOME
-                            }
+                    val startDestination = remember {
+                        if (onboardingGateState == OnboardingGateState.COMPLETED) {
+                            Routes.HOME
+                        } else {
+                            Routes.ONBOARDING_WELCOME
                         }
                     }
-
-                    val startDestination = resolvedStartDestination
-                    if (startDestination == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(ReedTheme.colors.background)
-                        )
-                    } else {
+                    run {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
                         val queuedWidgetDestination by pendingWidgetDestination.collectAsStateWithLifecycle()

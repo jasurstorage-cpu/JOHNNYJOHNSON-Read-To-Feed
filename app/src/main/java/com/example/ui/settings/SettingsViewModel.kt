@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -76,8 +77,22 @@ class SettingsViewModel(
 
     val appTheme: StateFlow<AppTheme> = dataStore.appThemeFlow.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = AppTheme.CRISP_CREAM
+    )
+
+    val isStartupReady: StateFlow<Boolean> = combine(
+        dataStore.onboardingCompletedFlow,
+        dataStore.appThemeFlow,
+        dataStore.languageFlow,
+        dataStore.reducedMotionOverrideFlow,
+        dataStore.winterSnowEnabledFlow
+    ) { _, _, _, _, _ ->
+        true
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
     )
 
     val themeMode: StateFlow<ThemeMode> = dataStore.themeModeFlow.stateIn(
@@ -90,19 +105,19 @@ class SettingsViewModel(
         .map { override -> override ?: defaultReducedMotion }
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = defaultReducedMotion
         )
 
     val winterSnowEnabled: StateFlow<Boolean> = dataStore.winterSnowEnabledFlow.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = true
     )
 
     val appLanguage: StateFlow<AppLanguage> = dataStore.languageFlow.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
+        started = SharingStarted.Eagerly,
         initialValue = AppLanguage.ENGLISH
     )
 

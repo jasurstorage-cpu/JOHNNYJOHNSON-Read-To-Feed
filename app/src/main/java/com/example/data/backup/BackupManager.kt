@@ -3,6 +3,7 @@ package com.example.data.backup
 import androidx.room.withTransaction
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.TopikDatabase
+import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
@@ -437,7 +438,7 @@ class BackupManager(
                     )
                     val wasAlreadyImported = legacyAlreadyImported || insertedBackupRow == -1L
 
-                    val existingReadingsBefore = database.readingDao().getAllReadingsOnce()
+                    val existingReadingsBefore = database.readingDao().getAllReadingMergeMetasOnce()
                     val existingReadingsMap = existingReadingsBefore.associateBy { it.id }
                     val hadLocalUserReadings = existingReadingsBefore.any {
                         !TopikSeedData.isSampleReadingId(it.id) || it.quizBonusClaimed || it.studySeconds > 0L
@@ -463,9 +464,9 @@ class BackupManager(
                         database.userProgressDao().insertAllProgressIfAbsent(progressEntities)
                     }
                     if (incomingVocab.isNotEmpty()) {
-                        val existingVocab = database.vocabularyDao().getAllVocabularyOnce()
-                        val seenKeys = HashSet<Pair<String?, String>>(existingVocab.size + incomingVocab.size)
-                        for (item in existingVocab) {
+                        val existingVocabKeys = database.vocabularyDao().getAllVocabularyDedupKeysOnce()
+                        val seenKeys = HashSet<Pair<String?, String>>(existingVocabKeys.size + incomingVocab.size)
+                        for (item in existingVocabKeys) {
                             seenKeys.add(item.sourceReadingId to item.word.trim())
                         }
                         val deduplicated = ArrayList<VocabularyEntity>(incomingVocab.size)
@@ -483,6 +484,9 @@ class BackupManager(
                         database.studyStatsDao().insertQualifiedDaysIfAbsent(qualifiedEntities)
                     }
                     if (!wasAlreadyImported && backupStats != null) {
+                        val eventSpareCarrotGranted = database.studyStatsDao()
+                            .isBackupImported(StudyStatsDao.NEW_YEAR_2026_SPARE_CARROT_KEY) ||
+                            payload.preferences?.newYear2026Unlocked == true
                         val current = database.studyStatsDao().getStats()
                         val merged = mergeStudyStats(
                             current = current,
@@ -492,6 +496,7 @@ class BackupManager(
                             progressByReadingId = progressByReadingId,
                             hadLocalReadings = hadLocalUserReadings,
                             hasOverlappingUserReading = hasOverlappingUserReading,
+                            eventSpareCarrotGranted = eventSpareCarrotGranted,
                             currentWeekId = currentWeekId,
                             nowMillis = nowMillis
                         )
@@ -500,13 +505,13 @@ class BackupManager(
                     wasAlreadyImported
                 }
 
-                if (!alreadyImported) {
-                    val prefs = payload.preferences
-                    if (prefs != null) {
-                        dataStore.restoreNonSensitivePreferences(prefs)
-                    } else {
-                        dataStore.requestWidgetRefresh()
+                val prefs = payload.preferences
+                if (prefs != null) {
+                    if (!alreadyImported || !dataStore.isBackupPreferencesApplied(backupKey)) {
+                        dataStore.restoreNonSensitivePreferences(prefs, appliedBackupKey = backupKey)
                     }
+                } else if (!alreadyImported) {
+                    dataStore.requestWidgetRefresh()
                 }
 
                 RestoreOutcome(alreadyImported = alreadyImported)
@@ -521,9 +526,12 @@ class BackupManager(
         progressByReadingId: Map<String, UserProgressEntity>,
         hadLocalReadings: Boolean,
         hasOverlappingUserReading: Boolean,
+        eventSpareCarrotGranted: Boolean,
         currentWeekId: String,
         nowMillis: Long
     ): StudyStatsEntity {
+        val maxCarrotsCap = StudyProgressCalculator.MAX_SPARE_CARROTS +
+            if (eventSpareCarrotGranted) 1 else 0
         val backupRolledBack = StudyProgressCalculator.isClockRolledBack(nowMillis, backup.maxObservedEpochMillis)
         val backupRollover = if (backupRolledBack) {
             WeeklyRolloverResult(
@@ -531,7 +539,7 @@ class BackupManager(
                 weeklyValidArticlesCount = backup.weeklyValidArticlesCount.coerceAtLeast(0),
                 weeklySealClaimed = backup.weeklySealClaimed,
                 weeklyStreakCount = backup.weeklyStreakCount.coerceAtLeast(0),
-                spareCarrotsCount = backup.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS),
+                spareCarrotsCount = backup.spareCarrotsCount.coerceIn(0, maxCarrotsCap),
                 lastResetWeekId = backup.lastResetWeekId.ifEmpty { currentWeekId },
                 rolledOver = false
             )
@@ -554,7 +562,7 @@ class BackupManager(
                 weeklyValidArticlesCount = backupRollover.weeklyValidArticlesCount,
                 weeklySealClaimed = backupRollover.weeklySealClaimed,
                 weeklyStreakCount = backupRollover.weeklyStreakCount,
-                spareCarrotsCount = backupRollover.spareCarrotsCount,
+                spareCarrotsCount = backupRollover.spareCarrotsCount.coerceIn(0, maxCarrotsCap),
                 lastResetWeekId = backupRollover.lastResetWeekId,
                 maxObservedEpochMillis = maxOf(backup.maxObservedEpochMillis, nowMillis),
                 updatedAt = maxOf(backup.updatedAt, nowMillis)
@@ -568,7 +576,7 @@ class BackupManager(
                 weeklyValidArticlesCount = current.weeklyValidArticlesCount.coerceAtLeast(0),
                 weeklySealClaimed = current.weeklySealClaimed,
                 weeklyStreakCount = current.weeklyStreakCount.coerceAtLeast(0),
-                spareCarrotsCount = current.spareCarrotsCount.coerceIn(0, StudyProgressCalculator.MAX_SPARE_CARROTS),
+                spareCarrotsCount = current.spareCarrotsCount.coerceIn(0, maxCarrotsCap),
                 lastResetWeekId = current.lastResetWeekId.ifEmpty { currentWeekId },
                 rolledOver = false
             )
@@ -726,7 +734,7 @@ class BackupManager(
             spareCarrotsCount = maxOf(
                 currentRollover.spareCarrotsCount,
                 backupRollover.spareCarrotsCount
-            ),
+            ).coerceIn(0, maxCarrotsCap),
             completedLevel4PlusCount = mergedL4Plus,
             completedLevel56Count = mergedL56,
             updatedAt = maxOf(current.updatedAt, backup.updatedAt, nowMillis)
@@ -816,6 +824,30 @@ class BackupManager(
             for (vocab in payload.vocabulary) {
                 require(vocab.id.isNotBlank()) { "Vocabulary ID must not be blank" }
                 require(vocab.word.isNotBlank()) { "Vocabulary word must not be blank" }
+                val refReadingId = vocab.sourceReadingId?.trim()
+                if (!refReadingId.isNullOrEmpty()) {
+                    require(refReadingId in readingIds) {
+                        "Vocabulary ${vocab.id} references unknown sourceReadingId $refReadingId"
+                    }
+                }
+            }
+            payload.studyStats?.let { stats ->
+                require(stats.totalStudySeconds >= 0L) { "StudyStats totalStudySeconds must be non-negative" }
+                require(stats.totalCookies >= 0) { "StudyStats totalCookies must be non-negative" }
+                require(stats.pendingSeconds >= 0L) { "StudyStats pendingSeconds must be non-negative" }
+                require(stats.weeklyCookies >= 0) { "StudyStats weeklyCookies must be non-negative" }
+                require(stats.articlesReadCount >= 0) { "StudyStats articlesReadCount must be non-negative" }
+                require(stats.currentStreakDays >= 0) { "StudyStats currentStreakDays must be non-negative" }
+                require(stats.bestStreakDays >= 0) { "StudyStats bestStreakDays must be non-negative" }
+                require(stats.todayActiveSeconds >= 0L) { "StudyStats todayActiveSeconds must be non-negative" }
+                require(stats.maxObservedEpochMillis >= 0L) { "StudyStats maxObservedEpochMillis must be non-negative" }
+                require(stats.topik3BonusesToday >= 0) { "StudyStats topik3BonusesToday must be non-negative" }
+                require(stats.weeklyValidArticlesCount >= 0) { "StudyStats weeklyValidArticlesCount must be non-negative" }
+                require(stats.weeklyStreakCount >= 0) { "StudyStats weeklyStreakCount must be non-negative" }
+                require(stats.spareCarrotsCount >= 0) { "StudyStats spareCarrotsCount must be non-negative" }
+                require(stats.completedLevel4PlusCount >= 0) { "StudyStats completedLevel4PlusCount must be non-negative" }
+                require(stats.completedLevel56Count >= 0) { "StudyStats completedLevel56Count must be non-negative" }
+                require(stats.updatedAt >= 0L) { "StudyStats updatedAt must be non-negative" }
             }
             for (dateStr in payload.qualifiedStudyDates) {
                 require(LocalDayUtil.epochDayFromDateString(dateStr.trim()) != null) {

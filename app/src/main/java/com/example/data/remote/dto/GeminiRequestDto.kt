@@ -23,7 +23,8 @@ data class GeminiPart(
 
 @JsonClass(generateAdapter = true)
 data class GeminiThinkingConfig(
-    @Json(name = "thinkingLevel") val thinkingLevel: String = "LOW"
+    @Json(name = "thinkingLevel") val thinkingLevel: String? = null,
+    @Json(name = "thinkingBudget") val thinkingBudget: Int? = null
 )
 
 @JsonClass(generateAdapter = true)

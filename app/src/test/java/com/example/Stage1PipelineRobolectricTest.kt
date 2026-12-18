@@ -238,7 +238,8 @@ class Stage1PipelineRobolectricTest {
         assertEquals("gemini-2.5-flash-lite", secondCall.first)
         assertEquals("test-header-key", firstCall.second)
         assertEquals(8192, firstCall.third.generationConfig?.maxOutputTokens)
-        assertEquals("LOW", firstCall.third.generationConfig?.thinkingConfig?.thinkingLevel)
+        assertEquals(null, firstCall.third.generationConfig?.thinkingConfig?.thinkingLevel)
+        assertEquals(1024, firstCall.third.generationConfig?.thinkingConfig?.thinkingBudget)
 
         val agent2Result = client.analyzeSessionWithAgent2(
             score = 1,

@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -68,13 +67,7 @@ class GeminiApiClient(
             .readTimeout(90, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS)
-            .apply {
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BASIC
-                    })
-                }
-            }
+            .addDebugHttpLogging()
             .build()
     }
 
@@ -103,7 +96,7 @@ class GeminiApiClient(
 
         try {
             val prompt = buildPrompt(topic, level)
-            val request = GeminiGenerateRequest(
+            val baseRequest = GeminiGenerateRequest(
                 contents = listOf(
                     GeminiContent(
                         parts = listOf(GeminiPart(text = prompt))
@@ -115,8 +108,7 @@ class GeminiApiClient(
                 generationConfig = GeminiGenerationConfig(
                     responseMimeType = "application/json",
                     temperature = 0.35,
-                    maxOutputTokens = AGENT_1_MAX_OUTPUT_TOKENS,
-                    thinkingConfig = GeminiThinkingConfig(thinkingLevel = "LOW")
+                    maxOutputTokens = AGENT_1_MAX_OUTPUT_TOKENS
                 )
             )
 
@@ -125,18 +117,33 @@ class GeminiApiClient(
                 agentLabel = "Agent 1",
                 models = AGENT_1_FALLBACK_MODELS,
                 onModelFallback = onModelFallback
-            ) { model ->
+            ) { model, stripThinking ->
+                val modelThinkingConfig = if (stripThinking) {
+                    null
+                } else {
+                    thinkingConfigForModel(model, baseRequest.generationConfig?.thinkingConfig)
+                }
+                val perModelRequest = baseRequest.copy(
+                    generationConfig = baseRequest.generationConfig?.copy(
+                        thinkingConfig = modelThinkingConfig
+                    )
+                )
+                val hadThinking = modelThinkingConfig != null
                 apiService.generateContent(
                     model = model,
                     apiKey = effectiveApiKey,
-                    request = request
-                )
+                    request = perModelRequest
+                ) to hadThinking
             }
             Log.d(tag, "Agent 1 response received -> model=$usedModel, HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
-                val errorBody = response.errorBody()?.string().orEmpty()
-                Log.e(tag, "Agent 1 API error model=$usedModel HTTP ${response.code()}: $errorBody")
+                if (BuildConfig.DEBUG) {
+                    val errorBody = response.errorBody()?.string().orEmpty().take(500)
+                    Log.e(tag, "Agent 1 API error model=$usedModel HTTP ${response.code()}: $errorBody")
+                } else {
+                    Log.e(tag, "Agent 1 API error model=$usedModel HTTP ${response.code()}")
+                }
                 return@withContext Result.failure(GeminiHttpException(response.code()))
             }
 
@@ -241,16 +248,22 @@ class GeminiApiClient(
                 agentLabel = "Agent 2",
                 models = AGENT_2_FALLBACK_MODELS,
                 onModelFallback = onModelFallback
-            ) { model ->
+            ) { model, _ ->
                 apiService.generateContent(
                     model = model,
                     apiKey = effectiveApiKey,
                     request = request
-                )
+                ) to false
             }
             Log.d(tag, "Agent 2 response received -> model=$usedModel, HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
             if (!response.isSuccessful) {
+                if (BuildConfig.DEBUG) {
+                    val errorBody = response.errorBody()?.string().orEmpty().take(500)
+                    Log.e(tag, "Agent 2 API error model=$usedModel HTTP ${response.code()}: $errorBody")
+                } else {
+                    Log.e(tag, "Agent 2 API error model=$usedModel HTTP ${response.code()}")
+                }
                 return@withContext Result.failure(GeminiHttpException(response.code()))
             }
 
@@ -294,14 +307,26 @@ class GeminiApiClient(
         agentLabel: String,
         models: List<String>,
         onModelFallback: ((nextModel: String) -> Unit)? = null,
-        block: suspend (model: String) -> Response<GeminiGenerateResponse>
+        block: suspend (model: String, stripThinking: Boolean) -> Pair<Response<GeminiGenerateResponse>, Boolean>
     ): Pair<String, Response<GeminiGenerateResponse>> {
         require(models.isNotEmpty()) { "Fallback model chain must not be empty" }
+        var stripThinkingForRetry = false
         for (index in models.indices) {
             val model = models[index]
             val hasNext = index < models.lastIndex
             try {
-                val response = block(model)
+                val (response, sentWithThinking) = block(model, stripThinkingForRetry)
+                val shouldRetryWithoutThinking = response.code() == 400 && sentWithThinking && hasNext
+                if (shouldRetryWithoutThinking) {
+                    stripThinkingForRetry = true
+                    val nextModel = models[index + 1]
+                    Log.w(
+                        tag,
+                        "$agentLabel HTTP 400 with thinkingConfig on $model; retrying on $nextModel without thinkingConfig"
+                    )
+                    onModelFallback?.invoke(nextModel)
+                    continue
+                }
                 if (response.code() in FALLBACK_HTTP_CODES && hasNext) {
                     val nextModel = models[index + 1]
                     Log.w(
@@ -411,5 +436,28 @@ class GeminiApiClient(
         val FALLBACK_HTTP_CODES: Set<Int> = setOf(404, 429, 503)
         const val FALLBACK_DELAY_MS = 1000L
         private const val AGENT_1_MAX_OUTPUT_TOKENS = 8192
+        private const val GEMINI_2_5_THINKING_BUDGET = 1024
+
+        /**
+         * Returns a model-compatible [GeminiThinkingConfig], or `null` when thinkingConfig
+         * should be omitted (e.g., `gemini-2.0-*`, `gemini-2.5-flash-lite`, or unknown models).
+         */
+        internal fun thinkingConfigForModel(
+            model: String,
+            baseConfig: GeminiThinkingConfig? = null
+        ): GeminiThinkingConfig? {
+            val normalized = model.trim().lowercase()
+            return when {
+                normalized.startsWith("gemini-3") -> GeminiThinkingConfig(
+                    thinkingLevel = baseConfig?.thinkingLevel?.takeIf { it.isNotBlank() } ?: "LOW"
+                )
+                normalized.startsWith("gemini-2.5-flash-lite") -> null
+                normalized.startsWith("gemini-2.5-flash") || normalized.startsWith("gemini-2.5-pro") ->
+                    GeminiThinkingConfig(
+                        thinkingBudget = baseConfig?.thinkingBudget ?: GEMINI_2_5_THINKING_BUDGET
+                    )
+                else -> null
+            }
+        }
     }
 }

@@ -286,8 +286,11 @@ interface StudyStatsDao {
         var newLastResetWeekId: String
         var weeklySealAwarded = false
 
+        val hasEventSpareCarrot = isBackupImported(NEW_YEAR_2026_SPARE_CARROT_KEY)
+        val maxCarrotsCap = StudyProgressCalculator.MAX_SPARE_CARROTS + if (hasEventSpareCarrot) 1 else 0
+
         if (effectiveRolledBack) {
-            newWeeklyCookies = existing.weeklyCookies.coerceAtLeast(0) + safeBonus
+            newWeeklyCookies = existing.weeklyCookies.coerceAtLeast(0)
             newWeeklyValidArticles = existing.weeklyValidArticlesCount.coerceAtLeast(0)
             newWeeklySealClaimed = existing.weeklySealClaimed
             newWeeklyStreakCount = existing.weeklyStreakCount.coerceAtLeast(0)
@@ -320,7 +323,7 @@ interface StudyStatsDao {
                 newWeeklyStreakCount += 1
                 if (newWeeklyStreakCount % StudyProgressCalculator.WEEKS_PER_SPARE_CARROT == 0) {
                     newSpareCarrotsCount = (newSpareCarrotsCount + 1)
-                        .coerceAtMost(StudyProgressCalculator.MAX_SPARE_CARROTS)
+                        .coerceAtMost(maxCarrotsCap)
                 }
             }
         }
@@ -329,7 +332,7 @@ interface StudyStatsDao {
 
         val newTopik3Count: Int
         val newTopik3Date: String
-        if (!incrementTopik3BonusDate.isNullOrBlank()) {
+        if (!effectiveRolledBack && !incrementTopik3BonusDate.isNullOrBlank()) {
             newTopik3Count = if (existing.lastTopik3BonusDate == incrementTopik3BonusDate) {
                 existing.topik3BonusesToday.coerceAtLeast(0) + 1
             } else {
@@ -399,11 +402,9 @@ interface StudyStatsDao {
             lastResetWeekId = currentWeekId,
             maxObservedEpochMillis = updatedAt
         )
-        val effectiveCap = if (idempotencyKey == NEW_YEAR_2026_SPARE_CARROT_KEY) {
-            StudyProgressCalculator.MAX_SPARE_CARROTS + 1
-        } else {
-            StudyProgressCalculator.MAX_SPARE_CARROTS
-        }
+        val hasEventSpareCarrot = idempotencyKey == NEW_YEAR_2026_SPARE_CARROT_KEY ||
+            isBackupImported(NEW_YEAR_2026_SPARE_CARROT_KEY)
+        val effectiveCap = StudyProgressCalculator.MAX_SPARE_CARROTS + if (hasEventSpareCarrot) 1 else 0
         upsert(
             existing.copy(
                 id = StudyStatsEntity.SINGLETON_ID,

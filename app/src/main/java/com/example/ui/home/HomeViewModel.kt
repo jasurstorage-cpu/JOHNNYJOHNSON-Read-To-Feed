@@ -394,12 +394,14 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             isClaimingNewYearReward.value = true
             try {
+                val nowMillis = clockMs()
+                val todayIso = LocalDayUtil.studyDayDateString(nowMillis)
                 val nyConfig = adminRepository?.appConfigFlow?.value?.newYearEvent
-                if (nyConfig == null || !nyConfig.enabled) return@launch
+                if (nyConfig == null || !nyConfig.enabled || !nyConfig.isWithinEventWindow(todayIso)) return@launch
                 val progress = store.newYearEventProgressFlow.first()
                 val target = nyConfig.effectiveTargetCookies()
                 if (!progress.unlocked && progress.cookies >= target) {
-                    readingRepository.awardSpareCarrot(clockMs())
+                    readingRepository.awardSpareCarrot(nowMillis)
                     store.unlockNewYear2026Status()
                     leaderboardRepository?.syncQuietly(force = true)
                 }

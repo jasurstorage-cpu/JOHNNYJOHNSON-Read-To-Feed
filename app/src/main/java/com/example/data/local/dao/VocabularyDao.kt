@@ -7,6 +7,11 @@ import androidx.room.Query
 import com.example.data.local.entity.VocabularyEntity
 import kotlinx.coroutines.flow.Flow
 
+data class VocabularyDedupKey(
+    val sourceReadingId: String?,
+    val word: String
+)
+
 @Dao
 interface VocabularyDao {
 
@@ -172,6 +177,9 @@ interface VocabularyDao {
 
     @Query("SELECT * FROM vocabulary ORDER BY createdAt ASC")
     suspend fun getAllVocabularyOnce(): List<VocabularyEntity>
+
+    @Query("SELECT sourceReadingId, word FROM vocabulary")
+    suspend fun getAllVocabularyDedupKeysOnce(): List<VocabularyDedupKey>
 
     @Query("DELETE FROM vocabulary")
     suspend fun deleteAllVocabulary()

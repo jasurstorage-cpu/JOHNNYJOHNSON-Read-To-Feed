@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build Release APK
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build-debug-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -38,21 +38,35 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Restore persistent debug keystore
+      - name: Restore signing keystore
+        id: keystore
         env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore ]; then
-            echo "Using existing repository debug.keystore."
-          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > debug.keystore
-          elif [ -f debug.keystore.base64 ]; then
-            echo "Restoring debug.keystore from repository debug.keystore.base64."
-            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "Restoring release keystore from RELEASE_KEYSTORE_BASE64 secret."
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
+            echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
+          elif [ -f my-upload-key.jks ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            echo "Using existing repository my-upload-key.jks."
+            echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::No persistent debug.keystore found. Add debug.keystore or debug.keystore.base64 to the repository, or configure the DEBUG_KEYSTORE_BASE64 GitHub Actions secret so APKs stay signed with the same key for in-place updates."
-            exit 1
+            echo "use_release_signing=false" >> "$GITHUB_OUTPUT"
+            if [ -f debug.keystore ]; then
+              echo "Using existing repository debug.keystore as CI release signing fallback."
+            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret as CI release signing fallback."
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > debug.keystore
+            elif [ -f debug.keystore.base64 ]; then
+              echo "Restoring debug.keystore from repository debug.keystore.base64 as CI release signing fallback."
+              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            else
+              echo "::error::No release or fallback debug keystore found. Configure RELEASE_KEYSTORE_BASE64 or DEBUG_KEYSTORE_BASE64."
+              exit 1
+            fi
           fi
 
       - name: Restore google-services.json
@@ -68,67 +82,92 @@ jobs:
             echo "::warning::No google-services.json found. Leaderboard Google Sign-In will be disabled in this build."
           fi
 
-
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
-
-      - name: Verify debug APK
+      - name: Build release APKs (R8 + shrinkResources + ABI splits)
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ ! -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
-            echo "Error: app/build/outputs/apk/debug/app-debug.apk was not generated."
+          if [ "${{ steps.keystore.outputs.use_release_signing }}" = "true" ]; then
+            KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks" \
+            STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
+            KEY_PASSWORD="$RELEASE_KEY_PASSWORD" \
+            gradle :app:assembleRelease --stacktrace --no-daemon
+          else
+            gradle :app:assembleRelease --stacktrace --no-daemon \
+              -Pandroid.injected.signing.store.file="${{ github.workspace }}/debug.keystore" \
+              -Pandroid.injected.signing.store.password="android" \
+              -Pandroid.injected.signing.key.alias="androiddebugkey" \
+              -Pandroid.injected.signing.key.password="android"
+          fi
+
+      - name: Verify release APKs
+        run: |
+          if [ ! -f "app/build/outputs/apk/release/app-arm64-v8a-release.apk" ]; then
+            echo "Error: app/build/outputs/apk/release/app-arm64-v8a-release.apk was not generated."
+            ls -la app/build/outputs/apk/release/ || true
             exit 1
           fi
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/release/*.apk
 
-      - name: Upload debug APK artifact
+      - name: Upload release APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: app-release-apks
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Prepare APK release asset
+      - name: Prepare APK release assets
         run: |
-          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
+          ARM64_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
           mkdir -p "${{ runner.temp }}/release-assets"
-          cp app/build/outputs/apk/debug/app-debug.apk "${{ runner.temp }}/release-assets/$APK_FILENAME"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "${{ runner.temp }}/release-assets/$ARM64_FILENAME"
+          if [ -f "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" ]; then
+            cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk \
+              "${{ runner.temp }}/release-assets/ReadToFeed-b${{ github.run_number }}-armeabi-v7a.apk"
+          fi
 
       - name: Publish APK to GitHub Releases
         id: publish_release
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
-          RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          RELEASE_TITLE="Debug APK Build #${{ github.run_number }}"
+          ARM64_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
+          RELEASE_TAG="release-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          RELEASE_TITLE="Release APK Build #${{ github.run_number }}"
+          ASSETS=("${{ runner.temp }}/release-assets/$ARM64_FILENAME")
+          if [ -f "${{ runner.temp }}/release-assets/ReadToFeed-b${{ github.run_number }}-armeabi-v7a.apk" ]; then
+            ASSETS+=("${{ runner.temp }}/release-assets/ReadToFeed-b${{ github.run_number }}-armeabi-v7a.apk")
+          fi
           gh release create "$RELEASE_TAG" \
-            "${{ runner.temp }}/release-assets/$APK_FILENAME" \
+            "${ASSETS[@]}" \
             --title "$RELEASE_TITLE" \
             --target "${{ github.sha }}" \
-            --notes "Automated debug APK build for commit ${{ github.sha }}." \
+            --notes "Automated R8-minified release APK build (arm64-v8a & armeabi-v7a) for commit ${{ github.sha }}." \
             --latest
 
       - name: Report APK result
         run: |
-          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
-          RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${APK_FILENAME}"
+          ARM64_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
+          RELEASE_TAG="release-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${ARM64_FILENAME}"
+          SIGNING_MODE=$( [ "${{ steps.keystore.outputs.use_release_signing }}" = "true" ] && echo "release keystore" || echo "debug keystore CI fallback" )
           echo "Release tag: $RELEASE_TAG"
-          echo "Release title: Debug APK Build #${{ github.run_number }}"
-          echo "Release asset: $APK_FILENAME"
+          echo "Release title: Release APK Build #${{ github.run_number }}"
+          echo "Release asset (arm64-v8a): $ARM64_FILENAME"
+          echo "Signing mode: $SIGNING_MODE"
           echo "Target commit: ${{ github.sha }}"
           echo "Release outcome: ${{ steps.publish_release.outcome }}"
           echo "Direct APK download URL: $DIRECT_URL"
           {
-            echo "## Debug APK Build Summary"
+            echo "## Release APK Build Summary"
             echo ""
             echo "- **Repository:** \`${{ github.repository }}\`"
             echo "- **Commit:** \`${{ github.sha }}\`"
+            echo "- **Signing Mode:** \`$SIGNING_MODE\`"
             echo "- **Release Tag:** \`$RELEASE_TAG\`"
-            echo "- **Release Title:** Debug APK Build #${{ github.run_number }}"
-            echo "- **Release Asset:** \`$APK_FILENAME\`"
+            echo "- **Release Title:** Release APK Build #${{ github.run_number }}"
+            echo "- **Primary Asset (arm64-v8a):** \`$ARM64_FILENAME\`"
             echo "- **Release Outcome:** \`${{ steps.publish_release.outcome }}\`"
-            echo "- **Backup Artifact:** \`app-debug-apk\`"
+            echo "- **Backup Artifact:** \`app-release-apks\`"
             echo "- **Direct APK Download URL:** $DIRECT_URL"
           } >> "$GITHUB_STEP_SUMMARY"

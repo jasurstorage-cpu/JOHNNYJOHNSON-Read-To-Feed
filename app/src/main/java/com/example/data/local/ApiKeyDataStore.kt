@@ -20,6 +20,7 @@ import com.example.domain.model.WeeklyCookieTarget
 import com.example.notifications.ReminderPolicy
 import com.example.notifications.ReminderPreferences
 import com.example.ui.theme.AppTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -219,6 +220,7 @@ class ApiKeyDataStore(private val context: Context) {
     private val readerTextSizePref = stringPreferencesKey("reader_text_size")
     private val weeklyCookieTargetPref = intPreferencesKey("weekly_cookie_target")
     private val importedBackupIdsPref = stringSetPreferencesKey("imported_backup_ids")
+    private val appliedBackupPrefsIdsPref = stringSetPreferencesKey("applied_backup_prefs_ids")
     private val onboardingCompletedPref = booleanPreferencesKey("onboarding_completed")
     private val lastSeenVersionCodePref = intPreferencesKey("last_seen_version_code")
     private val isSampleSeededPref = booleanPreferencesKey("is_sample_seeded")
@@ -254,9 +256,15 @@ class ApiKeyDataStore(private val context: Context) {
             } else {
                 val legacy = prefs[geminiApiKeyPref]?.trim().orEmpty()
                 if (legacy.isNotEmpty()) {
-                    migrateLegacyApiKeyIfNeeded()
+                    val migratedCipher = migrateLegacyApiKeyIfNeeded()
+                    if (!migratedCipher.isNullOrBlank()) {
+                        emit(ApiKeyCipher.decrypt(context, migratedCipher))
+                    } else {
+                        emit("")
+                    }
+                } else {
+                    emit("")
                 }
-                emit(legacy)
             }
         }
         .distinctUntilChanged()
@@ -347,7 +355,18 @@ class ApiKeyDataStore(private val context: Context) {
 
     suspend fun saveApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
-        val encrypted = if (trimmed.isEmpty()) "" else ApiKeyCipher.encrypt(context, trimmed)
+        val encrypted = if (trimmed.isEmpty()) {
+            ""
+        } else {
+            try {
+                ApiKeyCipher.encrypt(context, trimmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ApiKeyDataStore", "Failed to encrypt API key; refusing plaintext storage: ${e.message}")
+                return
+            }
+        }
         context.settingsDataStore.edit { prefs ->
             prefs.remove(geminiApiKeyPref)
             if (encrypted.isEmpty()) {
@@ -360,7 +379,18 @@ class ApiKeyDataStore(private val context: Context) {
 
     suspend fun completeOnboarding(apiKey: String? = null) {
         val trimmed = apiKey?.trim().orEmpty()
-        val encrypted = if (trimmed.isEmpty()) "" else ApiKeyCipher.encrypt(context, trimmed)
+        val encrypted = if (trimmed.isEmpty()) {
+            ""
+        } else {
+            try {
+                ApiKeyCipher.encrypt(context, trimmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ApiKeyDataStore", "Failed to encrypt API key during onboarding: ${e.message}")
+                ""
+            }
+        }
         context.settingsDataStore.edit { prefs ->
             if (apiKey != null && encrypted.isNotEmpty()) {
                 prefs[encryptedGeminiApiKeyPref] = encrypted
@@ -372,18 +402,38 @@ class ApiKeyDataStore(private val context: Context) {
         com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
-    private suspend fun migrateLegacyApiKeyIfNeeded() {
-        apiKeyMigrationMutex.withLock {
+    private suspend fun migrateLegacyApiKeyIfNeeded(): String? {
+        return apiKeyMigrationMutex.withLock {
+            var resolvedCipher: String? = null
+            var encryptionFailed = false
             context.settingsDataStore.edit { prefs ->
+                val existingCipher = prefs[encryptedGeminiApiKeyPref]
+                if (!existingCipher.isNullOrBlank()) {
+                    resolvedCipher = existingCipher
+                    prefs.remove(geminiApiKeyPref)
+                    return@edit
+                }
                 val legacy = prefs[geminiApiKeyPref]?.trim().orEmpty()
-                if (legacy.isNotEmpty() && prefs[encryptedGeminiApiKeyPref].isNullOrBlank()) {
-                    val encrypted = ApiKeyCipher.encrypt(context, legacy)
+                if (legacy.isNotEmpty()) {
+                    val encrypted = try {
+                        ApiKeyCipher.encrypt(context, legacy)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("ApiKeyDataStore", "Legacy API key encryption failed: ${e.message}")
+                        encryptionFailed = true
+                        ""
+                    }
                     if (encrypted.isNotEmpty()) {
                         prefs[encryptedGeminiApiKeyPref] = encrypted
+                        resolvedCipher = encrypted
+                        prefs.remove(geminiApiKeyPref)
                     }
+                } else {
+                    prefs.remove(geminiApiKeyPref)
                 }
-                prefs.remove(geminiApiKeyPref)
             }
+            if (encryptionFailed) null else resolvedCipher
         }
     }
 
@@ -648,11 +698,20 @@ class ApiKeyDataStore(private val context: Context) {
         )
     }
 
+    suspend fun isBackupPreferencesApplied(backupKey: String): Boolean {
+        if (backupKey.isBlank()) return false
+        val prefs = context.settingsDataStore.data.first()
+        return backupKey in (prefs[appliedBackupPrefsIdsPref] ?: emptySet())
+    }
+
     /**
      * Restores non-sensitive user preferences from a validated backup payload.
      * Existing `gemini_api_key` and onboarding completion state are NEVER modified.
      */
-    suspend fun restoreNonSensitivePreferences(snapshot: com.example.data.backup.BackupPreferencesDto) {
+    suspend fun restoreNonSensitivePreferences(
+        snapshot: com.example.data.backup.BackupPreferencesDto,
+        appliedBackupKey: String? = null
+    ) {
         val resolvedTheme = AppTheme.fromStorageKey(snapshot.appTheme)
         val resolvedLanguage = AppLanguage.fromTag(snapshot.language)
         val resolvedTextSize = ReaderTextSize.fromStorageKey(snapshot.readerTextSize)
@@ -683,6 +742,10 @@ class ApiKeyDataStore(private val context: Context) {
             )
             prefs[newYear2026UnlockedPref] =
                 (prefs[newYear2026UnlockedPref] ?: false) || snapshot.newYear2026Unlocked
+            if (!appliedBackupKey.isNullOrBlank()) {
+                val existing = prefs[appliedBackupPrefsIdsPref] ?: emptySet()
+                prefs[appliedBackupPrefsIdsPref] = existing + appliedBackupKey
+            }
         }
         com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }

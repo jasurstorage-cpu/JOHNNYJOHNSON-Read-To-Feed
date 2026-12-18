@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -111,7 +112,7 @@ fun paletteForTheme(appTheme: AppTheme): ReedPalette = when (appTheme) {
     AppTheme.WARM_CHARCOAL -> WarmCharcoalPalette
 }
 
-val LocalAppColors = staticCompositionLocalOf { CrispCreamPalette }
+val LocalAppColors = compositionLocalOf { CrispCreamPalette }
 val LocalReedPalette = LocalAppColors
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.CRISP_CREAM }
 val LocalReedTypography = staticCompositionLocalOf { Typography }
@@ -189,6 +190,7 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
     val borderSubtle by animateColorAsState(targetPalette.borderSubtle, animSpec, label = "borderSubtle")
     val borderStrong by animateColorAsState(targetPalette.borderStrong, animSpec, label = "borderStrong")
     val cardBorder by animateColorAsState(targetPalette.cardBorder, animSpec, label = "cardBorder")
+    val sheetOptionSurface by animateColorAsState(targetPalette.sheetOptionSurface, animSpec, label = "sheetOptionSurface")
     val scrim by animateColorAsState(targetPalette.scrim, animSpec, label = "scrim")
     val progressTrack by animateColorAsState(targetPalette.progressTrack, animSpec, label = "progressTrack")
     val progressFill by animateColorAsState(targetPalette.progressFill, animSpec, label = "progressFill")
@@ -207,6 +209,7 @@ private fun animatedReedPalette(targetPalette: ReedPalette): ReedPalette {
         borderSubtle = borderSubtle,
         borderStrong = borderStrong,
         cardBorder = cardBorder,
+        sheetOptionSurface = sheetOptionSurface,
         scrim = scrim,
         progressTrack = progressTrack,
         progressFill = progressFill

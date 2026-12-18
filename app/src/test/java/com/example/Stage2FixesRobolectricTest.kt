@@ -417,6 +417,9 @@ class Stage2FixesRobolectricTest {
         val manager = BackupManager(db, dataStore)
 
         runBlocking {
+            db.userProgressDao().deleteAllProgress()
+            db.questionDao().deleteAllQuestions()
+            db.vocabularyDao().deleteAllVocabulary()
             db.readingDao().deleteAllReadings()
             val now = 1_700_000_000_000L
             db.readingDao().insertReading(

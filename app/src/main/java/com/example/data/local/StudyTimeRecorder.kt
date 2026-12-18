@@ -77,28 +77,29 @@ class StudyTimeRecorder(
     ) {
         if (readingId.isBlank() || seconds <= 0L) return
         scope.launch {
-            mutex.withLock {
+            val reviewBonus = mutex.withLock {
                 readingRepository.addStudySeconds(
                     deltaSeconds = seconds,
                     timestampMillis = timestampMillis,
                     readingId = readingId
                 )
-                val reviewBonus = readingRepository.addReviewSeconds(
+                readingRepository.addReviewSeconds(
                     readingId = readingId,
                     deltaSeconds = seconds,
                     hasInteracted = hasInteracted,
                     timestampMillis = timestampMillis
-                )
-                if (reviewBonus != null) {
-                    _latestQuizBonusEvent.update { reviewBonus }
-                    if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
-                        onLegitimateBonusCookiesAwarded?.invoke(
-                            reviewBonus.bonusCookies,
-                            reviewBonus.timestampMs
-                        )
-                        onCookiesAwarded?.invoke()
+                ).also { bonus ->
+                    if (bonus != null) {
+                        _latestQuizBonusEvent.update { bonus }
                     }
                 }
+            }
+            if (reviewBonus != null && !reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                onLegitimateBonusCookiesAwarded?.invoke(
+                    reviewBonus.bonusCookies,
+                    reviewBonus.timestampMs
+                )
+                onCookiesAwarded?.invoke()
             }
         }
     }
@@ -111,23 +112,24 @@ class StudyTimeRecorder(
     ) {
         if (readingId.isBlank()) return
         scope.launch {
-            mutex.withLock {
-                val reviewBonus = readingRepository.claimPerfectScoreReviewBonus(
+            val reviewBonus = mutex.withLock {
+                readingRepository.claimPerfectScoreReviewBonus(
                     readingId = readingId,
                     correctCount = correctCount,
                     totalQuestions = totalQuestions,
                     timestampMillis = timestampMillis
-                )
-                if (reviewBonus != null) {
-                    _latestQuizBonusEvent.update { reviewBonus }
-                    if (!reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
-                        onLegitimateBonusCookiesAwarded?.invoke(
-                            reviewBonus.bonusCookies,
-                            reviewBonus.timestampMs
-                        )
-                        onCookiesAwarded?.invoke()
+                ).also { bonus ->
+                    if (bonus != null) {
+                        _latestQuizBonusEvent.update { bonus }
                     }
                 }
+            }
+            if (reviewBonus != null && !reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
+                onLegitimateBonusCookiesAwarded?.invoke(
+                    reviewBonus.bonusCookies,
+                    reviewBonus.timestampMs
+                )
+                onCookiesAwarded?.invoke()
             }
         }
     }
@@ -140,28 +142,34 @@ class StudyTimeRecorder(
     ) {
         if (readingId.isBlank()) return
         scope.launch {
-            mutex.withLock {
+            val bonusEvent = mutex.withLock {
                 val sessionSec = articleSessionSeconds[readingId] ?: 0L
-                val bonusEvent = readingRepository.completeArticleQuiz(
-                    readingId = readingId,
-                    sessionSeconds = sessionSec,
-                    correctCount = correctCount,
-                    totalQuestions = totalQuestions,
-                    timestampMillis = timestampMillis
-                )
-                if (bonusEvent?.blockedByAntiClicker != true) {
-                    articleSessionSeconds.remove(readingId)
-                }
-                if (bonusEvent != null) {
-                    _latestQuizBonusEvent.update { bonusEvent }
-                    if (!bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {
-                        onLegitimateBonusCookiesAwarded?.invoke(
-                            bonusEvent.bonusCookies,
-                            bonusEvent.timestampMs
-                        )
-                        onCookiesAwarded?.invoke()
+                var keepSessionSeconds = false
+                try {
+                    val result = readingRepository.completeArticleQuiz(
+                        readingId = readingId,
+                        sessionSeconds = sessionSec,
+                        correctCount = correctCount,
+                        totalQuestions = totalQuestions,
+                        timestampMillis = timestampMillis
+                    )
+                    keepSessionSeconds = result?.blockedByAntiClicker == true
+                    if (result != null) {
+                        _latestQuizBonusEvent.update { result }
+                    }
+                    result
+                } finally {
+                    if (!keepSessionSeconds) {
+                        articleSessionSeconds.remove(readingId)
                     }
                 }
+            }
+            if (bonusEvent != null && !bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {
+                onLegitimateBonusCookiesAwarded?.invoke(
+                    bonusEvent.bonusCookies,
+                    bonusEvent.timestampMs
+                )
+                onCookiesAwarded?.invoke()
             }
         }
     }
