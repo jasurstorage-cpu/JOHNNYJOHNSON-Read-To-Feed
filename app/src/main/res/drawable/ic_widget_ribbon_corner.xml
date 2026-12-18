@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="52dp"
+    android:height="52dp"
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <!-- Top-right forest-pine diagonal corner ribbon shaped with 19dp outer corner radius so it fits cleanly inside 20dp 1dp-bordered card -->
+    <path
+        android:fillColor="#FF355042"
+        android:pathData="M0,0 L33,0 A19,19 0 0,1 52,19 L52,52 Z" />
+    <!-- Subtle inner gold hairline along the diagonal cut -->
+    <path
+        android:pathData="M1,1 L51,51"
+        android:strokeWidth="1.0"
+        android:strokeColor="#99C89D54" />
+    <!-- Delicate pine needles -->
+    <path
+        android:pathData="M29,11 L36,6 M32,9 L31,4 M34,7.5 L39,9"
+        android:strokeWidth="1.2"
+        android:strokeColor="#FFD9C8A4"
+        android:strokeLineCap="round" />
+    <!-- Tiny 4-point antique gold star -->
+    <path
+        android:fillColor="#FFC89D54"
+        android:pathData="M39,14 Q39.9,17.1 43,18 Q39.9,18.9 39,22 Q38.1,18.9 35,18 Q38.1,17.1 39,14 Z" />
+</vector>

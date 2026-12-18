@@ -545,4 +545,28 @@
     <string name="home_ny_event_claim">Claim Golden Ring</string>
     <string name="home_ny_event_unlocked">Golden Ring Unlocked ✦ (+1 Spare Carrot)</string>
     <string name="leaderboard_ny_badge_desc">New Year Pioneer status</string>
+
+    <!-- Home Screen Widgets -->
+    <string name="widget_wide_label">Read To Feed · Study Bar</string>
+    <string name="widget_wide_description">Track your daily streak, bunny growth stage, weekly cookie goal, and jump straight into reading.</string>
+    <string name="widget_compact_label">Read To Feed · Streak Ring</string>
+    <string name="widget_compact_description">Compact daily streak and weekly cookie goal ring with your study bunny.</string>
+    <string name="widget_brand_header">READ TO FEED · 리드 투 피드</string>
+    <string name="widget_brand_latin">READ TO FEED</string>
+    <string name="widget_brand_korean">리드 투 피드</string>
+    <plurals name="widget_streak_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="widget_weekly_cookies_progress">
+        <item quantity="one">%1$d / %2$d cookie</item>
+        <item quantity="other">%1$d / %2$d cookies</item>
+    </plurals>
+    <string name="widget_stage_ready">Stage %1$d · Ready to read</string>
+    <string name="widget_stage_done">Stage %1$d · Today: done</string>
+    <string name="widget_read_cta">Read</string>
+    <string name="widget_compact_cookies_ratio">%1$d/%2$d</string>
+    <string name="widget_bunny_content_desc">Study bunny emblem</string>
+    <string name="widget_ring_content_desc">Weekly cookie goal progress</string>
+    <string name="widget_read_button_desc">Start a new Korean reading</string>
 </resources>

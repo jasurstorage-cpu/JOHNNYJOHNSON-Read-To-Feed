@@ -3,6 +3,7 @@ package com.example
 import android.app.ActivityManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -91,6 +92,9 @@ import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WinterSnowLayer
+import com.example.widget.ReadToFeedWidgetContract
+import com.example.widget.ReadToFeedWidgetUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import java.util.Locale
 
@@ -140,9 +144,12 @@ object Routes {
 }
 
 class MainActivity : ComponentActivity() {
+    private val pendingWidgetDestination = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
         val readingRepository = TopikDataLocator.provideReadingRepository(applicationContext)
         val vocabularyRepository = TopikDataLocator.provideVocabularyRepository(applicationContext)
         val settingsDataStore = TopikDataLocator.provideSettingsDataStore(applicationContext)
@@ -228,6 +235,21 @@ class MainActivity : ComponentActivity() {
                     } else {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
+                        val queuedWidgetDestination by pendingWidgetDestination.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(onboardingGateState, queuedWidgetDestination, startDestination) {
+                            val target = queuedWidgetDestination ?: return@LaunchedEffect
+                            when (onboardingGateState) {
+                                OnboardingGateState.LOADING -> Unit
+                                OnboardingGateState.REQUIRED -> {
+                                    pendingWidgetDestination.value = null
+                                }
+                                OnboardingGateState.COMPLETED -> {
+                                    navigator.handleWidgetDestination(target)
+                                    pendingWidgetDestination.value = null
+                                }
+                            }
+                        }
 
                         val activityViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
@@ -721,5 +743,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ReadToFeedWidgetContract.destinationFromIntent(intent)?.let { destination ->
+            pendingWidgetDestination.value = destination
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ReadToFeedWidgetUpdater.refreshAllAsync(applicationContext)
     }
 }

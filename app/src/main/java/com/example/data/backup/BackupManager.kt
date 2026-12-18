@@ -501,6 +501,8 @@ class BackupManager(
                     val prefs = payload.preferences
                     if (prefs != null) {
                         dataStore.restoreNonSensitivePreferences(prefs)
+                    } else {
+                        dataStore.requestWidgetRefresh()
                     }
                 }
 

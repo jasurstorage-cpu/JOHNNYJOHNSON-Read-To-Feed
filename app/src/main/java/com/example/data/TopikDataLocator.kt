@@ -103,8 +103,9 @@ object TopikDataLocator {
 
     fun provideReadingRepository(context: Context): ReadingRepository {
         return readingRepository ?: synchronized(this) {
-            val db = provideDatabase(context)
-            val client = provideGeminiApiClient(context)
+            val appCtx = context.applicationContext
+            val db = provideDatabase(appCtx)
+            val client = provideGeminiApiClient(appCtx)
             readingRepository ?: ReadingRepositoryImpl(
                 readingDao = db.readingDao(),
                 questionDao = db.questionDao(),
@@ -112,7 +113,10 @@ object TopikDataLocator {
                 vocabularyDao = db.vocabularyDao(),
                 geminiApiClient = client,
                 studyStatsDao = db.studyStatsDao(),
-                runInTransaction = { block -> db.withTransaction { block() } }
+                runInTransaction = { block -> db.withTransaction { block() } },
+                onStudyStatsUpdated = {
+                    com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(appCtx)
+                }
             ).also { readingRepository = it }
         }
     }

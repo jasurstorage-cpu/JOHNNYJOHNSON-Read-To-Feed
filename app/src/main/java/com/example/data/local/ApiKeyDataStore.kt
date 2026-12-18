@@ -369,6 +369,7 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[onboardingCompletedPref] = true
             prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     private suspend fun migrateLegacyApiKeyIfNeeded() {
@@ -401,6 +402,7 @@ class ApiKeyDataStore(private val context: Context) {
                 prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
             }
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun saveLastSeenVersionCode(versionCode: Int) {
@@ -420,6 +422,7 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[appThemePref] = theme.storageKey
             prefs[themeModePref] = if (theme.isDark) ThemeMode.DARK.name else ThemeMode.LIGHT.name
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun saveThemeMode(mode: ThemeMode) {
@@ -430,6 +433,7 @@ class ApiKeyDataStore(private val context: Context) {
                 ThemeMode.LIGHT, ThemeMode.SYSTEM -> AppTheme.CRISP_CREAM.storageKey
             }
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun saveReducedMotion(enabled: Boolean) {
@@ -448,6 +452,7 @@ class ApiKeyDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs ->
             prefs[languagePref] = language.tag
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun saveReaderTextSize(size: ReaderTextSize) {
@@ -460,6 +465,7 @@ class ApiKeyDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs ->
             prefs[weeklyCookieTargetPref] = target.cookies
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun saveLeaderboardEnabled(enabled: Boolean) {
@@ -678,6 +684,11 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[newYear2026UnlockedPref] =
                 (prefs[newYear2026UnlockedPref] ?: false) || snapshot.newYear2026Unlocked
         }
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
+    }
+
+    fun requestWidgetRefresh() {
+        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     private fun extractReminderPreferences(prefs: Preferences): ReminderPreferences {

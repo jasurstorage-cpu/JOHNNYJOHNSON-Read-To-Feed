@@ -38,7 +38,8 @@ class ReadingRepositoryImpl(
     private val vocabularyDao: VocabularyDao,
     private val geminiApiClient: GeminiApiClient,
     private val studyStatsDao: StudyStatsDao? = null,
-    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
+    private val onStudyStatsUpdated: (() -> Unit)? = null
 ) : ReadingRepository {
 
     override fun getAllReadings(): Flow<List<Reading>> {
@@ -156,6 +157,7 @@ class ReadingRepositoryImpl(
             currentWeekId = weekId,
             nowMillis = timestampMillis
         )
+        onStudyStatsUpdated?.invoke()
     }
 
     override suspend fun refreshStaleStudyStats(timestampMillis: Long) {
@@ -168,6 +170,7 @@ class ReadingRepositoryImpl(
             yesterdayDate = yesterdayDate,
             updatedAt = timestampMillis
         )
+        onStudyStatsUpdated?.invoke()
     }
 
     override fun getStudyStats(): Flow<StudyStatsSnapshot> {
@@ -200,6 +203,7 @@ class ReadingRepositoryImpl(
                 readingDao.addReadingStudySeconds(readingId, deltaSeconds)
             }
         }
+        onStudyStatsUpdated?.invoke()
     }
 
     override suspend fun completeArticleQuiz(
@@ -292,6 +296,9 @@ class ReadingRepositoryImpl(
                 )
             }
         }
+        if (emittedEvent != null && emittedEvent?.blockedByAntiClicker != true) {
+            onStudyStatsUpdated?.invoke()
+        }
         return emittedEvent
     }
 
@@ -339,6 +346,9 @@ class ReadingRepositoryImpl(
                 timestampMs = timestampMillis
             )
         }
+        if (emittedEvent != null) {
+            onStudyStatsUpdated?.invoke()
+        }
         return emittedEvent
     }
 
@@ -384,6 +394,9 @@ class ReadingRepositoryImpl(
                 timestampMs = timestampMillis
             )
         }
+        if (emittedEvent != null) {
+            onStudyStatsUpdated?.invoke()
+        }
         return emittedEvent
     }
 
@@ -395,6 +408,7 @@ class ReadingRepositoryImpl(
             updatedAt = timestampMillis,
             idempotencyKey = StudyStatsDao.NEW_YEAR_2026_SPARE_CARROT_KEY
         )
+        onStudyStatsUpdated?.invoke()
     }
 
     override suspend fun deleteReading(readingId: String) {

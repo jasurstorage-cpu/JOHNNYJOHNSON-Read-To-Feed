@@ -571,4 +571,32 @@
     <string name="home_ny_event_claim">Забрать золотую рамку</string>
     <string name="home_ny_event_unlocked">Золотая рамка открыта ✦ (+1 запасная морковка)</string>
     <string name="leaderboard_ny_badge_desc">Новогодний статус первопроходца</string>
+
+    <!-- Виджеты на главный экран -->
+    <string name="widget_wide_label">Read To Feed · Полоса прогресса</string>
+    <string name="widget_wide_description">Серия дней, этап кролика, цель по печенькам на неделю и быстрый старт чтения.</string>
+    <string name="widget_compact_label">Read To Feed · Кольцо серии</string>
+    <string name="widget_compact_description">Компактная серия дней и кольцевой прогресс цели на неделю с кроликом.</string>
+    <string name="widget_brand_header">READ TO FEED · 리드 투 피드</string>
+    <string name="widget_brand_latin">READ TO FEED</string>
+    <string name="widget_brand_korean">리드 투 피드</string>
+    <plurals name="widget_streak_days">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дней</item>
+    </plurals>
+    <plurals name="widget_weekly_cookies_progress">
+        <item quantity="one">%1$d / %2$d печенька</item>
+        <item quantity="few">%1$d / %2$d печеньки</item>
+        <item quantity="many">%1$d / %2$d печенек</item>
+        <item quantity="other">%1$d / %2$d печенек</item>
+    </plurals>
+    <string name="widget_stage_ready">Этап %1$d · Готово к чтению</string>
+    <string name="widget_stage_done">Этап %1$d · Сегодня: готово</string>
+    <string name="widget_read_cta">Читать</string>
+    <string name="widget_compact_cookies_ratio">%1$d/%2$d</string>
+    <string name="widget_bunny_content_desc">Эмблема кролика</string>
+    <string name="widget_ring_content_desc">Прогресс недельной цели</string>
+    <string name="widget_read_button_desc">Начать новое чтение</string>
 </resources>

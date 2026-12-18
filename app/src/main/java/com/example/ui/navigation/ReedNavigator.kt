@@ -72,6 +72,29 @@ class ReedNavigator(
         }
     }
 
+    fun handleWidgetDestination(destination: String) {
+        val currentRoute = navController.currentBackStackEntry?.let(::currentConcreteRoute)
+        when (destination) {
+            com.example.widget.ReadToFeedWidgetContract.DESTINATION_CREATE_READING -> {
+                if (currentRoute != Routes.CREATE_READING) {
+                    navController.navigate(Routes.CREATE_READING) {
+                        popUpTo(Routes.HOME) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            com.example.widget.ReadToFeedWidgetContract.DESTINATION_HOME -> {
+                if (currentRoute != null && currentRoute != Routes.HOME) {
+                    if (!navController.popBackStack(Routes.HOME, inclusive = false)) {
+                        navController.navigate(Routes.HOME) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun openOnboardingLanguage() {
         navigateSingleTop(Routes.ONBOARDING_LANGUAGE)
     }
