@@ -14,11 +14,14 @@ import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -94,7 +97,7 @@ private data class SavedScreenFilterInputs(
     val expandedGroupIds: Set<String>
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class SavedVocabularyViewModel(
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository
@@ -134,7 +137,7 @@ class SavedVocabularyViewModel(
     private val filterInputsFlow: Flow<SavedScreenFilterInputs> = combine(
         viewModeFlow,
         filterFlow,
-        searchQueryFlow,
+        searchQueryFlow.debounce(200L).distinctUntilChanged(),
         expandedGroupIdsFlow
     ) { viewMode, filter, searchQuery, expandedGroupIds ->
         SavedScreenFilterInputs(
@@ -313,14 +316,7 @@ class SavedVocabularyViewModel(
     }
 
     suspend fun getAllVocabularyForExport(readingId: String): List<Vocabulary> = withContext(Dispatchers.IO) {
-        if (readingId == VocabularyRepository.UNLINKED_GROUP_ID) {
-            savedScreenState.value.groups
-                .firstOrNull { it.groupId == VocabularyRepository.UNLINKED_GROUP_ID }
-                ?.words
-                ?: emptyList()
-        } else {
-            vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)).first()
-        }
+        vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)).first()
     }
 
     /**
@@ -365,16 +361,28 @@ class SavedVocabularyViewModel(
                 null
             }
             if (duplicate != null && current != null) {
-                val mergedTranscription = duplicate.transcription.ifBlank { current.transcription }
-                val mergedExample = duplicate.example.ifBlank { current.example }
-                vocabularyRepository.updateTranslation(
-                    id = duplicate.id,
+                val merged = duplicate.copy(
                     word = trimmedWord,
                     translation = trimmedMeaning,
-                    transcription = mergedTranscription,
-                    example = mergedExample,
-                    status = TranslationStatus.Translated
+                    transcription = duplicate.transcription.ifBlank { current.transcription },
+                    example = duplicate.example.ifBlank { current.example },
+                    exampleTranslation = duplicate.exampleTranslation.ifBlank { current.exampleTranslation },
+                    translationStatus = TranslationStatus.Translated,
+                    learningStatus = if (duplicate.learningStatus.ordinal >= current.learningStatus.ordinal) {
+                        duplicate.learningStatus
+                    } else {
+                        current.learningStatus
+                    },
+                    exportStatus = if (duplicate.exportStatus == ExportStatus.Exported ||
+                        current.exportStatus == ExportStatus.Exported
+                    ) {
+                        ExportStatus.Exported
+                    } else {
+                        duplicate.exportStatus
+                    },
+                    updatedAt = System.currentTimeMillis()
                 )
+                vocabularyRepository.saveVocabulary(merged)
                 vocabularyRepository.deleteVocabulary(vocabId)
             } else {
                 vocabularyRepository.updateWordAndMeaning(

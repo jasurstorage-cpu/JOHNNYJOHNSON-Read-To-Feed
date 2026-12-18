@@ -98,6 +98,8 @@ sealed interface HomeUiState {
         val activeAnnouncement: GlobalAnnouncementConfig? = null,
         val activeUpdatePrompt: UpdatePromptConfig? = null,
         val newYearEvent: HomeNewYearEventUiState = HomeNewYearEventUiState(),
+        val unreadQueueCount: Int = 0,
+        val nextQueuedReading: ReadingSummary? = null,
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -156,7 +158,7 @@ class HomeViewModel(
             if (date == null) {
                 readingRepository.getReadingSummaries(limit)
             } else {
-                val (startMillis, endMillis) = LocalDayUtil.dayRangeMillis(date)
+                val (startMillis, endMillis) = LocalDayUtil.studyDayRangeMillis(date)
                 readingRepository.getReadingSummariesByDayRange(startMillis, endMillis)
             }
         }
@@ -232,6 +234,16 @@ class HomeViewModel(
         )
     }.distinctUntilChanged()
 
+    private val offlineQueueFlow: Flow<OfflineQueueOverlay> = combine(
+        readingRepository.getUnreadQueuedCountFlow().distinctUntilChanged(),
+        readingRepository.getUnreadQueuedReadings(limit = 1).distinctUntilChanged()
+    ) { count, nextList ->
+        OfflineQueueOverlay(
+            count = count.coerceAtLeast(0),
+            nextReading = nextList.firstOrNull()
+        )
+    }.distinctUntilChanged()
+
     private val adminOverlayFlow: Flow<AdminHomeOverlay> = combine(
         isAdminFlow,
         appConfigFlow,
@@ -277,9 +289,12 @@ class HomeViewModel(
             leaderboardEnabledFlow,
             hasSeenLeaderboardPromptFlow,
             adminOverlayFlow,
+            offlineQueueFlow,
             clockTickMillis
-        ) { enabled, seen, adminOverlay, nowMillis -> Quadruple(enabled, seen, adminOverlay, nowMillis) }
-    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt, adminOverlay, nowMillis) ->
+        ) { enabled, seen, adminOverlay, queueOverlay, nowMillis ->
+            Quintuple(enabled, seen, adminOverlay, queueOverlay, nowMillis)
+        }
+    ) { (readings, totalCount, activeDates, showWhatsNew), (currentSelectedDate, generating, studySummary, bonusEvent), (leaderboardEnabled, hasSeenPrompt, adminOverlay, queueOverlay, nowMillis) ->
         val calendarSnapshot = buildCalendarSnapshot(
             activeDates = activeDates,
             selectedDate = currentSelectedDate,
@@ -304,6 +319,8 @@ class HomeViewModel(
             activeAnnouncement = adminOverlay.announcement,
             activeUpdatePrompt = adminOverlay.updatePrompt,
             newYearEvent = adminOverlay.newYearEvent,
+            unreadQueueCount = queueOverlay.count,
+            nextQueuedReading = queueOverlay.nextReading,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -454,11 +471,24 @@ class HomeViewModel(
         val newYearEvent: HomeNewYearEventUiState
     )
 
+    private data class OfflineQueueOverlay(
+        val count: Int = 0,
+        val nextReading: ReadingSummary? = null
+    )
+
     private data class Quadruple<A, B, C, D>(
         val first: A,
         val second: B,
         val third: C,
         val fourth: D
+    )
+
+    private data class Quintuple<A, B, C, D, E>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+        val fifth: E
     )
 
     private data class CalendarSnapshot(

@@ -35,10 +35,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,19 +70,21 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.LeaderboardPreferences
 import com.example.data.remote.firebase.LeaderboardEntry
-import com.example.ui.navigation.FastOutSmoothEasing
+import com.example.ui.theme.EditorialEaseIn
+import com.example.ui.theme.EditorialEaseOut
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedMotionDuration
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.festiveGoldTextColor
 
 private const val MAX_RIVALRY_BIO_LENGTH = 80
 private const val CLOSE_GAP_THRESHOLD = 15
 private const val MIN_TUG_SEGMENT_FRACTION = 0.22f
 private const val MAX_TUG_SEGMENT_FRACTION = 0.78f
-private const val SHEET_SLIDE_DURATION_MS = 220
 private val RivalrySheetTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 private val RivalryCalloutShape = RoundedCornerShape(12.dp)
 private val RivalryScrimColor = Color.Black.copy(alpha = 0.60f)
@@ -99,7 +104,9 @@ internal data class ReaderRivalrySheetUiState(
     val totalValue: String,
     val myStageLabel: String,
     val readerStageLabel: String,
+    /** Score label for the currently selected tab (weekly on THIS_WEEK, all-time total on ALL_TIME). */
     val myWeeklyLabel: String,
+    /** Rival's score label for the currently selected tab (weekly on THIS_WEEK, all-time total on ALL_TIME). */
     val readerWeeklyLabel: String,
     val myBarWeight: Float,
     val readerBarWeight: Float,
@@ -147,7 +154,7 @@ internal fun buildReaderRivalrySheetUiState(
     val safeStreak = entry.streakDays.coerceAtLeast(0)
     val safeReaderStage = entry.bunnyStage.coerceIn(1, 5)
     val safeMyStage = myBunnyStage.coerceIn(1, 5)
-    val rankToken = if (rank != null) {
+    val rankToken = if (rank != null && rank in 1..LeaderboardEntry.TOP_LIMIT.toInt()) {
         resources.getString(R.string.leaderboard_rank_badge, rank)
     } else {
         resources.getString(R.string.leaderboard_rank_outside)
@@ -238,8 +245,6 @@ internal fun ReaderRivalryBottomSheet(
     onDismiss: () -> Unit,
     onReadToFeedClick: () -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
     val colors = ReedTheme.colors
     val typography = ReedTheme.typography
     val reducedMotion = LocalReducedMotion.current
@@ -250,10 +255,34 @@ internal fun ReaderRivalryBottomSheet(
     val bioRuleColor = colors.textPrimary.copy(alpha = 0.65f)
     val serifFamily = typography.titleMedium.fontFamily
     val scrimInteractionSource = remember { MutableInteractionSource() }
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val coroutineScope = rememberCoroutineScope()
+    var sheetHeightPx by remember(state.uid) { mutableFloatStateOf(0f) }
+    var isDismissing by remember(state.uid) { mutableStateOf(false) }
     val slideProgress = remember(state.uid) {
         Animatable(if (reducedMotion) 0f else 1f)
     }
+
+    val requestDismiss: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            if (reducedMotion || sheetHeightPx <= 0f) {
+                onDismiss()
+            } else {
+                coroutineScope.launch {
+                    slideProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = ReedMotionDuration.SHEET_EXIT,
+                            easing = EditorialEaseIn
+                        )
+                    )
+                    onDismiss()
+                }
+            }
+        }
+    }
+
+    BackHandler(onBack = requestDismiss)
 
     LaunchedEffect(state.uid, reducedMotion) {
         if (reducedMotion) {
@@ -263,8 +292,8 @@ internal fun ReaderRivalryBottomSheet(
             slideProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
-                    durationMillis = SHEET_SLIDE_DURATION_MS,
-                    easing = FastOutSmoothEasing
+                    durationMillis = ReedMotionDuration.SHEET_ENTER,
+                    easing = EditorialEaseOut
                 )
             )
         }
@@ -274,13 +303,16 @@ internal fun ReaderRivalryBottomSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    alpha = (1f - slideProgress.value).coerceIn(0f, 1f)
+                }
                 .background(RivalryScrimColor)
                 .clickable(
                     interactionSource = scrimInteractionSource,
                     indication = null,
                     onClickLabel = closeDesc,
                     role = Role.Button,
-                    onClick = onDismiss
+                    onClick = requestDismiss
                 )
                 .testTag("leaderboard_reader_sheet_scrim")
         )
@@ -399,7 +431,7 @@ internal fun ReaderRivalryBottomSheet(
                                     style = typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = gold,
+                                    color = festiveGoldTextColor(),
                                     maxLines = 1
                                 )
                             }
@@ -445,7 +477,7 @@ internal fun ReaderRivalryBottomSheet(
                 }
 
                 ReedIconButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("leaderboard_reader_sheet_close")
@@ -605,7 +637,6 @@ internal fun ReaderRivalryBottomSheet(
                         myWeeklyLabel = state.myWeeklyLabel,
                         readerWeeklyLabel = state.readerWeeklyLabel,
                         myWeight = state.myBarWeight,
-                        readerWeight = state.readerBarWeight,
                         borderColor = colors.textPrimary.copy(alpha = 0.28f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -706,7 +737,6 @@ private fun RivalryTugOfWarBar(
     myWeeklyLabel: String,
     readerWeeklyLabel: String,
     myWeight: Float,
-    readerWeight: Float,
     borderColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -722,7 +752,7 @@ private fun RivalryTugOfWarBar(
             .border(1.dp, borderColor, CircleShape)
     ) {
         val minFraction = if (maxWidth > 0.dp) {
-            (60.dp / maxWidth).coerceIn(MIN_TUG_SEGMENT_FRACTION, 0.36f)
+            (74.dp / maxWidth).coerceIn(MIN_TUG_SEGMENT_FRACTION, 0.40f)
         } else {
             MIN_TUG_SEGMENT_FRACTION
         }
@@ -736,7 +766,7 @@ private fun RivalryTugOfWarBar(
                     .weight(clampedMyWeight)
                     .fillMaxHeight()
                     .background(colors.accentDark)
-                    .padding(horizontal = 10.dp)
+                    .padding(start = 10.dp, end = 22.dp)
             ) {
                 ReedText(
                     text = myWeeklyLabel,
@@ -746,7 +776,7 @@ private fun RivalryTugOfWarBar(
                     ),
                     color = colors.onAccentDark,
                     maxLines = 1,
-                    overflow = TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("rivalry_my_weekly_count")
                 )
             }
@@ -765,7 +795,7 @@ private fun RivalryTugOfWarBar(
                             strokeWidth = stroke
                         )
                     }
-                    .padding(horizontal = 10.dp)
+                    .padding(start = 22.dp, end = 10.dp)
             ) {
                 ReedText(
                     text = readerWeeklyLabel,
@@ -775,7 +805,7 @@ private fun RivalryTugOfWarBar(
                     ),
                     color = colors.textPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("rivalry_reader_weekly_count")
                 )
             }
@@ -789,13 +819,13 @@ private fun RivalryTugOfWarBar(
                 .clip(CircleShape)
                 .background(vsBg)
                 .border(1.dp, borderColor, CircleShape)
-                .padding(horizontal = 7.dp)
+                .padding(horizontal = 5.dp)
         ) {
             ReedText(
                 text = stringResource(R.string.leaderboard_rivalry_vs),
                 style = typography.labelSmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.3.sp
+                    letterSpacing = 0.2.sp
                 ),
                 color = vsFg,
                 maxLines = 1

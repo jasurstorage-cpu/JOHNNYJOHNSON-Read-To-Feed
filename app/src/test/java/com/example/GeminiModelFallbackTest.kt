@@ -68,9 +68,9 @@ class GeminiModelFallbackTest {
             ): Response<GeminiGenerateResponse> {
                 triedModels.add(model)
                 return when (model) {
-                    "gemini-2.5-flash-lite" -> throw SocketTimeoutException("read timeout")
-                    "gemini-2.5-flash" -> Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
-                    "gemini-2.0-flash-lite" -> successResponse(agent2ValidJson)
+                    "gemini-3.5-flash-lite" -> throw SocketTimeoutException("read timeout")
+                    "gemini-3.1-flash-lite" -> Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
+                    "gemini-3.8-flash" -> successResponse(agent2ValidJson)
                     else -> error("Unexpected model $model")
                 }
             }
@@ -91,10 +91,10 @@ class GeminiModelFallbackTest {
 
         assertTrue(result.isSuccess)
         assertEquals(
-            listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash-lite"),
+            listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"),
             triedModels
         )
-        assertEquals(listOf("gemini-2.5-flash", "gemini-2.0-flash-lite"), switchedTo)
+        assertEquals(listOf("gemini-3.1-flash-lite", "gemini-3.8-flash"), switchedTo)
     }
 
     @Test
@@ -108,9 +108,9 @@ class GeminiModelFallbackTest {
             ): Response<GeminiGenerateResponse> {
                 triedModels.add(model)
                 return when (model) {
-                    "gemini-2.5-flash" -> Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
-                    "gemini-2.5-flash-lite" -> Response.error(429, "Rate".toResponseBody("text/plain".toMediaType()))
-                    "gemini-2.0-flash" -> Response.error(503, "Still busy".toResponseBody("text/plain".toMediaType()))
+                    "gemini-3.8-flash" -> Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
+                    "gemini-4-hydrogen" -> Response.error(429, "Rate".toResponseBody("text/plain".toMediaType()))
+                    "gemini-3.5-flash-lite" -> Response.error(503, "Still busy".toResponseBody("text/plain".toMediaType()))
                     else -> error("Unexpected model $model")
                 }
             }
@@ -127,7 +127,7 @@ class GeminiModelFallbackTest {
         val ex = result.exceptionOrNull()
         assertTrue(ex is GeminiHttpException && ex.statusCode == 503)
         assertEquals(
-            listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"),
+            listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"),
             triedModels
         )
     }
@@ -143,8 +143,8 @@ class GeminiModelFallbackTest {
             ): Response<GeminiGenerateResponse> {
                 triedModels.add(model)
                 return when (model) {
-                    "gemini-2.5-flash-lite" -> Response.error(404, "Not Found".toResponseBody("text/plain".toMediaType()))
-                    "gemini-2.5-flash" -> successResponse(agent2ValidJson)
+                    "gemini-3.5-flash-lite" -> Response.error(404, "Not Found".toResponseBody("text/plain".toMediaType()))
+                    "gemini-3.1-flash-lite" -> successResponse(agent2ValidJson)
                     else -> error("Unexpected model $model")
                 }
             }
@@ -163,7 +163,7 @@ class GeminiModelFallbackTest {
         )
 
         assertTrue(result.isSuccess)
-        assertEquals(listOf("gemini-2.5-flash-lite", "gemini-2.5-flash"), triedModels)
+        assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"), triedModels)
     }
 
     @Test
@@ -176,7 +176,7 @@ class GeminiModelFallbackTest {
                 request: GeminiGenerateRequest
             ): Response<GeminiGenerateResponse> {
                 timeoutModels.add(model)
-                if (model == "gemini-2.5-flash-lite") {
+                if (model == "gemini-3.5-flash-lite") {
                     withTimeout(1L) { delay(50L) }
                 }
                 return successResponse(agent2ValidJson)
@@ -194,7 +194,7 @@ class GeminiModelFallbackTest {
             highlightedWords = emptyList()
         )
         assertTrue(timeoutResult.isSuccess)
-        assertEquals(listOf("gemini-2.5-flash-lite", "gemini-2.5-flash"), timeoutModels)
+        assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"), timeoutModels)
 
         val cancelledModels = mutableListOf<String>()
         val cancelService = object : GeminiApiService {
@@ -220,7 +220,7 @@ class GeminiModelFallbackTest {
             )
             fail("Expected CancellationException to be rethrown")
         } catch (_: CancellationException) {
-            assertEquals(listOf("gemini-2.5-flash-lite"), cancelledModels)
+            assertEquals(listOf("gemini-3.5-flash-lite"), cancelledModels)
         }
     }
 }

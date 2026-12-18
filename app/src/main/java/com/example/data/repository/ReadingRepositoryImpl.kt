@@ -42,6 +42,9 @@ class ReadingRepositoryImpl(
     private val onStudyStatsUpdated: (() -> Unit)? = null
 ) : ReadingRepository {
 
+    @Volatile
+    private var lastStudySecondsRefreshAtMs: Long = 0L
+
     override fun getAllReadings(): Flow<List<Reading>> {
         return readingDao.getAllReadings().map { entities ->
             entities.map { it.toDomain() }
@@ -203,7 +206,11 @@ class ReadingRepositoryImpl(
                 readingDao.addReadingStudySeconds(readingId, deltaSeconds)
             }
         }
-        onStudyStatsUpdated?.invoke()
+        val now = System.currentTimeMillis()
+        if (now - lastStudySecondsRefreshAtMs >= STUDY_SECONDS_WIDGET_DEBOUNCE_MS) {
+            lastStudySecondsRefreshAtMs = now
+            onStudyStatsUpdated?.invoke()
+        }
     }
 
     override suspend fun completeArticleQuiz(
@@ -222,9 +229,9 @@ class ReadingRepositoryImpl(
         runInTransaction {
             if (readingDao.isQuizBonusClaimed(readingId) == true) return@runInTransaction
 
-            val meta = readingDao.getReadingMeta(readingId)
-            val level = TopikLevel.fromDisplayName(meta?.level ?: TopikLevel.LEVEL_4.displayName)
-            val passageLength = meta?.passageLength ?: 0
+            val meta = readingDao.getReadingMeta(readingId) ?: return@runInTransaction
+            val level = TopikLevel.fromDisplayName(meta.level)
+            val passageLength = meta.passageLength
             val wordsSaved = vocabularyDao.getVocabularyCountForReadingOnce(readingId)
 
             val existingStats = statsDao.getStats()
@@ -424,5 +431,24 @@ class ReadingRepositoryImpl(
 
     override suspend fun deleteReading(readingId: String) {
         deleteReading(readingId = readingId, deleteLinkedWords = false)
+    }
+
+    override fun getUnreadQueuedReadings(limit: Int): Flow<List<ReadingSummary>> {
+        return readingDao.getUnreadQueuedReadings(
+            excludedId = TopikSeedData.SAMPLE_READING_ID,
+            limit = limit.coerceAtLeast(1)
+        ).map { tuples -> tuples.map { it.toDomain() } }
+    }
+
+    override fun getUnreadQueuedCountFlow(): Flow<Int> {
+        return readingDao.getUnreadQueuedCountFlow(TopikSeedData.SAMPLE_READING_ID)
+    }
+
+    override suspend fun getUnreadQueuedCount(): Int {
+        return readingDao.getUnreadQueuedCount(TopikSeedData.SAMPLE_READING_ID)
+    }
+
+    companion object {
+        internal const val STUDY_SECONDS_WIDGET_DEBOUNCE_MS = 10_000L
     }
 }

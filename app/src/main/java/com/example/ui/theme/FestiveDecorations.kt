@@ -32,6 +32,7 @@ import com.example.R
 
 val FestiveGoldWarmCharcoal = Color(0xFFC89D54)
 val FestiveGoldCrispCream = Color(0xFF9C7434)
+val FestiveGoldCrispCreamText = Color(0xFF7A5922)
 private val CONSTELLATION_NODE_X = floatArrayOf(0.09f, 0.23f, 0.38f, 0.62f, 0.78f, 0.91f)
 private val CONSTELLATION_NODE_Y = floatArrayOf(0.24f, 0.14f, 0.29f, 0.13f, 0.26f, 0.15f)
 
@@ -39,6 +40,12 @@ private val CONSTELLATION_NODE_Y = floatArrayOf(0.24f, 0.14f, 0.29f, 0.13f, 0.26
 @ReadOnlyComposable
 fun festiveGoldColor(): Color {
     return if (ReedTheme.colors.isDark) FestiveGoldWarmCharcoal else FestiveGoldCrispCream
+}
+
+@Composable
+@ReadOnlyComposable
+fun festiveGoldTextColor(): Color {
+    return if (ReedTheme.colors.isDark) FestiveGoldWarmCharcoal else FestiveGoldCrispCreamText
 }
 
 @Composable

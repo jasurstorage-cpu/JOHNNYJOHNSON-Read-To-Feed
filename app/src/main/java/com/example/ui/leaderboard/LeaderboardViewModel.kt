@@ -93,7 +93,10 @@ data class LeaderboardUiState(
         LeaderboardTab.ALL_TIME -> entry.totalCookies
     }
 
-    fun resolveProfile(targetUid: String?): LeaderboardProfileUiState {
+    fun resolveProfile(
+        targetUid: String?,
+        nowMillis: Long = System.currentTimeMillis()
+    ): LeaderboardProfileUiState {
         val currentUid = currentUser?.uid
         val isOwn = targetUid.isNullOrBlank() || (currentUid != null && targetUid == currentUid)
 
@@ -113,7 +116,7 @@ data class LeaderboardUiState(
                 totalCookies = localSummary.totalCookies.coerceAtLeast(0),
                 streakDays = localSummary.currentStreakDays.coerceAtLeast(0),
                 bunnyStage = (localSummary.stage.index + 1).coerceIn(1, 5),
-                weekId = ownFromBoard?.weekId ?: LocalDayUtil.studyIsoWeekId(System.currentTimeMillis()),
+                weekId = ownFromBoard?.weekId ?: LocalDayUtil.studyIsoWeekId(nowMillis),
                 updatedAt = ownFromBoard?.updatedAt ?: 0L,
                 newYear2026Unlocked = preferences.newYear2026Unlocked
             )
@@ -146,7 +149,13 @@ data class LeaderboardUiState(
 
     private fun findRankInActiveBoard(uid: String): Int? {
         val idx = activeBoard.entries.indexOfFirst { it.uid == uid }
-        if (idx >= 0) return idx + 1
+        if (idx >= 0) {
+            return LeaderboardRepository.competitionRankForIndex(
+                entries = activeBoard.entries,
+                targetIndex = idx,
+                scoreSelector = { scoreForEntry(it).coerceAtLeast(0) }
+            )
+        }
         if (activeBoard.ownEntry?.uid == uid) return activeBoard.ownRank
         return null
     }
@@ -226,7 +235,7 @@ class LeaderboardViewModel(
     ) { base, controls, (isAdmin, config) ->
         val summary = StudyProgressCalculator.calculate(
             snapshot = base.snapshot,
-            nowMillis = System.currentTimeMillis()
+            nowMillis = clockMillis()
         )
         LeaderboardUiState(
             selectedTab = controls.selectedTab,

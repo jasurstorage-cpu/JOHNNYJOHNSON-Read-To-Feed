@@ -14,7 +14,7 @@ private val EDITORIAL_TAG_REGEX = Regex(
 )
 
 private val EDITORIAL_ENTITY_REGEX = Regex(
-    pattern = """&(amp|lt|gt|quot|apos|#39|#x27|nbsp);""",
+    pattern = """&(amp|lt|gt|quot|apos|#39|#x27|nbsp|mdash|#8212|ldquo|rdquo|hellip);""",
     option = RegexOption.IGNORE_CASE
 )
 
@@ -34,6 +34,10 @@ private fun decodeEditorialEntities(segment: String): String {
             "quot" -> "\""
             "apos", "#39", "#x27" -> "'"
             "nbsp" -> " "
+            "mdash", "#8212" -> "—"
+            "ldquo" -> "“"
+            "rdquo" -> "”"
+            "hellip" -> "…"
             else -> match.value
         }
     }

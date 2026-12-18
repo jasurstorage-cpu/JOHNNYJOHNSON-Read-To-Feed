@@ -180,4 +180,24 @@ interface ReadingRepository {
      * Deletes a reading and cascaded questions while preserving linked vocabulary and study_stats.
      */
     suspend fun deleteReading(readingId: String)
+
+    /**
+     * Emits unread user-generated readings waiting in the Offline Article Queue (FIFO, pinned first).
+     */
+    fun getUnreadQueuedReadings(limit: Int = MAX_OFFLINE_QUEUE_SIZE): Flow<List<ReadingSummary>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
+    /**
+     * Emits total count of unread user-generated readings in the Offline Article Queue.
+     */
+    fun getUnreadQueuedCountFlow(): Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
+
+    /**
+     * Returns current count of unread user-generated readings in the Offline Article Queue.
+     */
+    suspend fun getUnreadQueuedCount(): Int = 0
+
+    companion object {
+        const val MAX_OFFLINE_QUEUE_SIZE = 5
+    }
 }

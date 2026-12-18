@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -265,6 +266,7 @@ internal class FirestoreAdminGateway(
     override suspend fun fetchLeaderboardEntries(currentWeekId: String): List<LeaderboardEntry> {
         val db = dbOrThrow()
         val snapshot = db.collection(LeaderboardRepository.COLLECTION_LEADERBOARD)
+            .orderBy("weeklyCookies", Query.Direction.DESCENDING)
             .limit(MAX_MODERATION_LIMIT)
             .get()
             .awaitTask()
@@ -276,6 +278,7 @@ internal class FirestoreAdminGateway(
     override suspend fun fetchBannedUsers(): List<BanRecord> {
         val db = dbOrThrow()
         val snapshot = db.collection(COLLECTION_BANNED_USERS)
+            .orderBy("bannedAt", Query.Direction.DESCENDING)
             .limit(MAX_MODERATION_LIMIT)
             .get()
             .awaitTask()
@@ -300,12 +303,14 @@ internal class FirestoreAdminGateway(
         updatedAt: Long
     ) {
         val db = dbOrThrow()
+        val safeWeekly = weeklyCookies.coerceAtLeast(0)
+        val safeTotal = maxOf(totalCookies.coerceAtLeast(0), safeWeekly)
         db.collection(LeaderboardRepository.COLLECTION_LEADERBOARD)
             .document(uid)
             .update(
                 mapOf(
-                    "weeklyCookies" to weeklyCookies.coerceAtLeast(0),
-                    "totalCookies" to totalCookies.coerceAtLeast(0),
+                    "weeklyCookies" to safeWeekly,
+                    "totalCookies" to safeTotal,
                     "streakDays" to streakDays.coerceAtLeast(0),
                     "weekId" to weekId,
                     "updatedAt" to updatedAt
@@ -350,16 +355,19 @@ internal class FirestoreAdminGateway(
 
     override suspend fun banUser(record: BanRecord) {
         val db = dbOrThrow()
-        db.collection(COLLECTION_BANNED_USERS)
-            .document(record.uid)
-            .set(
-                mapOf(
-                    "uid" to record.uid,
-                    "reason" to record.reason,
-                    "bannedAt" to record.bannedAt
-                )
+        val batch = db.batch()
+        batch.set(
+            db.collection(COLLECTION_BANNED_USERS).document(record.uid),
+            mapOf(
+                "uid" to record.uid,
+                "reason" to record.reason,
+                "bannedAt" to record.bannedAt
             )
-            .awaitTask()
+        )
+        batch.delete(
+            db.collection(LeaderboardRepository.COLLECTION_LEADERBOARD).document(record.uid)
+        )
+        batch.commit().awaitTask()
     }
 
     override suspend fun unbanUser(uid: String) {
@@ -540,7 +548,6 @@ class AdminRepository internal constructor(
             return@withContext _appConfigFlow.value
         }
 
-        val current = _appConfigFlow.value
         val fetched = coroutineScope {
             val announcementDeferred = async {
                 safeConfigCall(null) { gateway.fetchAnnouncement() }
@@ -892,7 +899,6 @@ class AdminRepository internal constructor(
 
     companion object {
         internal const val ADMIN_TIMEOUT_MS = 10_000L
-        internal const val ADMIN_ACTION_OUTER_TIMEOUT_MS = 20_000L
         private const val CONFIG_CACHE_FILE_NAME = "app_config_cache.json"
         private const val MAX_ANNOUNCEMENT_LENGTH = 280
         private const val MAX_CHALLENGE_TITLE_LENGTH = 80

@@ -116,7 +116,20 @@ fun BunnysCookieJarScreen(
 
     val latestSummary by rememberUpdatedState(summary)
 
-    LaunchedEffect(reducedMotion) {
+    var isScreenStarted by remember { mutableStateOf(true) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        isScreenStarted = true
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        isScreenStarted = false
+        displayedStageIndex = latestSummary.stage.index
+        ringSnapInstant = true
+        ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
+    }
+
+    LaunchedEffect(reducedMotion, isScreenStarted) {
+        if (!isScreenStarted) return@LaunchedEffect
         try {
             snapshotFlow {
                 latestSummary.stage.index to latestSummary.stageProgress.coerceIn(0f, 1f)
@@ -145,21 +158,23 @@ fun BunnysCookieJarScreen(
 
                     val targetStageIndex = latestSummary.stage.index
                     if (targetStageIndex > displayedStageIndex) {
-                        if (reducedMotion) {
+                        if (reducedMotion || !isScreenStarted) {
                             displayedStageIndex = latestSummary.stage.index
                             ringSnapInstant = true
                             ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
                         } else {
-                            while (displayedStageIndex < latestSummary.stage.index) {
+                            while (displayedStageIndex < latestSummary.stage.index && isScreenStarted) {
                                 ringSnapInstant = false
                                 ringTargetProgress = 1f
                                 delay(1220L)
+                                if (!isScreenStarted) break
                                 displayedStageIndex += 1
                                 ringSnapInstant = true
                                 ringTargetProgress = 0f
                                 delay(32L)
                             }
-                            ringSnapInstant = false
+                            displayedStageIndex = latestSummary.stage.index
+                            ringSnapInstant = !isScreenStarted
                             ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
                         }
                     } else {
@@ -391,19 +406,32 @@ private fun CookieJarHeroSection(
     val trackColor = remember(ringColor) { ringColor.copy(alpha = 0.20f) }
     val bunnyTint = remember(bunnyColor) { ColorFilter.tint(bunnyColor) }
     val stageTitle = stringResource(stageFullLabelRes(displayedStage))
-    val stageCookieProgressText = remember(
-        summary.totalCookies,
-        displayedStage,
-        language,
-        summary.isStageGated,
-        summary.nextGateLevel
-    ) {
-        StudyProgressCalculator.formatStageCookieProgress(
-            totalCookies = summary.totalCookies,
-            stage = displayedStage,
-            language = language,
-            isStageGated = summary.isStageGated,
-            nextGateLevel = summary.nextGateLevel
+    val safeTotalCookies = summary.totalCookies.coerceAtLeast(0)
+    val stageEnd = displayedStage.endCookies
+    val stageCookieProgressText = if (summary.isStageGated || (stageEnd != null && safeTotalCookies > stageEnd)) {
+        val gateLevel = summary.nextGateLevel ?: when (displayedStage) {
+            RabbitGrowthStage.STAGE_4_MARGIN_SAGE -> StageGateLevel.TOPIK_5_6
+            else -> StageGateLevel.TOPIK_4_PLUS
+        }
+        val gateTag = when (gateLevel) {
+            StageGateLevel.TOPIK_4_PLUS -> "4급+"
+            StageGateLevel.TOPIK_5_6 -> "5–6급"
+        }
+        pluralStringResource(
+            R.plurals.cookie_jar_stage_progress_gated,
+            safeTotalCookies,
+            safeTotalCookies,
+            gateTag
+        )
+    } else {
+        val targetCount = stageEnd ?: RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies
+        val targetText = stageEnd?.toString()
+            ?: "${RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies}+"
+        pluralStringResource(
+            R.plurals.cookie_jar_stage_progress_cookies,
+            targetCount,
+            safeTotalCookies,
+            targetText
         )
     }
 
@@ -873,14 +901,15 @@ private fun HowItWorksLine(text: String) {
 
 @Composable
 private fun stageThresholdText(stage: RabbitGrowthStage): String {
-    val range = if (stage.endCookies != null) {
-        "${stage.startCookies}–${stage.endCookies}"
+    val inclusiveEnd = stage.endCookies?.let { (it - 1).coerceAtLeast(stage.startCookies) }
+    val range = if (inclusiveEnd != null) {
+        "${stage.startCookies}–$inclusiveEnd"
     } else {
         "${stage.startCookies}+"
     }
     return pluralStringResource(
         R.plurals.cookie_jar_stage_threshold_cookies,
-        stage.endCookies ?: stage.startCookies,
+        inclusiveEnd ?: stage.startCookies,
         range
     )
 }

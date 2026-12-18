@@ -172,13 +172,23 @@ class HistoryDetailViewModel(
                     val vocabByNormalized = analysisResponse.vocabularyList
                         .filter { it.normalizedTerm.isNotBlank() }
                         .associateBy { it.normalizedTerm.trim() }
+                    val vocabByLowerTerm = analysisResponse.vocabularyList.associateBy { it.term.trim().lowercase() }
+                    val vocabByLowerCanonical = analysisResponse.vocabularyList
+                        .filter { it.canonicalWord.isNotBlank() }
+                        .associateBy { it.canonicalWord.trim().lowercase() }
+                    val vocabByLowerNormalized = analysisResponse.vocabularyList
+                        .filter { it.normalizedTerm.isNotBlank() }
+                        .associateBy { it.normalizedTerm.trim().lowercase() }
 
-                    untranslated.forEachIndexed { idx, original ->
+                    untranslated.forEach { original ->
                         val key = original.word.trim()
+                        val lowerKey = key.lowercase()
                         val matched = vocabByTerm[key]
                             ?: vocabByCanonical[key]
                             ?: vocabByNormalized[key]
-                            ?: analysisResponse.vocabularyList.getOrNull(idx)
+                            ?: vocabByLowerTerm[lowerKey]
+                            ?: vocabByLowerCanonical[lowerKey]
+                            ?: vocabByLowerNormalized[lowerKey]
                         if (matched != null && matched.translation.isNotBlank()) {
                             val candidate = matched.resolvedWord(original.word).trim()
                             val wordToPersist = resolveNonDuplicateWord(
@@ -222,12 +232,45 @@ class HistoryDetailViewModel(
         val trimmedMeaning = meaning.trim()
         if (trimmedWord.isEmpty() || trimmedMeaning.isEmpty()) return
         viewModelScope.launch {
-            vocabularyRepository.updateWordAndMeaning(
-                id = id,
-                word = trimmedWord,
-                translation = trimmedMeaning,
-                status = TranslationStatus.Translated
-            )
+            val articleWords = vocabularyRepository.getVocabulary(
+                VocabularyFilter(sourceReadingId = readingId)
+            ).first()
+            val current = articleWords.firstOrNull { it.id == id }
+            val duplicate = articleWords.firstOrNull { existing ->
+                existing.id != id && existing.word.trim() == trimmedWord
+            }
+            if (duplicate != null && current != null) {
+                val merged = duplicate.copy(
+                    word = trimmedWord,
+                    translation = trimmedMeaning,
+                    transcription = duplicate.transcription.ifBlank { current.transcription },
+                    example = duplicate.example.ifBlank { current.example },
+                    exampleTranslation = duplicate.exampleTranslation.ifBlank { current.exampleTranslation },
+                    translationStatus = TranslationStatus.Translated,
+                    learningStatus = if (duplicate.learningStatus.ordinal >= current.learningStatus.ordinal) {
+                        duplicate.learningStatus
+                    } else {
+                        current.learningStatus
+                    },
+                    exportStatus = if (duplicate.exportStatus == com.example.domain.model.ExportStatus.Exported ||
+                        current.exportStatus == com.example.domain.model.ExportStatus.Exported
+                    ) {
+                        com.example.domain.model.ExportStatus.Exported
+                    } else {
+                        duplicate.exportStatus
+                    },
+                    updatedAt = System.currentTimeMillis()
+                )
+                vocabularyRepository.saveVocabulary(merged)
+                vocabularyRepository.deleteVocabulary(current.id)
+            } else {
+                vocabularyRepository.updateWordAndMeaning(
+                    id = id,
+                    word = trimmedWord,
+                    translation = trimmedMeaning,
+                    status = TranslationStatus.Translated
+                )
+            }
         }
     }
 

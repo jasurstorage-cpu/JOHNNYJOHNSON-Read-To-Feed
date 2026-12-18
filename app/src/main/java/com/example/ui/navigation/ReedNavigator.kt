@@ -2,12 +2,14 @@ package com.example.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -15,38 +17,69 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import com.example.Routes
 import com.example.domain.model.ReadingSummary
+import com.example.ui.theme.EditorialEaseIn
+import com.example.ui.theme.EditorialEaseOut
+import com.example.ui.theme.ReedMotionDuration
 
-val FastOutSmoothEasing: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+val FastOutSmoothEasing: Easing = EditorialEaseOut
 
 /**
- * Lightweight, 60fps-friendly Compose navigation transitions.
- * Avoids scaleIn/scaleOut and full-width slides for low-end GPUs.
+ * Lightweight, GPU-only Compose navigation transitions for 60 FPS on 2-3 GB RAM devices.
+ * Avoids scale/blur/shadow effects and respects reduced-motion preferences.
  */
 object ReedNavTransitions {
     fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
-        EnterTransition.None
+        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(180, easing = FastOutSmoothEasing)) +
-            slideInHorizontally(tween(200, easing = FastOutSmoothEasing)) { fullWidth -> fullWidth / 20 }
+        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut)) +
+            slideInHorizontally(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) { it / 14 }
     }
 
     fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
-        ExitTransition.None
+        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(140, easing = FastOutSmoothEasing))
+        fadeOut(tween(ReedMotionDuration.FAST, easing = EditorialEaseIn)) +
+            slideOutHorizontally(tween(200, easing = EditorialEaseIn)) { -it / 28 }
     }
 
     fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
-        EnterTransition.None
+        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(180, easing = FastOutSmoothEasing)) +
-            slideInHorizontally(tween(200, easing = FastOutSmoothEasing)) { fullWidth -> -fullWidth / 20 }
+        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut)) +
+            slideInHorizontally(tween(200, easing = EditorialEaseOut)) { -it / 28 }
     }
 
     fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
-        ExitTransition.None
+        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(140, easing = FastOutSmoothEasing))
+        fadeOut(tween(140, easing = EditorialEaseIn)) +
+            slideOutHorizontally(tween(180, easing = EditorialEaseIn)) { it / 14 }
+    }
+
+    fun modalEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
+        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
+    } else {
+        fadeIn(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) +
+            slideInVertically(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) { it / 16 }
+    }
+
+    fun modalExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
+        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
+    } else {
+        fadeOut(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn))
+    }
+
+    fun modalPopEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
+        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
+    } else {
+        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut))
+    }
+
+    fun modalPopExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
+        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
+    } else {
+        fadeOut(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn)) +
+            slideOutVertically(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn)) { it / 16 }
     }
 }
 
@@ -59,8 +92,17 @@ object ReedNavTransitions {
 class ReedNavigator(
     private val navController: NavHostController
 ) {
+    private var lastPopAtMs: Long = -POP_DEBOUNCE_MS
+    private var lastPoppedEntryId: String? = null
+
     fun popBackStack() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val currentEntry = navController.currentBackStackEntry ?: return
+        if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (currentEntry.id == lastPoppedEntryId && now - lastPopAtMs < POP_DEBOUNCE_MS) return
         if (navController.previousBackStackEntry != null) {
+            lastPopAtMs = now
+            lastPoppedEntryId = currentEntry.id
             navController.popBackStack()
         }
     }
@@ -201,13 +243,17 @@ class ReedNavigator(
     ) {
         val currentEntry = navController.currentBackStackEntry
         if (currentEntry != null) {
-            if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+            if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
             if (currentConcreteRoute(currentEntry) == route) return
         }
         navController.navigate(route) {
             launchSingleTop = true
             builder()
         }
+    }
+
+    private companion object {
+        const val POP_DEBOUNCE_MS = 300L
     }
 
     private fun currentConcreteRoute(entry: NavBackStackEntry): String? {

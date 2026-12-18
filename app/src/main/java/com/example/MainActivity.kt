@@ -344,13 +344,20 @@ class MainActivity : ComponentActivity() {
                                     onCookieJarClick = navigator::openCookieJarFromHome,
                                     onLeaderboardClick = navigator::openLeaderboardFromHome,
                                     onAdminClick = navigator::openAdminPanel,
+                                    onOpenQueuedArticle = navigator::openReader,
                                     isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
                                     isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
                                     onLeaderboardSignInClick = leaderboardViewModel::signIn
                                 )
                             }
 
-                            composable(Routes.ADMIN_PANEL) {
+                            composable(
+                                route = Routes.ADMIN_PANEL,
+                                enterTransition = { com.example.ui.navigation.ReedNavTransitions.modalEnter(navReducedMotion) },
+                                exitTransition = { com.example.ui.navigation.ReedNavTransitions.modalExit(navReducedMotion) },
+                                popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopEnter(navReducedMotion) },
+                                popExitTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopExit(navReducedMotion) }
+                            ) {
                                 if (!isAdmin) {
                                     LaunchedEffect(isAdmin) {
                                         if (!isAdmin) {
@@ -373,7 +380,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                        composable(Routes.COOKIE_JAR) {
+                        composable(
+                            route = Routes.COOKIE_JAR,
+                            enterTransition = { com.example.ui.navigation.ReedNavTransitions.modalEnter(navReducedMotion) },
+                            exitTransition = { com.example.ui.navigation.ReedNavTransitions.modalExit(navReducedMotion) },
+                            popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopEnter(navReducedMotion) },
+                            popExitTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopExit(navReducedMotion) }
+                        ) {
                             val cookieJarViewModel: CookieJarViewModel = viewModel(
                                 factory = CookieJarViewModel.Factory(
                                     readingRepository = readingRepository,
@@ -428,11 +441,25 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(Routes.CREATE_READING) {
+                        composable(
+                            route = Routes.CREATE_READING,
+                            enterTransition = { com.example.ui.navigation.ReedNavTransitions.modalEnter(navReducedMotion) },
+                            exitTransition = { com.example.ui.navigation.ReedNavTransitions.modalExit(navReducedMotion) },
+                            popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopEnter(navReducedMotion) },
+                            popExitTransition = { com.example.ui.navigation.ReedNavTransitions.modalPopExit(navReducedMotion) }
+                        ) {
+                            val appCtx = applicationContext
+                            val meteredCheck = remember(appCtx) {
+                                {
+                                    val cm = appCtx.getSystemService(android.net.ConnectivityManager::class.java)
+                                    cm?.isActiveNetworkMetered == true
+                                }
+                            }
                             val createReadingViewModel: CreateReadingViewModel = viewModel(
                                 factory = CreateReadingViewModel.Factory(
                                     readingRepository = readingRepository,
-                                    apiKeyFlow = settingsDataStore.apiKeyFlow
+                                    apiKeyFlow = settingsDataStore.apiKeyFlow,
+                                    isMeteredConnection = meteredCheck
                                 )
                             )
                             CreateReadingScreen(

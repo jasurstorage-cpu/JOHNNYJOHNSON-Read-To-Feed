@@ -60,6 +60,9 @@ class ReminderScheduler(
     suspend fun syncScheduleAfterSystemEvent() {
         if (!NotificationHelper.hasNotificationPermission(appContext)) {
             cancelAlarm()
+            dataStore.updateReminderPreferences { prefs ->
+                prefs.copy(enabled = false, nextScheduledTriggerAt = 0L)
+            }
             return
         }
         val now = System.currentTimeMillis()
@@ -80,6 +83,9 @@ class ReminderScheduler(
     suspend fun handleAlarmFired() {
         if (!NotificationHelper.hasNotificationPermission(appContext)) {
             cancelAlarm()
+            dataStore.updateReminderPreferences { prefs ->
+                prefs.copy(enabled = false, nextScheduledTriggerAt = 0L)
+            }
             return
         }
         val now = System.currentTimeMillis()

@@ -125,7 +125,13 @@ interface ReadingDao {
     )
     fun getSavedArticleSummaries(limit: Int): Flow<List<SavedArticleSummaryTuple>>
 
-    @Query("SELECT COUNT(DISTINCT sourceReadingId) FROM vocabulary WHERE sourceReadingId IS NOT NULL")
+    @Query(
+        """
+        SELECT COUNT(DISTINCT r.id)
+        FROM readings r
+        INNER JOIN vocabulary v ON v.sourceReadingId = r.id
+        """
+    )
     fun getSavedArticleCountFlow(): Flow<Int>
 
     @Query("SELECT * FROM readings WHERE level = :level ORDER BY isPinned DESC, createdAt DESC")
@@ -241,6 +247,36 @@ interface ReadingDao {
 
     @Query("SELECT createdAt FROM readings WHERE id != :excludedId ORDER BY createdAt DESC")
     fun getRecentReadingTimestamps(excludedId: String): Flow<List<Long>>
+
+    @Query(
+        """
+        SELECT
+            r.id,
+            r.title,
+            r.topic,
+            r.level,
+            SUBSTR(r.passage, 1, 140) AS snippet,
+            r.createdAt,
+            r.quizBonusClaimed,
+            r.studySeconds,
+            p.answers AS answers,
+            p.score AS progressScore,
+            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions,
+            r.isPinned
+        FROM readings r
+        LEFT JOIN user_progress p ON p.readingId = r.id
+        WHERE r.quizBonusClaimed = 0 AND r.id != :excludedId
+        ORDER BY r.isPinned DESC, r.createdAt ASC
+        LIMIT :limit
+        """
+    )
+    fun getUnreadQueuedReadings(excludedId: String, limit: Int): Flow<List<ReadingSummaryTuple>>
+
+    @Query("SELECT COUNT(*) FROM readings WHERE quizBonusClaimed = 0 AND id != :excludedId")
+    fun getUnreadQueuedCountFlow(excludedId: String): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM readings WHERE quizBonusClaimed = 0 AND id != :excludedId")
+    suspend fun getUnreadQueuedCount(excludedId: String): Int
 
     @Query("SELECT * FROM readings ORDER BY createdAt ASC")
     suspend fun getAllReadingsOnce(): List<ReadingEntity>

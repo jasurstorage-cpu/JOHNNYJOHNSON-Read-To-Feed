@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +114,7 @@ fun FinalExplanationScreen(
     var trackerRef by remember { mutableStateOf<com.example.ui.common.StudySessionTracker?>(null) }
     val studyTracker = rememberStudySessionTracker(
         sessionKey = viewModel.readingId,
+        isPaused = uiState.isInitialLoading,
         onActiveTick = {
             if (hasExplanations) {
                 activeReviewTicks += 1
@@ -127,7 +129,9 @@ fun FinalExplanationScreen(
             }
         }
     )
-    trackerRef = studyTracker
+    SideEffect {
+        trackerRef = studyTracker
+    }
     LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
         if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 10 == 0) {
             studyTracker.flush()
@@ -513,7 +517,8 @@ fun FinalExplanationScreen(
                             ) {
                                 items(
                                     items = uiState.sessionVocabulary,
-                                    key = { "sheet_vocab_${it.id}" }
+                                    key = { "sheet_vocab_${it.id}" },
+                                    contentType = { "session_vocab_card" }
                                 ) { vocab ->
                                     SessionVocabularyCard(vocab = vocab)
                                 }

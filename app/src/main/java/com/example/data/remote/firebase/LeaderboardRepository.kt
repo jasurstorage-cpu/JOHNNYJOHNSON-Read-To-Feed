@@ -32,8 +32,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.decodeFromStream
 import java.io.File
 import java.util.TimeZone
 
@@ -133,6 +135,7 @@ class LeaderboardRepository(
     val allTimeBoardFlow: StateFlow<LeaderboardBoardData?> = _allTimeBoardCache.asStateFlow()
 
     private val cacheLock = Any()
+    private val diskWriteLock = Any()
     private val syncMutex = Mutex()
 
     private var diskCacheLoaded: Boolean = false
@@ -175,8 +178,9 @@ class LeaderboardRepository(
             val file = cacheFile()
             if (!file.exists()) return
             val decoded = runCatching {
-                file.inputStream().bufferedReader(Charsets.UTF_8).use { reader ->
-                    SharedJsonProvider.json.decodeFromString<LeaderboardDiskCache>(reader.readText())
+                @OptIn(ExperimentalSerializationApi::class)
+                file.inputStream().buffered().use { input ->
+                    SharedJsonProvider.json.decodeFromStream<LeaderboardDiskCache>(input)
                 }
             }.getOrNull() ?: return
 
@@ -196,28 +200,36 @@ class LeaderboardRepository(
         }
     }
 
-    private fun persistDiskCacheLocked() {
+    private fun snapshotDiskCacheLocked(): Pair<LeaderboardDiskCache, Long> {
         cacheGeneration += 1L
         val payload = LeaderboardDiskCache(
             weekly = _weeklyBoardCache.value,
             allTime = _allTimeBoardCache.value
         )
-        runCatching {
-            val dir = appContext.filesDir
-            if (!dir.exists()) dir.mkdirs()
-            val tempFile = File(dir, "$CACHE_FILE_NAME.tmp")
-            val targetFile = cacheFile()
-            val encoded = SharedJsonProvider.json.encodeToString(payload)
-            tempFile.outputStream().bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.write(encoded)
-                writer.flush()
+        return payload to cacheGeneration
+    }
+
+    private fun writeDiskCache(payload: LeaderboardDiskCache, generation: Long) {
+        synchronized(diskWriteLock) {
+            val isLatest = synchronized(cacheLock) { cacheGeneration == generation }
+            if (!isLatest) return
+            runCatching {
+                val dir = appContext.filesDir
+                if (!dir.exists()) dir.mkdirs()
+                val tempFile = File(dir, "$CACHE_FILE_NAME.tmp")
+                val targetFile = cacheFile()
+                val encoded = SharedJsonProvider.json.encodeToString(payload)
+                tempFile.outputStream().bufferedWriter(Charsets.UTF_8).use { writer ->
+                    writer.write(encoded)
+                    writer.flush()
+                }
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "Failed persisting leaderboard disk cache: ${error.message}")
             }
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
-        }.onFailure { error ->
-            Log.w(TAG, "Failed persisting leaderboard disk cache: ${error.message}")
         }
     }
 
@@ -249,15 +261,16 @@ class LeaderboardRepository(
         allTimeFetchedAtMillis: Long = allTime?.fetchedAtMillis ?: 0L,
         persistToDisk: Boolean = false
     ) {
-        synchronized(cacheLock) {
+        val pendingWrite = synchronized(cacheLock) {
             diskCacheLoaded = true
             _weeklyBoardCache.value = weekly
             _allTimeBoardCache.value = allTime
             lastWeeklyFetchedAtMillis = weeklyFetchedAtMillis
             lastAllTimeFetchedAtMillis = allTimeFetchedAtMillis
-            if (persistToDisk) {
-                persistDiskCacheLocked()
-            }
+            if (persistToDisk) snapshotDiskCacheLocked() else null
+        }
+        if (pendingWrite != null) {
+            writeDiskCache(pendingWrite.first, pendingWrite.second)
         }
     }
 
@@ -397,7 +410,8 @@ class LeaderboardRepository(
                     currentUid = currentUid,
                     topEntries = topEntries,
                     inTopIndex = inTopIndex,
-                    expectedStudyWeekId = currentWeekId
+                    expectedStudyWeekId = currentWeekId,
+                    scoreSelector = { it.weeklyCookies.coerceAtLeast(0) }
                 )
 
                 val board = LeaderboardBoardData(
@@ -407,12 +421,13 @@ class LeaderboardRepository(
                     weekId = currentWeekId,
                     fetchedAtMillis = nowMillis
                 )
-                synchronized(cacheLock) {
+                val (payload, generation) = synchronized(cacheLock) {
                     diskCacheLoaded = true
                     lastWeeklyFetchedAtMillis = nowMillis
                     _weeklyBoardCache.value = board
-                    persistDiskCacheLocked()
+                    snapshotDiskCacheLocked()
                 }
+                writeDiskCache(payload, generation)
                 Result.success(board)
             } catch (te: TimeoutCancellationException) {
                 Log.w(TAG, "Weekly leaderboard fetch timed out: ${te.message}")
@@ -476,7 +491,8 @@ class LeaderboardRepository(
                     currentUid = currentUid,
                     topEntries = topEntries,
                     inTopIndex = inTopIndex,
-                    expectedStudyWeekId = currentWeekId
+                    expectedStudyWeekId = currentWeekId,
+                    scoreSelector = { it.totalCookies.coerceAtLeast(0) }
                 )
 
                 val board = LeaderboardBoardData(
@@ -486,12 +502,13 @@ class LeaderboardRepository(
                     weekId = currentWeekId,
                     fetchedAtMillis = nowMillis
                 )
-                synchronized(cacheLock) {
+                val (payload, generation) = synchronized(cacheLock) {
                     diskCacheLoaded = true
                     lastAllTimeFetchedAtMillis = nowMillis
                     _allTimeBoardCache.value = board
-                    persistDiskCacheLocked()
+                    snapshotDiskCacheLocked()
                 }
+                writeDiskCache(payload, generation)
                 Result.success(board)
             } catch (te: TimeoutCancellationException) {
                 Log.w(TAG, "All-time leaderboard fetch timed out: ${te.message}")
@@ -509,10 +526,12 @@ class LeaderboardRepository(
         currentUid: String?,
         topEntries: List<LeaderboardEntry>,
         inTopIndex: Int,
-        expectedStudyWeekId: String
+        expectedStudyWeekId: String,
+        scoreSelector: (LeaderboardEntry) -> Int
     ): Pair<LeaderboardEntry?, Int?> {
         if (inTopIndex >= 0) {
-            return topEntries[inTopIndex] to (inTopIndex + 1)
+            val rank = competitionRankForIndex(topEntries, inTopIndex, scoreSelector)
+            return topEntries[inTopIndex] to rank
         }
         if (currentUid == null) {
             return null to null
@@ -599,6 +618,21 @@ class LeaderboardRepository(
         internal const val CACHE_TTL_MILLIS = 60_000L
         internal const val FIRESTORE_TIMEOUT_MS = 10_000L
         private const val TAG = "LeaderboardRepo"
+
+        /**
+         * Computes standard competition ranking (`1, 1, 3`) for the entry at [targetIndex]
+         * within [entries] using [scoreSelector].
+         */
+        internal fun competitionRankForIndex(
+            entries: List<LeaderboardEntry>,
+            targetIndex: Int,
+            scoreSelector: (LeaderboardEntry) -> Int
+        ): Int? {
+            if (targetIndex !in entries.indices) return null
+            val targetScore = scoreSelector(entries[targetIndex])
+            val firstWithSameScore = entries.indexOfFirst { scoreSelector(it) == targetScore }
+            return if (firstWithSameScore >= 0) firstWithSameScore + 1 else targetIndex + 1
+        }
 
         /**
          * Builds the sanitized Firestore upload payload using the 04:00 AM study-day ISO week and

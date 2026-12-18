@@ -119,6 +119,11 @@ interface VocabularyDao {
     @Query("UPDATE vocabulary SET exportStatus = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateExportStatus(id: String, status: String, updatedAt: Long = System.currentTimeMillis())
 
+    /**
+     * Batch-updates `exportStatus` for the supplied vocabulary [ids].
+     * Callers must chunk [ids] to at most 500 items per invocation to stay safely under
+     * SQLite's bind-parameter limit (handled by `VocabularyRepositoryImpl.updateExportStatusBatch`).
+     */
     @Query("UPDATE vocabulary SET exportStatus = :status, updatedAt = :updatedAt WHERE id IN (:ids)")
     suspend fun updateExportStatusBatch(ids: List<String>, status: String, updatedAt: Long = System.currentTimeMillis())
 

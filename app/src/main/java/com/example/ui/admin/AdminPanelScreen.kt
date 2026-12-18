@@ -453,7 +453,7 @@ fun AdminPanelScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 36.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(CircleShape)
                                     .then(
                                         if (uiState.showBannedOnly) {
@@ -466,7 +466,7 @@ fun AdminPanelScreen(
                                         role = Role.Button,
                                         onClick = viewModel::onToggleShowBannedOnly
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
                                     .testTag("admin_banned_filter_pill")
                             ) {
                                 ReedText(
@@ -858,7 +858,7 @@ private fun AdminActionButton(
         enabled = !isBusy,
         shape = CircleShape,
         containerColor = colors.accentDark,
-        modifier = modifier.defaultMinSize(minHeight = 46.dp)
+        modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         if (isBusy) {
             ReedCircularProgressIndicator(
@@ -1182,7 +1182,7 @@ private fun ReaderModerationModal(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("admin_modal_clear_bio_btn")
                     ) {
                         ReedText(
@@ -1203,7 +1203,7 @@ private fun ReaderModerationModal(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("admin_modal_reset_name_btn")
                     ) {
                         ReedText(
@@ -1234,7 +1234,7 @@ private fun ReaderModerationModal(
                         border = BorderStroke(1.dp, colors.accentDark),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("admin_modal_unban_btn")
                     ) {
                         ReedText(
@@ -1261,7 +1261,7 @@ private fun ReaderModerationModal(
                         containerColor = dangerColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("admin_modal_ban_btn")
                     ) {
                         ReedIcon(
@@ -1290,7 +1290,7 @@ private fun ReaderModerationModal(
                         border = BorderStroke(1.dp, dangerColor.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("admin_modal_delete_btn")
                     ) {
                         ReedIcon(
@@ -1345,7 +1345,7 @@ private fun ReaderModerationModal(
                                 containerColor = dangerColor,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 44.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .testTag("admin_modal_delete_confirm_btn")
                             ) {
                                 ReedText(

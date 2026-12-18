@@ -134,20 +134,15 @@ class LeaderboardAuthManager(
     }
 
     /**
-     * Switches Google account by clearing Credential Manager state and launching
-     * `GetSignInWithGoogleOption` so the full Google Sign-In account chooser modal is presented.
-     * Signs into the newly selected credential directly without logging out the existing user
-     * if cancelled or failed. Local Room/DataStore study progress is never modified.
+     * Switches Google account by launching `GetSignInWithGoogleOption` so the full Google Sign-In
+     * account chooser modal is presented without clearing existing credential state if the user
+     * cancels or fails. Local Room/DataStore study progress is never modified.
      */
     suspend fun switchAccount(activityContext: Context): LeaderboardAuthResult {
         val auth = getFirebaseAuthOrNull()
             ?: return LeaderboardAuthResult.NotConfigured("FirebaseApp not initialized")
         val clientId = resolveWebClientId()
             ?: return LeaderboardAuthResult.NotConfigured("Missing default_web_client_id")
-
-        withContext(NonCancellable) {
-            clearCredentialStateSafely()
-        }
 
         return try {
             signInWithGoogleModalOption(

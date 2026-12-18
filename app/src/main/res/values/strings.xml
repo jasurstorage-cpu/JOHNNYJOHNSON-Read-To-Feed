@@ -71,6 +71,14 @@
         <item quantity="one">%1$s cookie</item>
         <item quantity="other">%1$s cookies</item>
     </plurals>
+    <plurals name="cookie_jar_stage_progress_cookies">
+        <item quantity="one">%1$d / %2$s cookie</item>
+        <item quantity="other">%1$d / %2$s cookies</item>
+    </plurals>
+    <plurals name="cookie_jar_stage_progress_gated">
+        <item quantity="one">%1$d cookie · gate pending</item>
+        <item quantity="other">%1$d cookies · gate pending</item>
+    </plurals>
     <string name="cookie_jar_how_it_works_title">How it works</string>
     <string name="cookie_jar_gate_hint_4plus">Complete %1$d more TOPIK 4+ article(s) (≥6/10) to unlock Margin Sage</string>
     <string name="cookie_jar_gate_hint_56">Complete %1$d more TOPIK 5–6 article(s) (≥6/10) to unlock Moonlight Archivist</string>
@@ -123,6 +131,8 @@
     <string name="settings_time_picker_title">Select reminder time</string>
     <string name="settings_time_picker_confirm">Save</string>
     <string name="settings_time_picker_cancel">Cancel</string>
+    <string name="settings_time_am">AM</string>
+    <string name="settings_time_pm">PM</string>
     <string name="settings_ai_section">AI CONFIGURATION</string>
     <string name="settings_ai_description">Gemini API Key configuration for direct client-side requests.</string>
     <string name="settings_api_key_placeholder">Enter Gemini API Key</string>
@@ -600,4 +610,33 @@
     <string name="widget_ticket_stage_label">STAGE %1$d</string>
     <string name="widget_ticket_read_cta">Read →</string>
     <string name="widget_ticket_index">STG %1$02d // %2$d</string>
+
+    <!-- Offline Article Queue -->
+    <string name="create_offline_pack_label">OFFLINE PACK</string>
+    <string name="create_offline_pack_slots">%1$d / %2$d in queue</string>
+    <string name="create_offline_pack_full">Queue is full (5 / 5). Finish a queued article to generate more.</string>
+    <string name="create_offline_pack_hint">Auto-picks distinct Korean TOPIK II topics and saves each article as it finishes.</string>
+    <plurals name="create_generate_pack_cta">
+        <item quantity="one">Generate 1 Reading</item>
+        <item quantity="other">Generate %1$d Readings</item>
+    </plurals>
+    <string name="create_batch_preparing">Preparing %1$d / %2$d…</string>
+    <string name="create_batch_metered_title">MOBILE DATA</string>
+    <string name="create_batch_metered_message">You are on a metered connection. Generating %1$d articles will download several Korean passages and questions in a row. Continue?</string>
+    <string name="create_batch_metered_confirm">Generate</string>
+    <string name="create_batch_summary_title">OFFLINE PACK READY</string>
+    <string name="create_batch_summary_partial_title">PARTIAL PACK SAVED</string>
+    <string name="create_batch_summary_cancelled_title">GENERATION STOPPED</string>
+    <plurals name="create_batch_summary_saved">
+        <item quantity="one">%1$d of %2$d article saved for offline reading.</item>
+        <item quantity="other">%1$d of %2$d articles saved for offline reading.</item>
+    </plurals>
+    <string name="create_batch_open_next">Open Next</string>
+    <string name="create_batch_done">Done</string>
+    <string name="home_offline_queue_eyebrow">OFFLINE QUEUE</string>
+    <plurals name="home_offline_queue_title">
+        <item quantity="one">Offline Queue · %1$d ready</item>
+        <item quantity="other">Offline Queue · %1$d ready</item>
+    </plurals>
+    <string name="home_offline_queue_tap_hint">Tap to read offline</string>
 </resources>

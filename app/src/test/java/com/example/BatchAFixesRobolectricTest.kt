@@ -82,22 +82,28 @@ class BatchAFixesRobolectricTest {
 
     @Test
     fun `thinkingConfigForModel sends model-appropriate config and omits unsupported models`() {
-        val gemini3 = GeminiApiClient.thinkingConfigForModel("gemini-3-flash-preview")
-        assertEquals("LOW", gemini3?.thinkingLevel)
+        val gemini3 = GeminiApiClient.thinkingConfigForModel(
+            "gemini-3.8-flash",
+            GeminiThinkingConfig(thinkingLevel = "low")
+        )
+        assertEquals("low", gemini3?.thinkingLevel)
         assertNull(gemini3?.thinkingBudget)
 
-        val gemini25Flash = GeminiApiClient.thinkingConfigForModel("gemini-2.5-flash")
-        assertNull(gemini25Flash?.thinkingLevel)
-        assertNotNull(gemini25Flash?.thinkingBudget)
-        assertTrue((gemini25Flash?.thinkingBudget ?: 0) > 0)
+        val gemini4 = GeminiApiClient.thinkingConfigForModel(
+            "gemini-4-hydrogen",
+            GeminiThinkingConfig(thinkingLevel = "minimal")
+        )
+        assertEquals("minimal", gemini4?.thinkingLevel)
+        assertNull(gemini4?.thinkingBudget)
 
-        assertNull(GeminiApiClient.thinkingConfigForModel("gemini-2.5-flash-lite"))
-        assertNull(GeminiApiClient.thinkingConfigForModel("gemini-2.0-flash"))
-        assertNull(GeminiApiClient.thinkingConfigForModel("unknown-model"))
+        assertNull(GeminiApiClient.thinkingConfigForModel("gemini-2.5-flash", GeminiThinkingConfig(thinkingLevel = "low")))
+        assertNull(GeminiApiClient.thinkingConfigForModel("gemini-2.5-flash-lite", GeminiThinkingConfig(thinkingLevel = "low")))
+        assertNull(GeminiApiClient.thinkingConfigForModel("gemini-2.0-flash", GeminiThinkingConfig(thinkingLevel = "low")))
+        assertNull(GeminiApiClient.thinkingConfigForModel("unknown-model", GeminiThinkingConfig(thinkingLevel = "low")))
     }
 
     @Test
-    fun `Agent 1 falls back on HTTP 400 when thinkingConfig was sent and strips thinkingConfig on retry`() = runBlocking {
+    fun `Agent 1 retries same model once without thinkingConfig on HTTP 400`() = runBlocking {
         val recordedThinking = mutableListOf<Pair<String, GeminiThinkingConfig?>>()
         val fakeService = object : GeminiApiService {
             override suspend fun generateContent(
@@ -106,12 +112,13 @@ class BatchAFixesRobolectricTest {
                 request: GeminiGenerateRequest
             ): Response<GeminiGenerateResponse> {
                 recordedThinking.add(model to request.generationConfig?.thinkingConfig)
-                return when (model) {
-                    "gemini-2.5-flash" -> Response.error(
+                return if (model == "gemini-3.8-flash" && request.generationConfig?.thinkingConfig != null) {
+                    Response.error(
                         400,
                         "Unknown field thinkingConfig".toResponseBody("application/json".toMediaType())
                     )
-                    "gemini-2.5-flash-lite" -> Response.success(
+                } else {
+                    Response.success(
                         GeminiGenerateResponse(
                             candidates = listOf(
                                 GeminiCandidate(
@@ -122,7 +129,6 @@ class BatchAFixesRobolectricTest {
                             )
                         )
                     )
-                    else -> error("Unexpected model $model")
                 }
             }
         }
@@ -135,9 +141,9 @@ class BatchAFixesRobolectricTest {
         client.generateTopikReading(topic = "문화", level = TopikLevel.LEVEL_3)
 
         assertEquals(2, recordedThinking.size)
-        assertEquals("gemini-2.5-flash", recordedThinking[0].first)
-        assertNotNull(recordedThinking[0].second?.thinkingBudget)
-        assertEquals("gemini-2.5-flash-lite", recordedThinking[1].first)
+        assertEquals("gemini-3.8-flash", recordedThinking[0].first)
+        assertEquals("low", recordedThinking[0].second?.thinkingLevel)
+        assertEquals("gemini-3.8-flash", recordedThinking[1].first)
         assertNull(recordedThinking[1].second)
     }
 

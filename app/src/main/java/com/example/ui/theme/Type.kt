@@ -30,8 +30,6 @@ val InterFontFamily = FontFamily(
 val DmSansFontFamily: FontFamily = InterFontFamily
 
 val CyrillicSlabDisplayFontFamily = FontFamily(
-    Font(R.font.roboto_slab, FontWeight.Normal),
-    Font(R.font.roboto_slab_semibold, FontWeight.SemiBold),
     Font(R.font.roboto_slab_bold, FontWeight.Bold)
 )
 

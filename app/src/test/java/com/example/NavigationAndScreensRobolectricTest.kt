@@ -449,12 +449,12 @@ class NavigationAndScreensRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = TopikDataLocator.provideDatabase(context)
         val now = System.currentTimeMillis()
-        val todayEpochDay = com.example.ui.common.LocalDayUtil.epochDayFromTimestamp(now)
+        val todayEpochDay = com.example.ui.common.LocalDayUtil.studyDayEpochDay(now)
         val twoDaysAgoEpochDay = todayEpochDay - 2L
         val oneDayAgoEpochDay = todayEpochDay - 1L
 
-        val todayTimestamp = com.example.ui.common.LocalDayUtil.dayRangeMillis(todayEpochDay).second - 1_000L
-        val twoDaysAgoTimestamp = com.example.ui.common.LocalDayUtil.dayRangeMillis(twoDaysAgoEpochDay).first + 3_600_000L
+        val todayTimestamp = com.example.ui.common.LocalDayUtil.studyDayRangeMillis(todayEpochDay).second - 1_000L
+        val twoDaysAgoTimestamp = com.example.ui.common.LocalDayUtil.studyDayRangeMillis(twoDaysAgoEpochDay).first + 3_600_000L
 
         val todayReadingId = "cal-filter-today"
         val olderReadingId = "cal-filter-two-days-ago"

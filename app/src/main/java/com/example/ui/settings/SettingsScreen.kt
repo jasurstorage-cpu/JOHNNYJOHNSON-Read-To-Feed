@@ -204,7 +204,9 @@ fun SettingsScreen(
     }
 
     val is24HourFormat = DateFormat.is24HourFormat(context)
-    val formattedReminderTime = remember(reminderPrefs.hour, reminderPrefs.minute, appLanguage, is24HourFormat) {
+    val amFallback = stringResource(R.string.settings_time_am)
+    val pmFallback = stringResource(R.string.settings_time_pm)
+    val formattedReminderTime = remember(reminderPrefs.hour, reminderPrefs.minute, appLanguage, is24HourFormat, amFallback, pmFallback) {
         if (is24HourFormat) {
             String.format(Locale.US, "%02d:%02d", reminderPrefs.hour.coerceIn(0, 23), reminderPrefs.minute.coerceIn(0, 59))
         } else {
@@ -215,7 +217,7 @@ fun SettingsScreen(
                 else -> h
             }
             val amPmStrings = DateFormatSymbols.getInstance(Locale.forLanguageTag(appLanguage.tag)).amPmStrings
-            val suffix = if (hour24 < 12) amPmStrings.getOrElse(0) { "AM" } else amPmStrings.getOrElse(1) { "PM" }
+            val suffix = if (hour24 < 12) amPmStrings.getOrElse(0) { amFallback } else amPmStrings.getOrElse(1) { pmFallback }
             String.format(Locale.US, "%d:%02d %s", displayHour, minute, suffix)
         }
     }
@@ -1360,9 +1362,11 @@ fun SettingsScreen(
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val amFallback = stringResource(R.string.settings_time_am)
+                                val pmFallback = stringResource(R.string.settings_time_pm)
                                 listOf(
-                                    false to amPmLabels.getOrElse(0) { "AM" },
-                                    true to amPmLabels.getOrElse(1) { "PM" }
+                                    false to amPmLabels.getOrElse(0) { amFallback },
+                                    true to amPmLabels.getOrElse(1) { pmFallback }
                                 ).forEach { (pmFlag, label) ->
                                     val selected = isPm == pmFlag
                                     ReedSurface(
@@ -1538,6 +1542,12 @@ private fun ApiKeySection(
         }
     }
 
+    LaunchedEffect(showSavedFeedback) {
+        if (showSavedFeedback) {
+            hasUserEdited = false
+        }
+    }
+
     SettingsSectionGroup(
         title = stringResource(R.string.settings_ai_section)
     ) {
@@ -1611,7 +1621,6 @@ private fun ApiKeySection(
 
                 ReedButton(
                     onClick = {
-                        hasUserEdited = false
                         onSaveApiKey(apiKeyInput)
                     },
                     shape = CircleShape,

@@ -1,5 +1,8 @@
 package com.example.ui.common
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +25,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,14 +46,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.ui.theme.EditorialEaseOut
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIcons
+import com.example.ui.theme.ReedMotionDuration
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.reedMinTouchTarget
+import kotlinx.coroutines.launch
 
 @Composable
 @ReadOnlyComposable
@@ -107,14 +116,40 @@ fun EditorialFilterChip(
 ) {
     val colors = ReedTheme.colors
     val gold = festiveGoldColor()
+    val reducedMotion = LocalReducedMotion.current
+    val tabSpec = tween<Color>(
+        durationMillis = if (reducedMotion) 0 else ReedMotionDuration.TAB,
+        easing = EditorialEaseOut
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) colors.accentDark else colors.surface,
+        animationSpec = tabSpec,
+        label = "filter_chip_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.accentDark else colors.cardBorder,
+        animationSpec = tabSpec,
+        label = "filter_chip_border"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) colors.onAccentDark else colors.textPrimary,
+        animationSpec = tabSpec,
+        label = "filter_chip_text"
+    )
+    val pinTint by animateColorAsState(
+        targetValue = if (selected) colors.onAccentDark else gold,
+        animationSpec = tabSpec,
+        label = "filter_chip_pin"
+    )
     ReedSurface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) colors.accentDark else colors.surface,
+        color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) colors.accentDark else colors.cardBorder
+            color = borderColor
         ),
+        pressScale = 0.97f,
         modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
@@ -128,7 +163,7 @@ fun EditorialFilterChip(
                 ReedIcon(
                     imageVector = ReedIcons.PushPinFilled,
                     contentDescription = null,
-                    tint = if (selected) colors.onAccentDark else gold,
+                    tint = pinTint,
                     modifier = Modifier.size(13.dp)
                 )
             }
@@ -137,7 +172,7 @@ fun EditorialFilterChip(
                 style = ReedTheme.typography.labelMedium.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                 ),
-                color = if (selected) colors.onAccentDark else colors.textPrimary,
+                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -156,6 +191,29 @@ fun DeleteArticleConfirmationDialog(
     val colors = ReedTheme.colors
     val dangerColor = editorialDangerColor()
     val onDangerColor = editorialOnDangerColor()
+    val reducedMotion = LocalReducedMotion.current
+    val backdropAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val cardProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            backdropAlpha.snapTo(1f)
+            cardProgress.snapTo(1f)
+        } else {
+            launch {
+                backdropAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(ReedMotionDuration.DIALOG_BACKDROP, easing = EditorialEaseOut)
+                )
+            }
+            launch {
+                cardProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(ReedMotionDuration.DIALOG_CARD, easing = EditorialEaseOut)
+                )
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -165,6 +223,7 @@ fun DeleteArticleConfirmationDialog(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = backdropAlpha.value }
                 .background(colors.scrim)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -181,6 +240,13 @@ fun DeleteArticleConfirmationDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)
+                    .graphicsLayer {
+                        val p = cardProgress.value
+                        val scale = 0.96f + 0.04f * p
+                        alpha = p
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

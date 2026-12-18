@@ -105,13 +105,18 @@ class SessionReviewViewModel(
             val needsExplanations = questions.any { it.explanation.isBlank() }
             val needsAgent2 = (needsExplanations && questions.isNotEmpty()) || untranslated.isNotEmpty()
 
+            val unavailableClient = needsAgent2 && geminiApiClient == null
             _uiState.update {
                 it.copy(
                     isInitialLoading = false,
                     isAnalyzingSession = needsAgent2 && geminiApiClient != null,
                     isEnrichingVocabulary = untranslated.isNotEmpty() && geminiApiClient != null,
-                    canRetryAnalysis = false,
-                    analysisErrorMessage = null,
+                    canRetryAnalysis = unavailableClient,
+                    analysisErrorMessage = if (unavailableClient) {
+                        "Analysis service is unavailable. Please configure your API key in Settings and retry."
+                    } else {
+                        null
+                    },
                     readingTitle = aggregate?.reading?.title.orEmpty(),
                     questions = questions,
                     selectedAnswers = selectedAnswers,
@@ -134,7 +139,17 @@ class SessionReviewViewModel(
         selectedAnswers: Map<String, Int>,
         untranslated: List<Vocabulary>
     ) {
-        val client = geminiApiClient ?: return
+        val client = geminiApiClient ?: run {
+            _uiState.update {
+                it.copy(
+                    isAnalyzingSession = false,
+                    isEnrichingVocabulary = false,
+                    canRetryAnalysis = true,
+                    analysisErrorMessage = "Analysis service is unavailable. Please configure your API key in Settings and retry."
+                )
+            }
+            return
+        }
         if (questions.isEmpty() && untranslated.isEmpty()) return
 
         _uiState.update {
@@ -236,11 +251,14 @@ class SessionReviewViewModel(
                 ).first()
 
                 val stillMissingExplanations = updatedQuestions.any { it.explanation.isBlank() }
+                val stillMissingTranslations = updatedVocab.any {
+                    it.translationStatus == TranslationStatus.NotTranslated || it.translation.isBlank()
+                }
                 _uiState.update {
                     it.copy(
                         isAnalyzingSession = false,
                         isEnrichingVocabulary = false,
-                        canRetryAnalysis = stillMissingExplanations,
+                        canRetryAnalysis = stillMissingExplanations || stillMissingTranslations,
                         analysisErrorMessage = null,
                         questions = updatedQuestions,
                         sessionVocabulary = updatedVocab

@@ -492,6 +492,23 @@ object StudyProgressCalculator {
         )
     }
 
+    private fun cookieNounForCount(count: Int, language: AppLanguage): String {
+        val n = count.coerceAtLeast(0)
+        return when (language) {
+            AppLanguage.ENGLISH -> if (n == 1) "cookie" else "cookies"
+            AppLanguage.RUSSIAN -> {
+                val mod100 = n % 100
+                val mod10 = n % 10
+                when {
+                    mod100 in 11..14 -> "печенек"
+                    mod10 == 1 -> "печенька"
+                    mod10 in 2..4 -> "печеньки"
+                    else -> "печенек"
+                }
+            }
+        }
+    }
+
     fun formatStageCookieProgress(
         totalCookies: Int,
         stage: RabbitGrowthStage,
@@ -511,16 +528,14 @@ object StudyProgressCalculator {
                 StageGateLevel.TOPIK_5_6 -> "5–6급"
             }
             return when (language) {
-                AppLanguage.ENGLISH -> "$safe cookies · gate pending"
+                AppLanguage.ENGLISH -> "$safe ${cookieNounForCount(safe, language)} · gate pending"
                 AppLanguage.RUSSIAN -> "$safe печ. · нужен тест $gateTag"
             }
         }
+        val targetCount = end ?: RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies
         val target = end?.toString()
             ?: "${RabbitGrowthStage.STAGE_5_MOONLIGHT_ARCHIVIST.startCookies}+"
-        return when (language) {
-            AppLanguage.ENGLISH -> "$safe / $target cookies"
-            AppLanguage.RUSSIAN -> "$safe / $target печенек"
-        }
+        return "$safe / $target ${cookieNounForCount(targetCount, language)}"
     }
 
     fun formatWeeklyCookieLabel(
@@ -529,10 +544,7 @@ object StudyProgressCalculator {
         target: Int = WEEKLY_COOKIE_TARGET
     ): String {
         val safe = weeklyCookies.coerceAtLeast(0)
-        return when (language) {
-            AppLanguage.ENGLISH -> "$safe / $target cookies"
-            AppLanguage.RUSSIAN -> "$safe / $target печенек"
-        }
+        return "$safe / $target ${cookieNounForCount(target, language)}"
     }
 
     fun formatQuizBonusBadge(bonusCookies: Int): String {

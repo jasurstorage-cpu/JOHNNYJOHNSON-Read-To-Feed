@@ -12,7 +12,7 @@
     </item>
     <item
         android:bottom="4dp"
-        android:left="2dp"
+        android:left="0dp"
         android:right="4dp"
         android:top="4dp">
         <shape android:shape="rectangle">
@@ -25,6 +25,17 @@
                 android:bottomRightRadius="12dp"
                 android:topLeftRadius="0dp"
                 android:topRightRadius="12dp" />
+        </shape>
+    </item>
+    <!-- Hide the left vertical border segment next to the dashed perforation seam -->
+    <item
+        android:bottom="5dp"
+        android:gravity="left|fill_vertical"
+        android:left="0dp"
+        android:top="5dp"
+        android:width="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FF1E1B18" />
         </shape>
     </item>
 </layer-list>

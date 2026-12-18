@@ -5,9 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.VisibleForTesting
+import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.ui.theme.AppTheme
@@ -35,7 +37,11 @@ object ReadToFeedWidgetUpdater {
     private const val REQ_CODE_WIDE_CREATE = 4102
     private const val REQ_CODE_COMPACT_HOME = 4201
 
-    private val exceptionHandler = CoroutineExceptionHandler { _, _ -> }
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        if (BuildConfig.DEBUG) {
+            Log.w("ReadToFeedWidget", "Widget refresh failed", throwable)
+        }
+    }
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val refreshMutex = Mutex()
 
@@ -203,6 +209,11 @@ object ReadToFeedWidgetUpdater {
             R.id.widget_compact_flame,
             "setColorFilter",
             if (isDark) COLOR_GOLD else COLOR_GOLD_DARK_MODE_ACCENT
+        )
+        views.setInt(
+            R.id.widget_compact_flame,
+            "setImageAlpha",
+            if (model.streakDays == 0) 89 else 255
         )
         views.setInt(
             R.id.widget_compact_pine_sprig,

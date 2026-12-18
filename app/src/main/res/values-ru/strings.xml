@@ -75,6 +75,18 @@
         <item quantity="many">%1$s печенек</item>
         <item quantity="other">%1$s печенек</item>
     </plurals>
+    <plurals name="cookie_jar_stage_progress_cookies">
+        <item quantity="one">%1$d / %2$s печенька</item>
+        <item quantity="few">%1$d / %2$s печеньки</item>
+        <item quantity="many">%1$d / %2$s печенек</item>
+        <item quantity="other">%1$d / %2$s печенек</item>
+    </plurals>
+    <plurals name="cookie_jar_stage_progress_gated">
+        <item quantity="one">%1$d печ. · нужен тест %2$s</item>
+        <item quantity="few">%1$d печ. · нужен тест %2$s</item>
+        <item quantity="many">%1$d печ. · нужен тест %2$s</item>
+        <item quantity="other">%1$d печ. · нужен тест %2$s</item>
+    </plurals>
     <string name="cookie_jar_how_it_works_title">Как это работает</string>
     <string name="cookie_jar_gate_hint_4plus">Пройдите ещё %1$d ст. TOPIK 4+ (≥6/10), чтобы открыть Хранителя полей</string>
     <string name="cookie_jar_gate_hint_56">Пройдите ещё %1$d ст. TOPIK 5–6 (≥6/10), чтобы открыть Лунного архивариуса</string>
@@ -129,6 +141,8 @@
     <string name="settings_time_picker_title">Выберите время</string>
     <string name="settings_time_picker_confirm">Сохранить</string>
     <string name="settings_time_picker_cancel">Отмена</string>
+    <string name="settings_time_am">ДП</string>
+    <string name="settings_time_pm">ПП</string>
     <string name="settings_ai_section">НАСТРОЙКИ ИИ</string>
     <string name="settings_ai_description">Настройка ключа Gemini API для прямых клиентских запросов.</string>
     <string name="settings_api_key_placeholder">Введите ключ Gemini API</string>
@@ -300,7 +314,7 @@
     <string name="onboarding_step_label">ШАГ %1$d ИЗ %2$d</string>
     <string name="onboarding_language_title">Выберите язык</string>
     <string name="onboarding_language_subtitle">Интерфейс, настройки и подсказки сразу переключатся на выбранный язык.</string>
-    <string name="onboarding_language_en_desc">Interface and explanations in English</string>
+    <string name="onboarding_language_en_desc">Интерфейс и пояснения на английском</string>
     <string name="onboarding_language_ru_desc">Интерфейс и пояснения на русском</string>
     <string name="onboarding_continue_cta">Продолжить</string>
     <string name="onboarding_apikey_title">Подключите API-ключ</string>
@@ -632,4 +646,39 @@
     <string name="widget_ticket_stage_label">ЭТАП %1$d</string>
     <string name="widget_ticket_read_cta">Читать →</string>
     <string name="widget_ticket_index">STG %1$02d // %2$d</string>
+
+    <!-- Офлайн-очередь статей -->
+    <string name="create_offline_pack_label">ОФЛАЙН-ПАКЕТ</string>
+    <string name="create_offline_pack_slots">%1$d / %2$d в очереди</string>
+    <string name="create_offline_pack_full">Очередь заполнена (5 / 5). Прочитайте статью из очереди, чтобы создать новые.</string>
+    <string name="create_offline_pack_hint">Подбирает разные темы TOPIK II и сохраняет каждую статью сразу после генерации.</string>
+    <plurals name="create_generate_pack_cta">
+        <item quantity="one">Создать %1$d статью</item>
+        <item quantity="few">Создать %1$d статьи</item>
+        <item quantity="many">Создать %1$d статей</item>
+        <item quantity="other">Создать %1$d статей</item>
+    </plurals>
+    <string name="create_batch_preparing">Готовим %1$d / %2$d…</string>
+    <string name="create_batch_metered_title">МОБИЛЬНЫЙ ИНТЕРНЕТ</string>
+    <string name="create_batch_metered_message">Сейчас используется лимитное подключение. Создание %1$d статей подряд потратит больше трафика. Продолжить?</string>
+    <string name="create_batch_metered_confirm">Создать</string>
+    <string name="create_batch_summary_title">ОФЛАЙН-ПАКЕТ ГОТОВ</string>
+    <string name="create_batch_summary_partial_title">СОХРАНЕНА ЧАСТЬ ПАКЕТА</string>
+    <string name="create_batch_summary_cancelled_title">ГЕНЕРАЦИЯ ОСТАНОВЛЕНА</string>
+    <plurals name="create_batch_summary_saved">
+        <item quantity="one">%1$d из %2$d статьи сохранена для чтения офлайн.</item>
+        <item quantity="few">%1$d из %2$d статей сохранены для чтения офлайн.</item>
+        <item quantity="many">%1$d из %2$d статей сохранено для чтения офлайн.</item>
+        <item quantity="other">%1$d из %2$d статей сохранено для чтения офлайн.</item>
+    </plurals>
+    <string name="create_batch_open_next">Открыть следующую</string>
+    <string name="create_batch_done">Готово</string>
+    <string name="home_offline_queue_eyebrow">ОФЛАЙН-ОЧЕРЕДЬ</string>
+    <plurals name="home_offline_queue_title">
+        <item quantity="one">Офлайн-очередь · %1$d готово</item>
+        <item quantity="few">Офлайн-очередь · %1$d готово</item>
+        <item quantity="many">Офлайн-очередь · %1$d готово</item>
+        <item quantity="other">Офлайн-очередь · %1$d готово</item>
+    </plurals>
+    <string name="home_offline_queue_tap_hint">Нажмите, чтобы читать офлайн</string>
 </resources>

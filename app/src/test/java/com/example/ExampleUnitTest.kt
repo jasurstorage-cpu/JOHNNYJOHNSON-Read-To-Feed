@@ -1120,7 +1120,7 @@ class ExampleUnitTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF0D0B0A), charcoal.surface)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFE8E0CC), charcoal.textPrimary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFE8E0CC), charcoal.borderStrong)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF9E9587), charcoal.textSecondary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFACA395), charcoal.textSecondary)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.surfaceSoft)
         org.junit.Assert.assertNotEquals(charcoal.accentDark, charcoal.sheetOptionSurface)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3A332C), charcoal.progressTrack)

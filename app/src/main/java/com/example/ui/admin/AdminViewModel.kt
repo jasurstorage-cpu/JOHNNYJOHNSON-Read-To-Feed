@@ -16,6 +16,7 @@ import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.data.remote.firebase.NewYearEventConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.data.remote.firebase.WeeklyChallengeConfig
+import com.example.ui.common.LocalDayUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -271,7 +272,7 @@ class AdminViewModel(
         val state = _uiState.value
         if (state.isSavingUpdate) return
         val minVersion = state.updateMinVersionCodeText.trim().toIntOrNull()
-        if (minVersion == null || minVersion < 0) {
+        if (minVersion == null || minVersion < 0 || (state.updateEnabled && minVersion == 0)) {
             _uiState.update {
                 it.copy(
                     updateVersionError = true,
@@ -350,7 +351,11 @@ class AdminViewModel(
         val state = _uiState.value
         if (state.isSavingChallenge) return
         val parsedTarget = state.challengeTargetCookiesText.trim().toIntOrNull()
-        if (parsedTarget == null || parsedTarget < WeeklyChallengeConfig.MIN_TARGET_COOKIES) {
+        if (
+            parsedTarget == null ||
+            parsedTarget < WeeklyChallengeConfig.MIN_TARGET_COOKIES ||
+            parsedTarget > WeeklyChallengeConfig.MAX_TARGET_COOKIES
+        ) {
             _uiState.update {
                 it.copy(
                     challengeTargetError = true,
@@ -429,7 +434,11 @@ class AdminViewModel(
             return
         }
         val parsedTarget = state.nyEventTargetCookiesText.trim().toIntOrNull()
-        if (parsedTarget == null || parsedTarget < NewYearEventConfig.MIN_TARGET_COOKIES) {
+        if (
+            parsedTarget == null ||
+            parsedTarget < NewYearEventConfig.MIN_TARGET_COOKIES ||
+            parsedTarget > NewYearEventConfig.MAX_TARGET_COOKIES
+        ) {
             _uiState.update {
                 it.copy(
                     nyEventTargetError = true,
@@ -562,13 +571,16 @@ class AdminViewModel(
                     streakDays = safeStreak
                 )
                 if (result.isSuccess) {
+                    val now = clockMillis()
+                    val currentWeekId = LocalDayUtil.studyIsoWeekId(now)
                     transformReader(uid) { rec ->
                         rec.copy(
                             entry = rec.entry.copy(
                                 weeklyCookies = safeWeekly,
                                 totalCookies = safeTotal,
                                 streakDays = safeStreak,
-                                updatedAt = clockMillis()
+                                weekId = currentWeekId,
+                                updatedAt = now
                             )
                         )
                     }
@@ -758,6 +770,7 @@ class AdminViewModel(
     }
 
     private fun recalculateSummary(readers: List<AdminReaderRecord>): AdminDashboardSummary {
+        val currentWeekId = LocalDayUtil.studyIsoWeekId(clockMillis())
         var active = 0
         var weeklyTotal = 0
         var totalCount = 0
@@ -767,9 +780,11 @@ class AdminViewModel(
             } else if (!rec.isBanned) {
                 totalCount += 1
             }
-            val cookies = rec.entry.weeklyCookies.coerceAtLeast(0)
-            if (cookies > 0) active += 1
-            weeklyTotal += cookies
+            if (rec.entry.weekId == currentWeekId) {
+                val cookies = rec.entry.weeklyCookies.coerceAtLeast(0)
+                if (cookies > 0) active += 1
+                weeklyTotal += cookies
+            }
         }
         return AdminDashboardSummary(
             totalUsers = totalCount,

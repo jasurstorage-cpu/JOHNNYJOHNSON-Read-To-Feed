@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -89,14 +90,27 @@ fun ReedSurface(
     shape: Shape = RectangleShape,
     color: Color = ReedTheme.colors.surface,
     border: BorderStroke? = null,
+    pressScale: Float = 0.985f,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier
+            .reedPressScale(
+                interactionSource = interactionSource,
+                enabled = enabled && pressScale < 1f,
+                pressedScale = pressScale
+            )
             .clip(shape)
             .background(color = color, shape = shape)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            ),
         content = content
     )
 }
@@ -204,6 +218,7 @@ fun ReedButton(
         shape = shape,
         color = bgColor,
         border = border,
+        pressScale = 0.97f,
         modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
@@ -226,11 +241,23 @@ fun ReedTextButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .reedPressScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                pressedScale = 0.97f
+            )
             .clip(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(contentPadding),
         contentAlignment = Alignment.Center
     ) {
@@ -349,11 +376,12 @@ fun ReedTextField(
         keyboardActions = keyboardActions,
         modifier = modifier.onFocusChanged { isFocused = it.isFocused },
         decorationBox = { innerTextField ->
-            val verticalPadding = if (singleLine && trailingIcon != null) 2.dp else 10.dp
+            val verticalPadding = 10.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clip(shape)
                     .background(containerColor, shape)
                     .border(
                         width = if (isFocused) 1.5.dp else 1.dp,
@@ -448,27 +476,30 @@ fun ReedLinearProgressIndicator(
     Canvas(modifier = modifier) {
         val strokePx = size.height
         val y = size.height / 2f
+        val capInset = (strokePx / 2f).coerceAtMost(size.width / 2f)
+        val usableWidth = (size.width - capInset * 2f).coerceAtLeast(0f)
         drawLine(
             color = trackColor,
-            start = Offset(0f, y),
-            end = Offset(size.width, y),
+            start = Offset(capInset, y),
+            end = Offset(size.width - capInset, y),
             strokeWidth = strokePx,
             cap = StrokeCap.Round
         )
         if (progress != null) {
             val fraction = progress().coerceIn(0f, 1f)
             if (fraction > 0f) {
+                val endX = capInset + usableWidth * fraction
                 drawLine(
                     color = color,
-                    start = Offset(0f, y),
-                    end = Offset(size.width * fraction, y),
+                    start = Offset(capInset, y),
+                    end = Offset(endX, y),
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round
                 )
             }
         } else {
-            val startX = (indeterminateOffset * size.width).coerceIn(0f, size.width)
-            val endX = ((indeterminateOffset + 0.35f) * size.width).coerceIn(0f, size.width)
+            val startX = capInset + (indeterminateOffset.coerceIn(0f, 1f) * usableWidth)
+            val endX = capInset + ((indeterminateOffset + 0.35f).coerceIn(0f, 1f) * usableWidth)
             if (endX > startX) {
                 drawLine(
                     color = color,

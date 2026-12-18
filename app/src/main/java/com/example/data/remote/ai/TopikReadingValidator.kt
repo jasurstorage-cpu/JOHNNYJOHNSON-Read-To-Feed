@@ -37,20 +37,17 @@ class TopikReadingValidator(
             val readingId = "reading-${UUID.randomUUID()}"
             val now = System.currentTimeMillis()
 
-            val resolvedLevel = if (payload.level.isBlank()) {
-                requestedLevel
-            } else {
-                val trimmedLevel = payload.level.trim()
-                val normalizedLevel = trimmedLevel.replace('-', '–')
-                val matchedLevel = TopikLevel.entries.firstOrNull {
-                    it.displayName.equals(normalizedLevel, ignoreCase = true) ||
-                        it.name.equals(trimmedLevel, ignoreCase = true)
-                } ?: throw IllegalArgumentException("Unrecognized TOPIK level: '${payload.level}'")
-                require(matchedLevel == requestedLevel) {
-                    "Generated level '${payload.level}' does not match requested level '${requestedLevel.displayName}'"
-                }
-                matchedLevel
+            require(payload.level.isNotBlank()) { "Generated level is blank" }
+            val trimmedLevel = payload.level.trim()
+            val normalizedLevel = trimmedLevel.replace('-', '–')
+            val matchedLevel = TopikLevel.entries.firstOrNull {
+                it.displayName.equals(normalizedLevel, ignoreCase = true) ||
+                    it.name.equals(trimmedLevel, ignoreCase = true)
+            } ?: throw IllegalArgumentException("Unrecognized TOPIK level: '${payload.level}'")
+            require(matchedLevel == requestedLevel) {
+                "Generated level '${payload.level}' does not match requested level '${requestedLevel.displayName}'"
             }
+            val resolvedLevel = matchedLevel
 
             val reading = Reading(
                 id = readingId,
@@ -136,6 +133,42 @@ class TopikReadingValidator(
         if (trimmed.endsWith("```")) {
             trimmed = trimmed.removeSuffix("```")
         }
-        return trimmed.trim()
+        trimmed = trimmed.trim()
+        val extracted = extractOutermostJsonObject(trimmed)
+        return extracted ?: trimmed
+    }
+
+    private fun extractOutermostJsonObject(text: String): String? {
+        val start = text.indexOf('{')
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escape = false
+        for (i in start until text.length) {
+            val ch = text[i]
+            if (escape) {
+                escape = false
+                continue
+            }
+            if (ch == '\\' && inString) {
+                escape = true
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (ch == '{') {
+                    depth++
+                } else if (ch == '}') {
+                    depth--
+                    if (depth == 0) {
+                        return text.substring(start, i + 1)
+                    }
+                }
+            }
+        }
+        return null
     }
 }

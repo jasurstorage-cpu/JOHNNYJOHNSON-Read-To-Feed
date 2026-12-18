@@ -1,11 +1,11 @@
 package com.example.data.remote.dto
 
-import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiGenerateResponse(
-    @Json(name = "candidates") val candidates: List<GeminiCandidate>? = null
+    @SerialName("candidates") val candidates: List<GeminiCandidate>? = null
 ) {
     fun firstAnswerText(): String? {
         return candidates
@@ -17,18 +17,18 @@ data class GeminiGenerateResponse(
     }
 }
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiCandidate(
-    @Json(name = "content") val content: GeminiContentResponse? = null
+    @SerialName("content") val content: GeminiContentResponse? = null
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiContentResponse(
-    @Json(name = "parts") val parts: List<GeminiPartResponse>? = null
+    @SerialName("parts") val parts: List<GeminiPartResponse>? = null
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiPartResponse(
-    @Json(name = "text") val text: String? = null,
-    @Json(name = "thought") val thought: Boolean? = null
+    @SerialName("text") val text: String? = null,
+    @SerialName("thought") val thought: Boolean? = null
 )

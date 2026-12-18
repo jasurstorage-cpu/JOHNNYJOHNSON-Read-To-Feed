@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -147,7 +148,7 @@ fun ReaderQuizScreen(
     val selectionState = rememberSaveable(currentReadingId, saver = ReaderSelectionState.Saver) {
         ReaderSelectionState()
     }
-    var activeSessionSeconds by remember(currentReadingId, initialSessionSeconds) {
+    var activeSessionSeconds by rememberSaveable(currentReadingId, initialSessionSeconds) {
         mutableLongStateOf(initialSessionSeconds.coerceAtLeast(0L))
     }
     val studyTracker = rememberStudySessionTracker(
@@ -187,7 +188,12 @@ fun ReaderQuizScreen(
         val density = LocalDensity.current
         val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val hasActiveQuestion = (uiState as? ReaderUiState.Success)?.currentQuestion != null
-        val handleHeight = if (hasActiveQuestion) 136.dp else 56.dp
+        val fontScaleExtra = ((density.fontScale - 1f).coerceAtLeast(0f) * 48f).dp
+        val handleHeight = if (hasActiveQuestion) {
+            140.dp + fontScaleExtra
+        } else {
+            56.dp + (fontScaleExtra * 0.4f)
+        }
         val collapsedSheetHeight = handleHeight + navBarBottomPadding
         val expandedSheetHeight = (maxHeight * 0.60f).coerceAtLeast(collapsedSheetHeight + 240.dp)
         val maxTranslationPx = with(density) {
@@ -293,14 +299,25 @@ fun ReaderQuizScreen(
                             )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
+                        val topBarScrollState = rememberScrollState()
+                        val showLeftFade by remember {
+                            derivedStateOf { topBarScrollState.canScrollBackward }
+                        }
+                        val showRightFade by remember {
+                            derivedStateOf { topBarScrollState.canScrollForward }
+                        }
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(start = 6.dp)
-                                .horizontalScroll(rememberScrollState())
                         ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(topBarScrollState)
+                            ) {
                             ReaderStopwatchChip(
                                 secondsProvider = { activeSessionSeconds },
                                 modifier = Modifier.testTag("reader_live_stopwatch")
@@ -381,6 +398,39 @@ fun ReaderQuizScreen(
                                     color = ReaderEditorialColors.Accent,
                                     maxLines = 1,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            }
+                            if (showLeftFade) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .width(18.dp)
+                                        .height(34.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    ReaderEditorialColors.Background,
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
+                            }
+                            if (showRightFade) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .width(18.dp)
+                                        .height(34.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    ReaderEditorialColors.Background
+                                                )
+                                            )
+                                        )
                                 )
                             }
                         }
@@ -467,7 +517,7 @@ fun ReaderQuizScreen(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
-                var isCompletingSession by remember(state.reading.id) { mutableStateOf(false) }
+                var isCompletingSession by rememberSaveable(state.reading.id) { mutableStateOf(false) }
 
                 // GPU-only translationY via graphicsLayer
                 QuizBottomSheet(
@@ -915,6 +965,8 @@ private fun SelectionBoundaryHandle(
     }
 
     var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var positionedOrigin by remember { mutableStateOf<IntOffset?>(null) }
+    val currentHandleOrigin by rememberUpdatedState(handleOrigin)
     val currentLayout by rememberUpdatedState(layout)
     val currentAnchorIndex by rememberUpdatedState(fixedAnchorIndex)
     val currentBox by rememberUpdatedState(box)
@@ -931,7 +983,10 @@ private fun SelectionBoundaryHandle(
         modifier = Modifier
             .offset { handleOrigin }
             .size(28.dp)
-            .onGloballyPositioned { handleCoordinates = it }
+            .onGloballyPositioned {
+                handleCoordinates = it
+                positionedOrigin = currentHandleOrigin
+            }
             .testTag(if (isStartHandle) "selection_handle_start" else "selection_handle_end")
             .pointerInput(paragraph, isStartHandle) {
                 var fallbackDragPosition = Offset.Zero
@@ -946,7 +1001,9 @@ private fun SelectionBoundaryHandle(
                         fallbackDragPosition = boxCenter
                         val textCoords = textBoxCoordinatesProvider()
                         val hCoords = handleCoordinates
+                        val hasFreshLayout = positionedOrigin == currentHandleOrigin
                         fingerOffsetFromCharCenter = if (
+                            hasFreshLayout &&
                             textCoords != null &&
                             hCoords != null &&
                             textCoords.isAttached &&
@@ -961,7 +1018,9 @@ private fun SelectionBoundaryHandle(
                         change.consume()
                         val textCoords = textBoxCoordinatesProvider()
                         val hCoords = handleCoordinates
+                        val hasFreshLayout = positionedOrigin == currentHandleOrigin
                         val dragPosition = if (
+                            hasFreshLayout &&
                             textCoords != null &&
                             hCoords != null &&
                             textCoords.isAttached &&

@@ -195,7 +195,7 @@ fun HistoryScreen(
                 }
             }
 
-            LaunchedEffect(shouldLoadMore) {
+            LaunchedEffect(shouldLoadMore, itemCount) {
                 if (shouldLoadMore) {
                     viewModel.loadNextPage()
                 }

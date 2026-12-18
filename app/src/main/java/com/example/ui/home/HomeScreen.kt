@@ -143,6 +143,7 @@ import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.buildFourPointStarGeometry
 import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.festiveGoldTextColor
 import com.example.ui.theme.isNewYearDecorEnabled
 import com.example.ui.theme.reedMinTouchTarget
 import kotlinx.coroutines.delay
@@ -175,6 +176,7 @@ fun HomeScreen(
     onCookieJarClick: () -> Unit = {},
     onLeaderboardClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
+    onOpenQueuedArticle: (String) -> Unit = {},
     isLeaderboardSignedIn: Boolean = false,
     isLeaderboardAuthInProgress: Boolean = false,
     onLeaderboardSignInClick: (Context) -> Unit = {}
@@ -351,6 +353,7 @@ fun HomeScreen(
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
+                        onOpenQueuedArticle = onOpenQueuedArticle,
                         onHistoryClick = onHistoryClick,
                         onLoadMore = viewModel::loadNextPage
                     )
@@ -371,6 +374,7 @@ fun HomeScreen(
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
+                        onOpenQueuedArticle = onOpenQueuedArticle,
                         onHistoryClick = onHistoryClick,
                         onLoadMore = viewModel::loadNextPage
                     )
@@ -455,6 +459,7 @@ private fun SplitEditorialHomeLayout(
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
+    onOpenQueuedArticle: (String) -> Unit,
     onHistoryClick: () -> Unit,
     onLoadMore: () -> Unit
 ) {
@@ -499,6 +504,7 @@ private fun SplitEditorialHomeLayout(
             onDismissAnnouncement = onDismissAnnouncement,
             onDismissUpdatePrompt = onDismissUpdatePrompt,
             onClaimNewYearReward = onClaimNewYearReward,
+            onOpenQueuedArticle = onOpenQueuedArticle,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -578,6 +584,7 @@ private fun CompactHomeLayout(
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
+    onOpenQueuedArticle: (String) -> Unit,
     onHistoryClick: () -> Unit,
     onLoadMore: () -> Unit
 ) {
@@ -635,6 +642,7 @@ private fun CompactHomeLayout(
                 onDismissAnnouncement = onDismissAnnouncement,
                 onDismissUpdatePrompt = onDismissUpdatePrompt,
                 onClaimNewYearReward = onClaimNewYearReward,
+                onOpenQueuedArticle = onOpenQueuedArticle,
                 onDaySelected = onDaySelected
             )
         }
@@ -691,6 +699,26 @@ private fun CompactHomeLayout(
                 }
             }
         }
+
+        val nextQueued = state.nextQueuedReading
+        if (state.unreadQueueCount > 0 && nextQueued != null) {
+            item(key = "compact_offline_queue", contentType = "offline_queue_card") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(WarmEditorialColors.SheetIvory)
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                ) {
+                    HomeOfflineQueueCard(
+                        queuedCount = state.unreadQueueCount,
+                        nextReading = nextQueued,
+                        isCompact = true,
+                        onClick = { onOpenQueuedArticle(nextQueued.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
     }
     }
 }
@@ -709,6 +737,7 @@ private fun ParchmentHeaderSection(
     onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
     onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
     onClaimNewYearReward: () -> Unit,
+    onOpenQueuedArticle: (String) -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -802,6 +831,164 @@ private fun ParchmentHeaderSection(
                     .padding(horizontal = 24.dp)
             )
         }
+
+        val nextQueued = state.nextQueuedReading
+        if (!isCompact && state.unreadQueueCount > 0 && nextQueued != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HomeOfflineQueueCard(
+                queuedCount = state.unreadQueueCount,
+                nextReading = nextQueued,
+                isCompact = false,
+                onClick = { onOpenQueuedArticle(nextQueued.id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun HomeOfflineQueueCard(
+    queuedCount: Int,
+    nextReading: ReadingSummary,
+    isCompact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ReedTheme.colors
+    ReedSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.borderStrong),
+        pressScale = 0.97f,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("home_offline_queue_card")
+    ) {
+        if (isCompact) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                ReedText(
+                    text = pluralStringResource(
+                        R.plurals.home_offline_queue_title,
+                        queuedCount,
+                        queuedCount
+                    ),
+                    style = ReedTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home_offline_queue_title")
+                )
+                ReedSurface(
+                    shape = CircleShape,
+                    color = colors.accentDark
+                ) {
+                    ReedText(
+                        text = nextReading.level.displayName,
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp
+                        ),
+                        color = colors.onAccentDark,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                ReedText(
+                    text = nextReading.title.ifBlank { nextReading.topic },
+                    style = ReedTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_offline_queue_next_title")
+                )
+                ReedIcon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = stringResource(R.string.home_offline_queue_tap_hint),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ReedText(
+                            text = pluralStringResource(
+                                R.plurals.home_offline_queue_title,
+                                queuedCount,
+                                queuedCount
+                            ),
+                            style = ReedTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("home_offline_queue_title")
+                        )
+                        ReedSurface(
+                            shape = CircleShape,
+                            color = colors.accentDark
+                        ) {
+                            ReedText(
+                                text = nextReading.level.displayName,
+                                style = ReedTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp
+                                ),
+                                color = colors.onAccentDark,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    ReedText(
+                        text = nextReading.title.ifBlank { nextReading.topic },
+                        style = ReedTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("home_offline_queue_next_title")
+                    )
+                }
+
+                ReedIcon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = stringResource(R.string.home_offline_queue_tap_hint),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -817,12 +1004,9 @@ private fun HomeNewYearEventCard(
     val locale = LocalConfiguration.current.locales.let {
         if (it.isEmpty) Locale.getDefault() else it[0]
     }
-    val subtitleText = if (event.endDateIso.endsWith("-12-31")) {
-        stringResource(R.string.home_ny_event_subtitle_dec31)
-    } else {
-        val formattedDate = remember(event.endDateIso, locale) {
-            DateFormatUtil.formatIsoDateEditorial(event.endDateIso, locale)
-        }
+    val subtitleText = remember(event.endDateIso, locale) {
+        DateFormatUtil.formatIsoDateEditorial(event.endDateIso, locale)
+    }.let { formattedDate ->
         stringResource(R.string.home_ny_event_subtitle_until, formattedDate)
     }
 
@@ -855,7 +1039,7 @@ private fun HomeNewYearEventCard(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.9.sp
                         ),
-                        color = gold,
+                        color = festiveGoldTextColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1187,7 +1371,7 @@ private fun ReedToFeedTopBar(
                     tag = "festive_rabbit_sparkle",
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 8.dp, y = (-6).dp)
+                        .offset(x = 6.dp, y = (-4).dp)
                         .size(16.dp)
                 )
 
@@ -1284,7 +1468,7 @@ private fun StreakCalendarStrip(
             key = { it.epochDay },
             contentType = { "calendar_day" }
         ) { day ->
-            val isActive = day.isActive || day.epochDay in activeDates
+            val isActive = day.isActive
             val containerColor = if (day.isSelected) {
                 WarmEditorialColors.InkBlack
             } else {
@@ -1427,14 +1611,12 @@ private fun WeeklyGoalBlock(
     visibleQuizBonus: QuizBonusEvent?,
     onClick: () -> Unit
 ) {
-    val language = LocalAppLanguage.current
-    val counterLabel = remember(summary.weeklyCookies, summary.weeklyTarget, language) {
-        StudyProgressCalculator.formatWeeklyCookieLabel(
-            weeklyCookies = summary.weeklyCookies,
-            language = language,
-            target = summary.weeklyTarget
-        )
-    }
+    val counterLabel = pluralStringResource(
+        R.plurals.widget_weekly_cookies_progress,
+        summary.weeklyTarget,
+        summary.weeklyCookies.coerceAtLeast(0),
+        summary.weeklyTarget
+    )
     val barShape = remember { RoundedCornerShape(3.dp) }
     val statusText = when (summary.weeklyStatus) {
         WeeklyGoalStatus.READY_TO_START -> stringResource(R.string.home_weekly_status_ready)
@@ -2158,7 +2340,7 @@ private fun BottomRightFloatingMenu(
                 tag = "festive_fab_sparkle",
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = (-18).dp, y = (-6).dp)
+                    .offset(x = (-14).dp, y = (-4).dp)
                     .size(20.dp)
             )
 
@@ -2166,6 +2348,7 @@ private fun BottomRightFloatingMenu(
                 onClick = onToggle,
                 shape = CircleShape,
                 color = WarmEditorialColors.InkBlack,
+                pressScale = 0.97f,
                 modifier = Modifier
                     .size(56.dp)
                     .testTag("home_fab")

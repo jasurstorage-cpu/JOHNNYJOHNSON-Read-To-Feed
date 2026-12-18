@@ -20,7 +20,6 @@ import com.example.data.remote.dto.GeminiThinkingConfig
 import com.example.domain.model.ReadingWithQuestions
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.Vocabulary
-import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,10 +27,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
+import retrofit2.Converter
 import retrofit2.Response
 import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
+import java.lang.reflect.Type
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
@@ -46,8 +52,8 @@ class GeminiHttpException(
 
 /**
  * Network client for the 2-Agent Gemini architecture with automatic multi-model fallback:
- * - Agent 1 (`gemini-2.5-flash` -> `gemini-2.5-flash-lite` -> `gemini-2.0-flash`, LOW thinking, 8192 max tokens): TOPIK reading + 10 questions
- * - Agent 2 (`gemini-2.5-flash-lite` -> `gemini-2.5-flash` -> `gemini-2.0-flash-lite`): post-quiz academic explanations + batch word translations
+ * - Agent 1 (`gemini-3.8-flash` -> `gemini-4-hydrogen` -> `gemini-3.5-flash-lite`, `thinkingLevel = "low"`, 8192 max tokens): TOPIK reading + 10 questions
+ * - Agent 2 (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` -> `gemini-3.8-flash`, `thinkingLevel = "minimal"`): post-quiz academic explanations + batch word translations
  */
 class GeminiApiClient(
     private val apiKeyDataStore: ApiKeyDataStore? = null,
@@ -57,9 +63,6 @@ class GeminiApiClient(
     private val fallbackDelayMs: Long = FALLBACK_DELAY_MS
 ) {
     private val tag = "GeminiApiClient"
-
-    private val moshi: Moshi
-        get() = SharedJsonProvider.moshi
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -75,7 +78,7 @@ class GeminiApiClient(
         Retrofit.Builder()
             .baseUrl("https://generativelanguage.googleapis.com/")
             .client(okHttpClient)
-            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .addConverterFactory(KotlinxJsonConverterFactory(SharedJsonProvider.json))
             .build()
     }
 
@@ -108,7 +111,8 @@ class GeminiApiClient(
                 generationConfig = GeminiGenerationConfig(
                     responseMimeType = "application/json",
                     temperature = 0.35,
-                    maxOutputTokens = AGENT_1_MAX_OUTPUT_TOKENS
+                    maxOutputTokens = AGENT_1_MAX_OUTPUT_TOKENS,
+                    thinkingConfig = GeminiThinkingConfig(thinkingLevel = AGENT_1_THINKING_LEVEL)
                 )
             )
 
@@ -180,7 +184,7 @@ class GeminiApiClient(
     /**
      * Agent 2 (Post-Session Analyzer):
      * Accepts client-side pre-graded question data (isCorrect, score) and highlighted words,
-     * calls `gemini-2.5-flash-lite` once in a single batch, and returns concise explanations
+     * calls `gemini-3.5-flash-lite` once in a single batch, and returns concise explanations
      * in [targetLanguage] plus batch-translated vocabulary.
      */
     suspend fun analyzeSessionWithAgent2(
@@ -236,7 +240,8 @@ class GeminiApiClient(
                 ),
                 generationConfig = GeminiGenerationConfig(
                     responseMimeType = "application/json",
-                    temperature = 0.25
+                    temperature = 0.25,
+                    thinkingConfig = GeminiThinkingConfig(thinkingLevel = AGENT_2_THINKING_LEVEL)
                 )
             )
 
@@ -248,12 +253,23 @@ class GeminiApiClient(
                 agentLabel = "Agent 2",
                 models = AGENT_2_FALLBACK_MODELS,
                 onModelFallback = onModelFallback
-            ) { model, _ ->
+            ) { model, stripThinking ->
+                val modelThinkingConfig = if (stripThinking) {
+                    null
+                } else {
+                    thinkingConfigForModel(model, request.generationConfig?.thinkingConfig)
+                }
+                val perModelRequest = request.copy(
+                    generationConfig = request.generationConfig?.copy(
+                        thinkingConfig = modelThinkingConfig
+                    )
+                )
+                val hadThinking = modelThinkingConfig != null
                 apiService.generateContent(
                     model = model,
                     apiKey = effectiveApiKey,
-                    request = request
-                ) to false
+                    request = perModelRequest
+                ) to hadThinking
             }
             Log.d(tag, "Agent 2 response received -> model=$usedModel, HTTP ${response.code()}, isSuccessful=${response.isSuccessful}")
 
@@ -314,58 +330,61 @@ class GeminiApiClient(
         for (index in models.indices) {
             val model = models[index]
             val hasNext = index < models.lastIndex
-            try {
-                val (response, sentWithThinking) = block(model, stripThinkingForRetry)
-                val shouldRetryWithoutThinking = response.code() == 400 && sentWithThinking && hasNext
-                if (shouldRetryWithoutThinking) {
-                    stripThinkingForRetry = true
-                    val nextModel = models[index + 1]
-                    Log.w(
-                        tag,
-                        "$agentLabel HTTP 400 with thinkingConfig on $model; retrying on $nextModel without thinkingConfig"
+            var retriedSameModelWithoutThinking = false
+            while (true) {
+                try {
+                    val (response, sentWithThinking) = block(
+                        model,
+                        stripThinkingForRetry || retriedSameModelWithoutThinking
                     )
-                    onModelFallback?.invoke(nextModel)
-                    continue
-                }
-                if (response.code() in FALLBACK_HTTP_CODES && hasNext) {
-                    val nextModel = models[index + 1]
-                    Log.w(
-                        tag,
-                        "$agentLabel HTTP ${response.code()} on $model; falling back to $nextModel"
-                    )
-                    onModelFallback?.invoke(nextModel)
-                    if (response.code() != 404 && fallbackDelayMs > 0L) {
-                        delay(fallbackDelayMs)
+                    if (response.code() == 400 && sentWithThinking && !retriedSameModelWithoutThinking) {
+                        retriedSameModelWithoutThinking = true
+                        Log.w(
+                            tag,
+                            "$agentLabel HTTP 400 with thinkingConfig on $model; retrying once without thinkingConfig"
+                        )
+                        continue
                     }
-                    continue
+                    if (response.code() in FALLBACK_HTTP_CODES && hasNext) {
+                        val nextModel = models[index + 1]
+                        Log.w(
+                            tag,
+                            "$agentLabel HTTP ${response.code()} on $model; falling back to $nextModel"
+                        )
+                        onModelFallback?.invoke(nextModel)
+                        if (response.code() != 404 && fallbackDelayMs > 0L) {
+                            delay(fallbackDelayMs)
+                        }
+                        break
+                    }
+                    return model to response
+                } catch (e: TimeoutCancellationException) {
+                    if (hasNext) {
+                        val nextModel = models[index + 1]
+                        Log.w(
+                            tag,
+                            "$agentLabel TimeoutCancellationException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                        )
+                        onModelFallback?.invoke(nextModel)
+                        if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                        break
+                    }
+                    throw e
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SocketTimeoutException) {
+                    if (hasNext) {
+                        val nextModel = models[index + 1]
+                        Log.w(
+                            tag,
+                            "$agentLabel SocketTimeoutException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
+                        )
+                        onModelFallback?.invoke(nextModel)
+                        if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
+                        break
+                    }
+                    throw e
                 }
-                return model to response
-            } catch (e: TimeoutCancellationException) {
-                if (hasNext) {
-                    val nextModel = models[index + 1]
-                    Log.w(
-                        tag,
-                        "$agentLabel TimeoutCancellationException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
-                    )
-                    onModelFallback?.invoke(nextModel)
-                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
-                    continue
-                }
-                throw e
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SocketTimeoutException) {
-                if (hasNext) {
-                    val nextModel = models[index + 1]
-                    Log.w(
-                        tag,
-                        "$agentLabel SocketTimeoutException on $model; falling back to $nextModel after ${fallbackDelayMs}ms"
-                    )
-                    onModelFallback?.invoke(nextModel)
-                    if (fallbackDelayMs > 0L) delay(fallbackDelayMs)
-                    continue
-                }
-                throw e
             }
         }
         error("Unreachable fallback loop state for $agentLabel")
@@ -420,27 +439,28 @@ class GeminiApiClient(
     }
 
     companion object {
-        const val AGENT_1_MODEL = "gemini-2.5-flash"
-        const val AGENT_2_MODEL = "gemini-2.5-flash-lite"
+        const val AGENT_1_MODEL = "gemini-3.8-flash"
+        const val AGENT_2_MODEL = "gemini-3.5-flash-lite"
         val AGENT_1_FALLBACK_MODELS: List<String> = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash"
+            "gemini-3.8-flash",
+            "gemini-4-hydrogen",
+            "gemini-3.5-flash-lite"
         )
         val AGENT_2_FALLBACK_MODELS: List<String> = listOf(
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-flash",
-            "gemini-2.0-flash-lite"
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.8-flash"
         )
         val TRANSIENT_HTTP_CODES: Set<Int> = setOf(429, 503)
         val FALLBACK_HTTP_CODES: Set<Int> = setOf(404, 429, 503)
         const val FALLBACK_DELAY_MS = 1000L
+        const val AGENT_1_THINKING_LEVEL = "low"
+        const val AGENT_2_THINKING_LEVEL = "minimal"
         private const val AGENT_1_MAX_OUTPUT_TOKENS = 8192
-        private const val GEMINI_2_5_THINKING_BUDGET = 1024
 
         /**
-         * Returns a model-compatible [GeminiThinkingConfig], or `null` when thinkingConfig
-         * should be omitted (e.g., `gemini-2.0-*`, `gemini-2.5-flash-lite`, or unknown models).
+         * Returns a model-compatible [GeminiThinkingConfig] using native `thinkingLevel`
+         * for Gemini 3 and Gemini 4 models, or `null` for unsupported/unknown models.
          */
         internal fun thinkingConfigForModel(
             model: String,
@@ -448,16 +468,45 @@ class GeminiApiClient(
         ): GeminiThinkingConfig? {
             val normalized = model.trim().lowercase()
             return when {
-                normalized.startsWith("gemini-3") -> GeminiThinkingConfig(
-                    thinkingLevel = baseConfig?.thinkingLevel?.takeIf { it.isNotBlank() } ?: "LOW"
-                )
-                normalized.startsWith("gemini-2.5-flash-lite") -> null
-                normalized.startsWith("gemini-2.5-flash") || normalized.startsWith("gemini-2.5-pro") ->
+                normalized.startsWith("gemini-3") || normalized.startsWith("gemini-4") ->
                     GeminiThinkingConfig(
-                        thinkingBudget = baseConfig?.thinkingBudget ?: GEMINI_2_5_THINKING_BUDGET
+                        thinkingLevel = baseConfig?.thinkingLevel?.takeIf { it.isNotBlank() }
+                            ?: AGENT_1_THINKING_LEVEL
                     )
                 else -> null
             }
         }
+    }
+}
+
+private class KotlinxJsonConverterFactory(
+    private val json: Json
+) : Converter.Factory() {
+    override fun responseBodyConverter(
+        type: Type,
+        annotations: Array<out Annotation>,
+        retrofit: Retrofit
+    ): Converter<ResponseBody, *> {
+        val serializer = json.serializersModule.serializer(type)
+        return Converter<ResponseBody, Any?> { body ->
+            body.use { json.decodeFromString(serializer, it.string()) }
+        }
+    }
+
+    override fun requestBodyConverter(
+        type: Type,
+        parameterAnnotations: Array<out Annotation>,
+        methodAnnotations: Array<out Annotation>,
+        retrofit: Retrofit
+    ): Converter<*, RequestBody> {
+        val serializer = json.serializersModule.serializer(type)
+        val mediaType = JSON_MEDIA_TYPE
+        return Converter<Any, RequestBody> { value ->
+            json.encodeToString(serializer, value).toRequestBody(mediaType)
+        }
+    }
+
+    private companion object {
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

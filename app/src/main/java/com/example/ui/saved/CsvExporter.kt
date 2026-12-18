@@ -66,10 +66,15 @@ object CsvExporter {
         headerColumns = headerColumnsFor(language)
     )
 
-    private val FORMULA_TRIGGER_CHARS = setOf('=', '+', '-', '@', '\t', '\r')
+    private val FORMULA_TRIGGER_CHARS = setOf('=', '+', '-', '@', '\t', '\r', '\n')
 
     fun sanitizeFormulaCell(value: String): String {
-        return if (value.isNotEmpty() && value[0] in FORMULA_TRIGGER_CHARS) {
+        if (value.isEmpty()) return value
+        val firstChar = value[0]
+        val firstNonWhitespace = value.firstOrNull { !it.isWhitespace() }
+        return if (firstChar in FORMULA_TRIGGER_CHARS ||
+            (firstNonWhitespace != null && firstNonWhitespace in FORMULA_TRIGGER_CHARS)
+        ) {
             "'$value"
         } else {
             value

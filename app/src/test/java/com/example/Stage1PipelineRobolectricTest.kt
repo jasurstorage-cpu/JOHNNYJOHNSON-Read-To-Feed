@@ -172,7 +172,7 @@ class Stage1PipelineRobolectricTest {
                 val isAgent1 = request.generationConfig?.maxOutputTokens == 8192
                 return if (isAgent1) {
                     agent1Attempt++
-                    if (model == "gemini-2.5-flash") {
+                    if (model == "gemini-3.8-flash") {
                         Response.error(503, "Busy".toResponseBody("text/plain".toMediaType()))
                     } else {
                         Response.success(
@@ -231,15 +231,15 @@ class Stage1PipelineRobolectricTest {
 
         val agent1Result = client.generateTopikReading("환경", TopikLevel.LEVEL_4)
         assertTrue(agent1Result.isSuccess)
-        assertEquals(2, agent1Attempt) // 1 transient 503 on primary + fallback to gemini-2.5-flash-lite
+        assertEquals(2, agent1Attempt) // 1 transient 503 on primary + fallback to gemini-4-hydrogen
         val firstCall = capturedCalls[0]
         val secondCall = capturedCalls[1]
-        assertEquals("gemini-2.5-flash", firstCall.first)
-        assertEquals("gemini-2.5-flash-lite", secondCall.first)
+        assertEquals("gemini-3.8-flash", firstCall.first)
+        assertEquals("gemini-4-hydrogen", secondCall.first)
         assertEquals("test-header-key", firstCall.second)
         assertEquals(8192, firstCall.third.generationConfig?.maxOutputTokens)
-        assertEquals(null, firstCall.third.generationConfig?.thinkingConfig?.thinkingLevel)
-        assertEquals(1024, firstCall.third.generationConfig?.thinkingConfig?.thinkingBudget)
+        assertEquals("low", firstCall.third.generationConfig?.thinkingConfig?.thinkingLevel)
+        assertEquals(null, firstCall.third.generationConfig?.thinkingConfig?.thinkingBudget)
 
         val agent2Result = client.analyzeSessionWithAgent2(
             score = 1,
@@ -251,7 +251,7 @@ class Stage1PipelineRobolectricTest {
         )
         assertTrue(agent2Result.isSuccess)
         val agent2Call = capturedCalls.last()
-        assertEquals("gemini-2.5-flash-lite", agent2Call.first)
+        assertEquals("gemini-3.5-flash-lite", agent2Call.first)
         assertEquals("test-header-key", agent2Call.second)
         assertEquals("зелёная зона", agent2Result.getOrThrow().vocabularyList.first().translation)
     }

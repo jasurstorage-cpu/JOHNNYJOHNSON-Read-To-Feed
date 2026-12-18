@@ -123,6 +123,7 @@ class StudySessionTracker(
 @Composable
 fun rememberStudySessionTracker(
     sessionKey: Any? = Unit,
+    isPaused: Boolean = false,
     onActiveTick: (() -> Unit)? = null,
     onFlushSeconds: (Long) -> Unit
 ): StudySessionTracker {
@@ -169,8 +170,8 @@ fun rememberStudySessionTracker(
         }
     }
 
-    LaunchedEffect(tracker, isActiveLifecycle) {
-        if (!isActiveLifecycle) return@LaunchedEffect
+    LaunchedEffect(tracker, isActiveLifecycle, isPaused) {
+        if (!isActiveLifecycle || isPaused) return@LaunchedEffect
         while (isActive) {
             delay(STUDY_TICK_INTERVAL_MS)
             if (tracker.onTick()) {

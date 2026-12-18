@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +41,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,17 +82,21 @@ import com.example.ui.theme.ReedPalette
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.ReedTypography
+import com.example.ui.theme.FestiveGoldCrispCreamText
 import com.example.ui.theme.FestiveGoldWarmCharcoal
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.festiveGoldTextColor
 import com.example.ui.theme.isNewYearDecorEnabled
 import java.util.Calendar
 import java.util.TimeZone
 
 internal const val WEEKLY_COOKIE_GOAL = 150
 private const val FOOTER_MAX_EXCLUSIVE_READERS = 5
-private val RankOchreAccent = LeaderboardAvatarColors[2].color
-private val RankSageAccent = LeaderboardAvatarColors[1].color
+private val RankOchreAccentLight = Color(0xFF8C5E1A)
+private val RankOchreAccentDark = Color(0xFFD8A85C)
+private val RankSageAccentLight = Color(0xFF3F5E46)
+private val RankSageAccentDark = Color(0xFF8DB094)
 private val BannerShape = RoundedCornerShape(12.dp)
 
 @Immutable
@@ -147,7 +155,7 @@ private fun rememberLeaderboardRowStyles(
         ),
         nameCurrentStyle = typography.bodyMedium.copy(
             fontWeight = FontWeight.Bold,
-            color = if (colors.isDark) FestiveGoldWarmCharcoal else Color(0xFF7A5318)
+            color = if (colors.isDark) FestiveGoldWarmCharcoal else FestiveGoldCrispCreamText
         ),
         youBadgeStyle = typography.labelSmall.copy(
             fontWeight = FontWeight.Bold,
@@ -169,7 +177,8 @@ fun LeaderboardScreen(
     viewModel: LeaderboardViewModel,
     onBackClick: () -> Unit,
     onMyProfileClick: () -> Unit,
-    onReadToFeedClick: () -> Unit = onBackClick
+    onReadToFeedClick: () -> Unit = onBackClick,
+    clockMillis: () -> Long = System::currentTimeMillis
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -239,15 +248,25 @@ fun LeaderboardScreen(
         (boardEntry?.totalCookies ?: uiState.localSummary.totalCookies).coerceAtLeast(0)
     }
 
-    var countdownNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(selectedTab) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var countdownNowMillis by remember { mutableLongStateOf(clockMillis()) }
+    DisposableEffect(lifecycleOwner, selectedTab, clockMillis) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && selectedTab == LeaderboardTab.THIS_WEEK) {
+                countdownNowMillis = clockMillis()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(selectedTab, clockMillis) {
         if (selectedTab != LeaderboardTab.THIS_WEEK) return@LaunchedEffect
-        countdownNowMillis = System.currentTimeMillis()
+        countdownNowMillis = clockMillis()
         while (true) {
-            val now = System.currentTimeMillis()
+            val now = clockMillis()
             val delayToNextMinute = (60_000L - (now % 60_000L)).coerceAtLeast(1_000L)
             delay(delayToNextMinute)
-            countdownNowMillis = System.currentTimeMillis()
+            countdownNowMillis = clockMillis()
         }
     }
 
@@ -783,18 +802,33 @@ private fun LeaderboardPillTab(
     modifier: Modifier = Modifier
 ) {
     val colors = ReedTheme.colors
+    val reducedMotion = com.example.ui.theme.LocalReducedMotion.current
+    val tabSpec = androidx.compose.animation.core.tween<Color>(
+        durationMillis = if (reducedMotion) 0 else com.example.ui.theme.ReedMotionDuration.TAB,
+        easing = com.example.ui.theme.EditorialEaseOut
+    )
+    val bgColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (isSelected) colors.accentDark else Color.Transparent,
+        animationSpec = tabSpec,
+        label = "leaderboard_tab_bg"
+    )
+    val borderColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (isSelected) colors.accentDark else unselectedBorderColor,
+        animationSpec = tabSpec,
+        label = "leaderboard_tab_border"
+    )
+    val labelColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (isSelected) colors.onAccentDark else colors.textSecondary,
+        animationSpec = tabSpec,
+        label = "leaderboard_tab_label"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(36.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(CircleShape)
-            .then(
-                if (isSelected) {
-                    Modifier.background(colors.accentDark)
-                } else {
-                    Modifier.border(1.dp, unselectedBorderColor, CircleShape)
-                }
-            )
+            .background(bgColor)
+            .border(1.dp, borderColor, CircleShape)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = isSelected }
             .padding(horizontal = 14.dp)
@@ -804,7 +838,7 @@ private fun LeaderboardPillTab(
             style = ReedTheme.typography.labelMedium.copy(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (isSelected) colors.onAccentDark else colors.textSecondary,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -953,7 +987,7 @@ private fun LeaderboardMaintenanceOverlay(
                 shape = CircleShape,
                 containerColor = colors.accentDark,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("leaderboard_maintenance_back_btn")
             ) {
                 ReedText(
@@ -978,10 +1012,11 @@ private fun LeaderboardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = ReedTheme.colors.isDark
     val accentStripeColor = when (row.competitionRank) {
         1 -> rankFirstColor
-        2 -> RankOchreAccent
-        3 -> RankSageAccent
+        2 -> if (isDark) RankOchreAccentDark else RankOchreAccentLight
+        3 -> if (isDark) RankSageAccentDark else RankSageAccentLight
         else -> Color.Unspecified
     }
     val hasAccentStripe = accentStripeColor != Color.Unspecified
@@ -1063,7 +1098,7 @@ private fun LeaderboardRow(
                         ReedText(
                             text = "✦",
                             style = styles.youBadgeStyle,
-                            color = gold,
+                            color = festiveGoldTextColor(),
                             maxLines = 1
                         )
                     }

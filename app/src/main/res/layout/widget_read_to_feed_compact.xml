@@ -68,7 +68,8 @@
             android:layout_height="42dp"
             android:layout_gravity="center"
             android:contentDescription="@string/widget_ring_content_desc"
-            android:scaleType="fitCenter" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/bg_widget_ring_placeholder" />
 
         <ImageView
             android:id="@+id/widget_compact_bunny"

@@ -1,6 +1,7 @@
 package com.example.data.backup
 
 import androidx.room.withTransaction
+import com.example.data.SharedJsonProvider
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.TopikDatabase
 import com.example.data.local.dao.StudyStatsDao
@@ -315,11 +316,8 @@ class BackupManager(
     private val dataStore: ApiKeyDataStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
-    private val backupJson = Json {
-        encodeDefaults = true
-        ignoreUnknownKeys = true
-        prettyPrint = false
-    }
+    private val backupJson: Json
+        get() = SharedJsonProvider.json
 
     suspend fun exportBackupPayload(nowMillis: Long = System.currentTimeMillis()): BackupPayload =
         withContext(ioDispatcher) {
@@ -752,10 +750,6 @@ class BackupManager(
     companion object {
         const val CURRENT_BACKUP_VERSION = 1
 
-        private val defaultValidatorJson = Json {
-            ignoreUnknownKeys = true
-        }
-
         fun defaultBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
             val dateStr = LocalDayUtil.localDateString(nowMillis)
             return "read_to_feed_backup_$dateStr.json"
@@ -763,7 +757,7 @@ class BackupManager(
 
         fun parseAndValidateSync(
             rawJson: String,
-            json: Json = defaultValidatorJson
+            json: Json = SharedJsonProvider.json
         ): Result<BackupPayload> = runCatching {
             val trimmed = rawJson.trim().removePrefix("\uFEFF")
             require(trimmed.startsWith("{") && trimmed.endsWith("}")) {
@@ -777,7 +771,7 @@ class BackupManager(
         @OptIn(ExperimentalSerializationApi::class)
         fun parseAndValidateStreamSync(
             inputStream: InputStream,
-            json: Json = defaultValidatorJson
+            json: Json = SharedJsonProvider.json
         ): Result<BackupPayload> = runCatching {
             val buffered = if (inputStream is BufferedInputStream) {
                 inputStream

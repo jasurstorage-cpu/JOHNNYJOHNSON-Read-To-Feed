@@ -70,6 +70,7 @@ import com.example.ui.theme.ReedTextField
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.festiveGoldTextColor
 
 @Composable
 fun LeaderboardProfileScreen(
@@ -403,7 +404,7 @@ private fun ProfileHeroHeader(
                     ReedText(
                         text = "✦",
                         style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = gold,
+                        color = festiveGoldTextColor(),
                         maxLines = 1
                     )
                 }

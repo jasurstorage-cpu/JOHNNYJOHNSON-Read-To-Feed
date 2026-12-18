@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -134,7 +135,9 @@ fun HistoryDetailScreen(
             }
         }
     )
-    trackerRef = studyTracker
+    SideEffect {
+        trackerRef = studyTracker
+    }
     LaunchedEffect(studyTracker, activeReviewTicks, hasExplanations) {
         if (hasExplanations && activeReviewTicks > 0 && activeReviewTicks % 10 == 0) {
             studyTracker.flush()
@@ -154,6 +157,13 @@ fun HistoryDetailScreen(
 
     val paragraphs = remember(reading.passage) {
         reading.passage.split("\n").filter { it.isNotBlank() }
+    }
+    val resolvedHighlightedPhrases = remember(highlightedPhrases) {
+        highlightedPhrases
+            .mapNotNull { rawPhrase ->
+                parseEditorialMarkup(rawPhrase).text.takeIf { it.isNotBlank() }
+            }
+            .distinct()
     }
 
     BackHandler {
@@ -355,7 +365,7 @@ fun HistoryDetailScreen(
                             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                                 HighlightedParagraphText(
                                     paragraph = paragraph,
-                                    highlightedPhrases = highlightedPhrases
+                                    resolvedPhrases = resolvedHighlightedPhrases
                                 )
                             }
                         }
@@ -740,17 +750,10 @@ private fun Agent2AnalysisOfferCard(
 @Composable
 private fun HighlightedParagraphText(
     paragraph: String,
-    highlightedPhrases: List<String>
+    resolvedPhrases: List<String>
 ) {
     val highlightBg = HistoryEditorialColors.HighlightSurface
     val highlightFg = HistoryEditorialColors.Accent
-    val resolvedPhrases = remember(highlightedPhrases) {
-        highlightedPhrases
-            .mapNotNull { rawPhrase ->
-                parseEditorialMarkup(rawPhrase).text.takeIf { it.isNotBlank() }
-            }
-            .distinct()
-    }
     val annotated = remember(paragraph, resolvedPhrases, highlightBg, highlightFg) {
         val parsed = parseEditorialMarkup(paragraph)
         val plain = parsed.text

@@ -1,36 +1,36 @@
 package com.example.data.remote.dto
 
-import com.squareup.moshi.Json
-import com.squareup.moshi.JsonClass
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiGenerateRequest(
-    @Json(name = "contents") val contents: List<GeminiContent>,
-    @Json(name = "systemInstruction") val systemInstruction: GeminiContent? = null,
-    @Json(name = "generationConfig") val generationConfig: GeminiGenerationConfig? = null
+    @SerialName("contents") val contents: List<GeminiContent>,
+    @SerialName("systemInstruction") val systemInstruction: GeminiContent? = null,
+    @SerialName("generationConfig") val generationConfig: GeminiGenerationConfig? = null
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiContent(
-    @Json(name = "parts") val parts: List<GeminiPart>,
-    @Json(name = "role") val role: String = "user"
+    @SerialName("parts") val parts: List<GeminiPart>,
+    @SerialName("role") val role: String = "user"
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiPart(
-    @Json(name = "text") val text: String
+    @SerialName("text") val text: String
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiThinkingConfig(
-    @Json(name = "thinkingLevel") val thinkingLevel: String? = null,
-    @Json(name = "thinkingBudget") val thinkingBudget: Int? = null
+    @SerialName("thinkingLevel") val thinkingLevel: String? = null,
+    @SerialName("thinkingBudget") val thinkingBudget: Int? = null
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GeminiGenerationConfig(
-    @Json(name = "responseMimeType") val responseMimeType: String = "application/json",
-    @Json(name = "temperature") val temperature: Double = 0.4,
-    @Json(name = "maxOutputTokens") val maxOutputTokens: Int? = null,
-    @Json(name = "thinkingConfig") val thinkingConfig: GeminiThinkingConfig? = null
+    @SerialName("responseMimeType") val responseMimeType: String = "application/json",
+    @SerialName("temperature") val temperature: Double = 0.4,
+    @SerialName("maxOutputTokens") val maxOutputTokens: Int? = null,
+    @SerialName("thinkingConfig") val thinkingConfig: GeminiThinkingConfig? = null
 )

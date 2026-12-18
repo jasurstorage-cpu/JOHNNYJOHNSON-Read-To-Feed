@@ -169,7 +169,7 @@ object LocalDayUtil {
     ): Set<Long> {
         val result = HashSet<Long>()
         for (ts in timestamps) {
-            result.add(epochDayFromTimestamp(ts, timeZone))
+            result.add(studyDayEpochDay(ts, timeZone))
         }
         return result
     }
@@ -177,6 +177,29 @@ object LocalDayUtil {
     fun dayRangeMillis(
         epochDay: Long,
         timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> = dayRangeMillisWithStartHour(
+        epochDay = epochDay,
+        startHour = 0,
+        timeZone = timeZone
+    )
+
+    /**
+     * Returns `[startMillis, endMillisExclusive)` for a study day aligned to the 04:00 AM
+     * local-time rollover boundary, matching [studyDayEpochDay] and [activeEpochDays].
+     */
+    fun studyDayRangeMillis(
+        studyEpochDay: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> = dayRangeMillisWithStartHour(
+        epochDay = studyEpochDay,
+        startHour = STUDY_DAY_OFFSET_HOURS,
+        timeZone = timeZone
+    )
+
+    private fun dayRangeMillisWithStartHour(
+        epochDay: Long,
+        startHour: Int,
+        timeZone: TimeZone
     ): Pair<Long, Long> {
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             timeInMillis = epochDay * MILLIS_PER_DAY
@@ -185,7 +208,7 @@ object LocalDayUtil {
             set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
             set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
             set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
-            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.HOUR_OF_DAY, startHour)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)

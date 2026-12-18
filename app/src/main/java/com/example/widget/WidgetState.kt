@@ -143,6 +143,7 @@ object ReadToFeedWidgetStateBuilder {
         } else {
             res.getString(R.string.widget_stage_ready, stageNumber)
         }
+        // Match plural form to the target denominator ("%1$d / %2$d cookies" / "91 / 150 печенек").
         val wideCookiesLabel = res.getQuantityString(
             R.plurals.widget_weekly_cookies_progress,
             safeTarget,

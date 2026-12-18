@@ -46,14 +46,36 @@
         </FrameLayout>
     </FrameLayout>
 
-    <!-- Part B: Perforated Notch Seam -->
-    <ImageView
-        android:id="@+id/widget_wide_seam"
+    <!-- Part B: Perforated Notch Seam (fixed-aspect semicircular notches avoid oval distortion) -->
+    <LinearLayout
         android:layout_width="12dp"
         android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY"
-        android:src="@drawable/bg_widget_ticket_seam" />
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="6dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/bg_widget_ticket_seam_top" />
+
+        <ImageView
+            android:id="@+id/widget_wide_seam"
+            android:layout_width="12dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_widget_ticket_seam" />
+
+        <ImageView
+            android:layout_width="12dp"
+            android:layout_height="6dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/bg_widget_ticket_seam_bottom" />
+    </LinearLayout>
 
     <!-- Part C: Right Charcoal Ticket Body -->
     <LinearLayout
@@ -201,7 +223,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:text="STG 01 // 0"
-                    android:textColor="#FF6E655B"
+                    android:textColor="#FFA89E8E"
                     android:textSize="8.5sp" />
             </LinearLayout>
 

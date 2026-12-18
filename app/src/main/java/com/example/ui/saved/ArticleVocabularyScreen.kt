@@ -305,7 +305,7 @@ fun ArticleVocabularyScreen(
                 }
             }
 
-            LaunchedEffect(shouldLoadMore) {
+            LaunchedEffect(shouldLoadMore, itemCount) {
                 if (shouldLoadMore) {
                     viewModel.loadNextVocabularyPage(readingId)
                 }
