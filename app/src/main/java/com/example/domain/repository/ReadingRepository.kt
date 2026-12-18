@@ -164,7 +164,20 @@ interface ReadingRepository {
     suspend fun awardSpareCarrot(timestampMillis: Long = System.currentTimeMillis()) {}
 
     /**
-     * Deletes a reading and cascaded questions.
+     * Pins or unpins a reading so pinned items stay at the top of lists.
+     */
+    suspend fun setReadingPinned(readingId: String, pinned: Boolean) {}
+
+    /**
+     * Deletes a reading, its questions, and user progress (preserving study_stats),
+     * keeping or deleting linked vocabulary words according to [deleteLinkedWords].
+     */
+    suspend fun deleteReading(readingId: String, deleteLinkedWords: Boolean) {
+        deleteReading(readingId)
+    }
+
+    /**
+     * Deletes a reading and cascaded questions while preserving linked vocabulary and study_stats.
      */
     suspend fun deleteReading(readingId: String)
 }

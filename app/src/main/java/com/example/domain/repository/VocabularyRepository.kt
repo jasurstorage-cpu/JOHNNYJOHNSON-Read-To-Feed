@@ -101,4 +101,8 @@ interface VocabularyRepository {
      * Deletes a vocabulary item by ID.
      */
     suspend fun deleteVocabulary(id: String)
+
+    companion object {
+        const val UNLINKED_GROUP_ID = "__unlinked_general__"
+    }
 }

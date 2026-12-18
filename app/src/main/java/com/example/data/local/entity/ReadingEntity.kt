@@ -11,7 +11,8 @@ import com.example.domain.model.TopikLevel
     tableName = "readings",
     indices = [
         Index(value = ["level"]),
-        Index(value = ["createdAt"])
+        Index(value = ["createdAt"]),
+        Index(value = ["isPinned", "createdAt"])
     ]
 )
 data class ReadingEntity(
@@ -44,7 +45,10 @@ data class ReadingEntity(
     val reviewBonusClaimed: Boolean = false,
 
     @ColumnInfo(name = "reviewActiveSeconds", defaultValue = "0")
-    val reviewActiveSeconds: Long = 0L
+    val reviewActiveSeconds: Long = 0L,
+
+    @ColumnInfo(name = "isPinned", defaultValue = "0")
+    val isPinned: Boolean = false
 ) {
     fun toDomain(): Reading {
         return Reading(
@@ -57,7 +61,8 @@ data class ReadingEntity(
             quizBonusClaimed = quizBonusClaimed,
             studySeconds = studySeconds,
             reviewBonusClaimed = reviewBonusClaimed,
-            reviewActiveSeconds = reviewActiveSeconds
+            reviewActiveSeconds = reviewActiveSeconds,
+            isPinned = isPinned
         )
     }
 
@@ -73,7 +78,8 @@ data class ReadingEntity(
                 quizBonusClaimed = domain.quizBonusClaimed,
                 studySeconds = domain.studySeconds,
                 reviewBonusClaimed = domain.reviewBonusClaimed,
-                reviewActiveSeconds = domain.reviewActiveSeconds
+                reviewActiveSeconds = domain.reviewActiveSeconds,
+                isPinned = domain.isPinned
             )
         }
     }

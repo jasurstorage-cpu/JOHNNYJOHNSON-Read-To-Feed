@@ -226,6 +226,17 @@
     <string name="article_action_review">Разбор →</string>
     <string name="article_study_time_min">%1$d мин</string>
     <string name="article_study_time_under_min">&lt; 1 мин</string>
+    <string name="action_pin">Закрепить</string>
+    <string name="action_unpin">Открепить</string>
+    <string name="badge_pinned">Закреплено</string>
+    <string name="action_delete_article">Удалить статью</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_pinned">Закреплённые</string>
+    <string name="history_pinned_empty">Пока нет закреплённых статей.</string>
+    <string name="delete_article_dialog_title">УДАЛИТЬ СТАТЬЮ</string>
+    <string name="delete_article_dialog_message">Удалить «%1$s» из истории чтения? Накопленные печеньки, прогресс недели и серия дней сохранятся.</string>
+    <string name="delete_article_also_delete_words">Также удалить сохранённые слова из этой статьи</string>
+    <string name="delete_article_confirm">Удалить</string>
 
     <!-- Сохранённые тексты и словарь -->
     <string name="saved_articles_title">Словарь</string>
@@ -236,6 +247,23 @@
         <item quantity="many">%d слов сохранено</item>
         <item quantity="other">%d слов сохранено</item>
     </plurals>
+    <plurals name="saved_words_short_count">
+        <item quantity="one">%d слово</item>
+        <item quantity="few">%d слова</item>
+        <item quantity="many">%d слов</item>
+        <item quantity="other">%d слов</item>
+    </plurals>
+    <string name="saved_view_by_article">По статьям</string>
+    <string name="saved_view_all_words">Все слова</string>
+    <string name="saved_search_placeholder">Поиск по корейскому или переводу…</string>
+    <string name="saved_search_clear">Очистить поиск</string>
+    <string name="saved_search_empty">Подходящих слов не найдено.</string>
+    <string name="saved_pinned_empty">В закреплённых статьях пока нет сохранённых слов.</string>
+    <string name="saved_unlinked_group_title">Без статьи</string>
+    <string name="saved_group_open">Открыть →</string>
+    <string name="saved_group_expand_desc">Развернуть слова статьи</string>
+    <string name="saved_group_collapse_desc">Свернуть слова статьи</string>
+    <string name="saved_export_all_csv_desc">Экспорт видимых слов в CSV</string>
     <string name="article_vocab_export_csv">Экспорт CSV</string>
     <string name="csv_header_translation">Перевод</string>
     <string name="csv_header_korean">Корейский</string>

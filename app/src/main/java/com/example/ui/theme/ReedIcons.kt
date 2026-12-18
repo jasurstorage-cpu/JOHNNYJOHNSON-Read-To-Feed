@@ -608,6 +608,94 @@ object ReedIcons {
         }
     }
 
+    val PushPin: ImageVector by lazy {
+        icon24("ReedPushPin") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 4f)
+                horizontalLineTo(15f)
+                lineTo(14f, 10f)
+                lineTo(17f, 13f)
+                verticalLineTo(14.5f)
+                horizontalLineTo(7f)
+                verticalLineTo(13f)
+                lineTo(10f, 10f)
+                close()
+                moveTo(12f, 14.5f)
+                verticalLineTo(21f)
+            }
+        }
+    }
+
+    val PushPinFilled: ImageVector by lazy {
+        icon24("ReedPushPinFilled") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9f, 3.5f)
+                horizontalLineTo(15f)
+                lineTo(14.1f, 9.8f)
+                lineTo(17.5f, 13f)
+                verticalLineTo(15f)
+                horizontalLineTo(12.9f)
+                verticalLineTo(21f)
+                horizontalLineTo(11.1f)
+                verticalLineTo(15f)
+                horizontalLineTo(6.5f)
+                verticalLineTo(13f)
+                lineTo(9.9f, 9.8f)
+                close()
+            }
+        }
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        icon24("ReedChevronDown") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 9.5f)
+                lineTo(12f, 15f)
+                lineTo(17.5f, 9.5f)
+            }
+        }
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        icon24("ReedChevronUp") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6.5f, 14.5f)
+                lineTo(12f, 9f)
+                lineTo(17.5f, 14.5f)
+            }
+        }
+    }
+
+    val Check: ImageVector by lazy {
+        icon24("ReedCheck") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.5f, 12.5f)
+                lineTo(10f, 17f)
+                lineTo(18.5f, 7.5f)
+            }
+        }
+    }
+
     private inline fun icon24(
         name: String,
         block: ImageVector.Builder.() -> Unit

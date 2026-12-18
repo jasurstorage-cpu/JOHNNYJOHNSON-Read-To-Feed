@@ -220,6 +220,17 @@
     <string name="article_action_review">Review →</string>
     <string name="article_study_time_min">%1$d min</string>
     <string name="article_study_time_under_min">&lt; 1 min</string>
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="badge_pinned">Pinned</string>
+    <string name="action_delete_article">Delete article</string>
+    <string name="filter_all">All</string>
+    <string name="filter_pinned">Pinned</string>
+    <string name="history_pinned_empty">No pinned articles yet.</string>
+    <string name="delete_article_dialog_title">DELETE ARTICLE</string>
+    <string name="delete_article_dialog_message">Delete “%1$s” from your reading history? Your earned cookies, weekly progress, and study streak will not be affected.</string>
+    <string name="delete_article_also_delete_words">Also delete saved words from this article</string>
+    <string name="delete_article_confirm">Delete</string>
 
     <!-- Saved Articles & Vocabulary -->
     <string name="saved_articles_title">Saved Articles</string>
@@ -228,6 +239,21 @@
         <item quantity="one">%d word saved</item>
         <item quantity="other">%d words saved</item>
     </plurals>
+    <plurals name="saved_words_short_count">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="saved_view_by_article">By Article</string>
+    <string name="saved_view_all_words">All Words</string>
+    <string name="saved_search_placeholder">Search Korean or translation…</string>
+    <string name="saved_search_clear">Clear search</string>
+    <string name="saved_search_empty">No matching words found.</string>
+    <string name="saved_pinned_empty">No saved words in pinned articles.</string>
+    <string name="saved_unlinked_group_title">General / No Article</string>
+    <string name="saved_group_open">Open →</string>
+    <string name="saved_group_expand_desc">Expand article words</string>
+    <string name="saved_group_collapse_desc">Collapse article words</string>
+    <string name="saved_export_all_csv_desc">Export visible words to CSV</string>
     <string name="article_vocab_export_csv">Export CSV</string>
     <string name="csv_header_translation">Translation</string>
     <string name="csv_header_korean">Korean</string>

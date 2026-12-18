@@ -677,6 +677,12 @@ class MainActivity : ComponentActivity() {
                                                 correctCount = correct,
                                                 totalQuestions = total
                                             )
+                                        },
+                                        onTogglePin = historyDetailViewModel::togglePin,
+                                        onDeleteArticle = { deleteLinkedWords ->
+                                            historyDetailViewModel.deleteReading(deleteLinkedWords) {
+                                                navigator.popBackStack()
+                                            }
                                         }
                                     )
                                 }

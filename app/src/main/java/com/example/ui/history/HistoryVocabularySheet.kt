@@ -210,7 +210,8 @@ internal fun HistoryVocabularySheet(
                         ) {
                             items(
                                 items = vocabulary,
-                                key = { "history_vocab_${it.id}" }
+                                key = { "history_vocab_${it.id}" },
+                                contentType = { "history_vocab_card" }
                             ) { vocab ->
                                 HistoryVocabularyCard(
                                     vocab = vocab,

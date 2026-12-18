@@ -29,6 +29,39 @@ interface VocabularyDao {
     @Query("SELECT COUNT(*) FROM vocabulary WHERE sourceReadingId = :readingId")
     suspend fun getVocabularyCountForReadingOnce(readingId: String): Int
 
+    @Query(
+        """
+        SELECT * FROM vocabulary
+        WHERE sourceReadingId IS NULL
+           OR TRIM(sourceReadingId) = ''
+           OR sourceReadingId NOT IN (SELECT id FROM readings)
+        ORDER BY updatedAt DESC
+        LIMIT :limit
+        """
+    )
+    fun getUnlinkedVocabularyPaged(limit: Int): Flow<List<VocabularyEntity>>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM vocabulary
+        WHERE sourceReadingId IS NULL
+           OR TRIM(sourceReadingId) = ''
+           OR sourceReadingId NOT IN (SELECT id FROM readings)
+        """
+    )
+    fun getUnlinkedVocabularyCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT * FROM vocabulary
+        WHERE sourceReadingId IS NULL
+           OR TRIM(sourceReadingId) = ''
+           OR sourceReadingId NOT IN (SELECT id FROM readings)
+        ORDER BY updatedAt DESC
+        """
+    )
+    fun getUnlinkedVocabularyAll(): Flow<List<VocabularyEntity>>
+
     /**
      * Highly optimized reactive query supporting independent filtering across
      * translationStatus, learningStatus, exportStatus, sourceReadingId, and textual search.

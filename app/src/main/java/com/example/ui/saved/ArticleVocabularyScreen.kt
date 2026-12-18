@@ -35,12 +35,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.example.ui.theme.ReedIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.Vocabulary
+import com.example.domain.repository.VocabularyRepository
 import com.example.ui.theme.FestiveTopGarland
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
@@ -67,7 +68,6 @@ import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.reedMinTouchTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
@@ -96,6 +96,11 @@ fun ArticleVocabularyScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val displayTitle = if (readingId == VocabularyRepository.UNLINKED_GROUP_ID && readingTitle.isBlank()) {
+        stringResource(R.string.saved_unlinked_group_title)
+    } else {
+        readingTitle
+    }
 
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
     var exportFeedback by remember { mutableStateOf<CsvExportFeedback?>(null) }
@@ -198,7 +203,7 @@ fun ArticleVocabularyScreen(
                     Spacer(modifier = Modifier.width(4.dp))
 
                     ReedText(
-                        text = readingTitle,
+                        text = displayTitle,
                         style = ReedTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         ),
@@ -214,7 +219,7 @@ fun ArticleVocabularyScreen(
                 ReedSurface(
                     onClick = {
                         if (exportEnabled) {
-                            val safeName = readingTitle
+                            val safeName = displayTitle
                                 .take(24)
                                 .replace(Regex("[^a-zA-Z0-9а-яА-ЯёЁ가-힣_-]"), "_")
                                 .trim('_')
@@ -290,21 +295,20 @@ fun ArticleVocabularyScreen(
             val listState = rememberLazyListState()
             val itemCount = uiState.words.size
             val hasMore = uiState.hasMore
-
-            LaunchedEffect(listState, itemCount, hasMore) {
-                if (!hasMore || itemCount == 0) return@LaunchedEffect
-                snapshotFlow {
+            val shouldLoadMore by remember(itemCount, hasMore) {
+                derivedStateOf {
+                    if (!hasMore || itemCount == 0) return@derivedStateOf false
                     val layoutInfo = listState.layoutInfo
                     val totalItems = layoutInfo.totalItemsCount
                     val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    totalItems >= itemCount && totalItems > 0 && lastVisible >= totalItems - 4
+                    totalItems > 0 && lastVisible >= totalItems - 4
                 }
-                    .distinctUntilChanged()
-                    .collect { nearBottom ->
-                        if (nearBottom) {
-                            viewModel.loadNextVocabularyPage(readingId)
-                        }
-                    }
+            }
+
+            LaunchedEffect(shouldLoadMore) {
+                if (shouldLoadMore) {
+                    viewModel.loadNextVocabularyPage(readingId)
+                }
             }
 
             LazyColumn(
@@ -405,7 +409,7 @@ private fun ArticleWordRow(
 }
 
 @Composable
-private fun EditMeaningModal(
+internal fun EditMeaningModal(
     vocab: Vocabulary,
     onDismiss: () -> Unit,
     onSave: (word: String, meaning: String) -> Unit

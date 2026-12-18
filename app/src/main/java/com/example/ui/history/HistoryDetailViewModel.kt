@@ -231,6 +231,20 @@ class HistoryDetailViewModel(
         }
     }
 
+    fun togglePin() {
+        val current = (uiState.value as? HistoryDetailUiState.Ready)?.reading ?: return
+        viewModelScope.launch {
+            readingRepository.setReadingPinned(readingId, !current.isPinned)
+        }
+    }
+
+    fun deleteReading(deleteLinkedWords: Boolean, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            readingRepository.deleteReading(readingId, deleteLinkedWords)
+            onDeleted()
+        }
+    }
+
     private fun mapAnalysisError(error: Throwable?): HistoryAnalysisError = when (error) {
         is MissingApiKeyException -> HistoryAnalysisError.MISSING_API_KEY
         is SocketTimeoutException, is TimeoutCancellationException -> HistoryAnalysisError.BUSY

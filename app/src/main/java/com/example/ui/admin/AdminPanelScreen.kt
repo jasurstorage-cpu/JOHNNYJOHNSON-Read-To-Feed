@@ -159,14 +159,14 @@ fun AdminPanelScreen(
                     .widthIn(max = 600.dp)
                     .testTag("admin_panel_list")
             ) {
-                item(key = "admin_summary") {
+                item(key = "admin_summary", contentType = "admin_summary") {
                     AdminSummaryCard(
                         summary = uiState.summary,
                         borderColor = hairline
                     )
                 }
 
-                item(key = "admin_announcement") {
+                item(key = "admin_announcement", contentType = "admin_section_card") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_announcement_section),
                         borderColor = hairline,
@@ -203,7 +203,7 @@ fun AdminPanelScreen(
                     }
                 }
 
-                item(key = "admin_maintenance") {
+                item(key = "admin_maintenance", contentType = "admin_section_card") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_maintenance_section),
                         borderColor = hairline,
@@ -240,7 +240,7 @@ fun AdminPanelScreen(
                     }
                 }
 
-                item(key = "admin_update") {
+                item(key = "admin_update", contentType = "admin_section_card") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_update_section),
                         borderColor = hairline,
@@ -293,7 +293,7 @@ fun AdminPanelScreen(
                     }
                 }
 
-                item(key = "admin_challenge") {
+                item(key = "admin_challenge", contentType = "admin_section_card") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_challenge_section),
                         borderColor = hairline,
@@ -341,7 +341,7 @@ fun AdminPanelScreen(
                     }
                 }
 
-                item(key = "admin_ny_event") {
+                item(key = "admin_ny_event", contentType = "admin_section_card") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_ny_event_section),
                         borderColor = hairline,
@@ -393,7 +393,7 @@ fun AdminPanelScreen(
                     }
                 }
 
-                item(key = "admin_moderation_header") {
+                item(key = "admin_moderation_header", contentType = "admin_moderation_header") {
                     AdminEditorialCard(
                         title = stringResource(R.string.admin_moderation_section),
                         borderColor = hairline,
@@ -427,7 +427,7 @@ fun AdminPanelScreen(
                                 {
                                     ReedIconButton(
                                         onClick = { viewModel.onSearchQueryChange("") },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         ReedIcon(
                                             imageVector = Icons.Default.Close,
@@ -488,7 +488,7 @@ fun AdminPanelScreen(
                 }
 
                 if (uiState.filteredReaders.isEmpty()) {
-                    item(key = "admin_readers_empty") {
+                    item(key = "admin_readers_empty", contentType = "admin_empty_state") {
                         ReedSurface(
                             shape = AdminCardShape,
                             color = colors.surface,

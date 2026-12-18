@@ -458,6 +458,9 @@ private fun SplitEditorialHomeLayout(
 ) {
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.isEmpty) Locale.getDefault() else it[0]
+    }
     val shouldLoadMore by remember(state.hasMore) {
         derivedStateOf {
             if (!state.hasMore) return@derivedStateOf false
@@ -546,6 +549,7 @@ private fun SplitEditorialHomeLayout(
                     ) {
                         historyReadingsItems(
                             readings = readings,
+                            locale = locale,
                             onReadingClick = onReadingClick
                         )
                     }
@@ -578,6 +582,9 @@ private fun CompactHomeLayout(
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
     val firstReadingId = remember(readings) { readings.firstOrNull()?.id }
+    val locale = LocalConfiguration.current.locales.let {
+        if (it.isEmpty) Locale.getDefault() else it[0]
+    }
     val shouldLoadMore by remember(state.hasMore) {
         derivedStateOf {
             if (!state.hasMore) return@derivedStateOf false
@@ -676,6 +683,7 @@ private fun CompactHomeLayout(
                     EditorialHistoryCard(
                         reading = reading,
                         isFeatured = reading.id == firstReadingId,
+                        locale = locale,
                         onClick = { onReadingClick(reading) }
                     )
                 }
@@ -1857,6 +1865,7 @@ private fun HistorySheetHeader(
 
 private fun LazyListScope.historyReadingsItems(
     readings: List<ReadingSummary>,
+    locale: Locale = Locale.getDefault(),
     onReadingClick: (ReadingSummary) -> Unit
 ) {
     val firstReadingId = readings.firstOrNull()?.id
@@ -1868,6 +1877,7 @@ private fun LazyListScope.historyReadingsItems(
         EditorialHistoryCard(
             reading = reading,
             isFeatured = reading.id == firstReadingId,
+            locale = locale,
             onClick = { onReadingClick(reading) }
         )
     }
@@ -1877,6 +1887,7 @@ private fun LazyListScope.historyReadingsItems(
 private fun EditorialHistoryCard(
     reading: ReadingSummary,
     isFeatured: Boolean,
+    locale: Locale,
     onClick: () -> Unit
 ) {
     ReedSurface(
@@ -1952,12 +1963,20 @@ private fun EditorialHistoryCard(
                         }
                     }
 
+                    if (reading.isPinned) {
+                        ReedIcon(
+                            imageVector = ReedIcons.PushPinFilled,
+                            contentDescription = stringResource(R.string.badge_pinned),
+                            tint = festiveGoldColor(),
+                            modifier = Modifier
+                                .size(14.dp)
+                                .testTag("home_pinned_indicator_${reading.id}")
+                        )
+                    }
+
                     ArticleStatusPill(reading = reading)
                 }
 
-                val locale = LocalConfiguration.current.locales.let {
-                    if (it.isEmpty) Locale.getDefault() else it[0]
-                }
                 val dateLabel = remember(reading.createdAt, locale) {
                     DateFormatUtil.formatEditorialDate(reading.createdAt, locale)
                 }

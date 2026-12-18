@@ -63,6 +63,7 @@ data class ReadingBackupDto(
     val studySeconds: Long = 0L,
     val reviewBonusClaimed: Boolean = false,
     val reviewActiveSeconds: Long = 0L,
+    val isPinned: Boolean = false,
     val isSample: Boolean = false
 ) {
     fun toEntity(): ReadingEntity = ReadingEntity(
@@ -75,7 +76,8 @@ data class ReadingBackupDto(
         quizBonusClaimed = quizBonusClaimed,
         studySeconds = studySeconds.coerceAtLeast(0L),
         reviewBonusClaimed = reviewBonusClaimed,
-        reviewActiveSeconds = reviewActiveSeconds.coerceAtLeast(0L)
+        reviewActiveSeconds = reviewActiveSeconds.coerceAtLeast(0L),
+        isPinned = isPinned
     )
 
     companion object {
@@ -90,6 +92,7 @@ data class ReadingBackupDto(
             studySeconds = entity.studySeconds,
             reviewBonusClaimed = entity.reviewBonusClaimed,
             reviewActiveSeconds = entity.reviewActiveSeconds,
+            isPinned = entity.isPinned,
             isSample = entity.id == TopikSeedData.SAMPLE_READING_ID
         )
     }

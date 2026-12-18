@@ -56,6 +56,8 @@ import com.example.R
 import com.example.domain.model.Question
 import com.example.domain.model.Reading
 import com.example.domain.model.Vocabulary
+import com.example.ui.common.DeleteArticleConfirmationDialog
+import com.example.ui.common.PinnedArticleBadge
 import com.example.ui.common.QuestionOptionsReviewList
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
@@ -68,9 +70,11 @@ import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
+import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
+import com.example.ui.theme.festiveGoldColor
 
 private object HistoryEditorialColors {
     val Background: Color @Composable get() = ReedTheme.colors.background
@@ -98,10 +102,13 @@ fun HistoryDetailScreen(
     onEditVocabulary: ((id: String, word: String, meaning: String) -> Unit)? = null,
     onFlushReviewSeconds: (Long) -> Unit = {},
     onFlushReviewWithInteraction: ((Long, Boolean) -> Unit)? = null,
-    onPerfectScoreReviewReady: ((Int, Int) -> Unit)? = null
+    onPerfectScoreReviewReady: ((Int, Int) -> Unit)? = null,
+    onTogglePin: (() -> Unit)? = null,
+    onDeleteArticle: ((deleteLinkedWords: Boolean) -> Unit)? = null
 ) {
     var showAssessmentSheet by remember { mutableStateOf(false) }
     var showVocabSheet by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val hasExplanations = remember(questions) {
@@ -152,6 +159,7 @@ fun HistoryDetailScreen(
     BackHandler {
         studyTracker.onUserInteraction()
         when {
+            showDeleteDialog -> showDeleteDialog = false
             showVocabSheet -> showVocabSheet = false
             showAssessmentSheet -> showAssessmentSheet = false
             else -> {
@@ -205,8 +213,55 @@ fun HistoryDetailScreen(
                         color = HistoryEditorialColors.Accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 16.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
+
+                    if (onTogglePin != null) {
+                        val gold = festiveGoldColor()
+                        ReedIconButton(
+                            onClick = {
+                                studyTracker.onUserInteraction()
+                                onTogglePin()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("history_detail_pin_btn")
+                        ) {
+                            ReedIcon(
+                                imageVector = if (reading.isPinned) {
+                                    ReedIcons.PushPinFilled
+                                } else {
+                                    ReedIcons.PushPin
+                                },
+                                contentDescription = stringResource(
+                                    if (reading.isPinned) R.string.action_unpin else R.string.action_pin
+                                ),
+                                tint = if (reading.isPinned) gold else HistoryEditorialColors.Accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    if (onDeleteArticle != null) {
+                        ReedIconButton(
+                            onClick = {
+                                studyTracker.onUserInteraction()
+                                showDeleteDialog = true
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("history_detail_delete_btn")
+                        ) {
+                            ReedIcon(
+                                imageVector = ReedIcons.DeleteOutline,
+                                contentDescription = stringResource(R.string.action_delete_article),
+                                tint = HistoryEditorialColors.SecondaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
 
                 ReedDivider(color = HistoryEditorialColors.CardBorder)
@@ -223,7 +278,10 @@ fun HistoryDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (needsAgent2Analysis && onAnalyzeClick != null) {
-                        item(key = "history_analyze_offer") {
+                        item(
+                            key = "history_analyze_offer",
+                            contentType = "analyze_offer"
+                        ) {
                             Agent2AnalysisOfferCard(
                                 isAnalyzing = isAnalyzing,
                                 analysisError = analysisError,
@@ -249,13 +307,21 @@ fun HistoryDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
-                                ReedText(
-                                    text = reading.level.displayName,
-                                    style = ReedTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = HistoryEditorialColors.SecondaryText
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ReedText(
+                                        text = reading.level.displayName,
+                                        style = ReedTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = HistoryEditorialColors.SecondaryText
+                                    )
+                                    if (reading.isPinned) {
+                                        PinnedArticleBadge(testTag = "history_detail_pinned_badge")
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 ReedText(
                                     text = reading.title,
@@ -520,7 +586,8 @@ fun HistoryDetailScreen(
                             ) {
                                 itemsIndexed(
                                     items = questions,
-                                    key = { _, q -> "history_q_${q.id}" }
+                                    key = { _, q -> "history_q_${q.id}" },
+                                    contentType = { _, _ -> "history_question" }
                                 ) { index, question ->
                                     val selectedOptionIndex = selectedAnswers[question.id]
                                     val isCorrect = selectedOptionIndex == question.correctAnswer
@@ -558,6 +625,17 @@ fun HistoryDetailScreen(
                 },
                 onEditVocabulary = onEditVocabulary,
                 studyTracker = studyTracker
+            )
+        }
+
+        if (showDeleteDialog && onDeleteArticle != null) {
+            DeleteArticleConfirmationDialog(
+                articleTitle = reading.title,
+                onDismiss = { showDeleteDialog = false },
+                onConfirmDelete = { deleteLinkedWords ->
+                    showDeleteDialog = false
+                    onDeleteArticle(deleteLinkedWords)
+                }
             )
         }
     }

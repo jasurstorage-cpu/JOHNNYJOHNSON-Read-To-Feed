@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.model.ExportStatus
 import com.example.domain.model.SavedArticleSummary
+import com.example.domain.model.TopikLevel
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
@@ -20,11 +21,56 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+
+enum class SavedVocabViewMode {
+    BY_ARTICLE,
+    ALL_WORDS
+}
+
+enum class SavedArticleFilter {
+    ALL,
+    PINNED
+}
+
+@Immutable
+data class ArticleVocabularyGroupUiModel(
+    val groupId: String,
+    val title: String,
+    val level: TopikLevel?,
+    val isPinned: Boolean,
+    val createdAt: Long,
+    val isUnlinkedGeneral: Boolean,
+    val words: List<Vocabulary>,
+    val wordCount: Int,
+    val isExpanded: Boolean
+)
+
+@Immutable
+data class SavedVocabularyWordRowUiModel(
+    val vocab: Vocabulary,
+    val sourceReadingId: String?,
+    val articleTitle: String?,
+    val isArticlePinned: Boolean
+)
+
+@Immutable
+data class SavedVocabularyScreenUiState(
+    val viewMode: SavedVocabViewMode = SavedVocabViewMode.BY_ARTICLE,
+    val filter: SavedArticleFilter = SavedArticleFilter.ALL,
+    val searchQuery: String = "",
+    val groups: List<ArticleVocabularyGroupUiModel> = emptyList(),
+    val allWordRows: List<SavedVocabularyWordRowUiModel> = emptyList(),
+    val totalSavedWordsCount: Int = 0,
+    val visibleWordsCount: Int = 0,
+    val isLoading: Boolean = true
+)
 
 @Immutable
 data class SavedArticlesUiState(
@@ -41,6 +87,13 @@ data class ArticleVocabularyUiState(
     val isLoading: Boolean = true
 )
 
+private data class SavedScreenFilterInputs(
+    val viewMode: SavedVocabViewMode,
+    val filter: SavedArticleFilter,
+    val searchQuery: String,
+    val expandedGroupIds: Set<String>
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SavedVocabularyViewModel(
     private val readingRepository: ReadingRepository,
@@ -54,6 +107,11 @@ class SavedVocabularyViewModel(
 
     private val articlesPageLimit = MutableStateFlow(ARTICLES_PAGE_SIZE)
     private val vocabPageLimits = ConcurrentHashMap<String, MutableStateFlow<Int>>()
+
+    private val viewModeFlow = MutableStateFlow(SavedVocabViewMode.BY_ARTICLE)
+    private val filterFlow = MutableStateFlow(SavedArticleFilter.ALL)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val expandedGroupIdsFlow = MutableStateFlow<Set<String>>(emptySet())
 
     private fun vocabPageLimitFor(readingId: String): MutableStateFlow<Int> =
         vocabPageLimits.getOrPut(readingId) { MutableStateFlow(VOCAB_PAGE_SIZE) }
@@ -72,6 +130,155 @@ class SavedVocabularyViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SavedArticlesUiState()
     )
+
+    private val filterInputsFlow: Flow<SavedScreenFilterInputs> = combine(
+        viewModeFlow,
+        filterFlow,
+        searchQueryFlow,
+        expandedGroupIdsFlow
+    ) { viewMode, filter, searchQuery, expandedGroupIds ->
+        SavedScreenFilterInputs(
+            viewMode = viewMode,
+            filter = filter,
+            searchQuery = searchQuery,
+            expandedGroupIds = expandedGroupIds
+        )
+    }
+
+    val savedScreenState: StateFlow<SavedVocabularyScreenUiState> = combine(
+        readingRepository.getReadingSummaries(Int.MAX_VALUE),
+        vocabularyRepository.getVocabulary(),
+        filterInputsFlow
+    ) { readingSummaries, allVocabulary, inputs ->
+        val readingsMap = readingSummaries.associateBy { it.id }
+        val normalizedQuery = inputs.searchQuery.trim().lowercase(Locale.ROOT)
+        val isSearching = normalizedQuery.isNotEmpty()
+
+        val groupedWords = allVocabulary.groupBy { vocab ->
+            val sourceId = vocab.sourceReadingId?.trim().orEmpty()
+            if (sourceId.isNotEmpty() && readingsMap.containsKey(sourceId)) {
+                sourceId
+            } else {
+                VocabularyRepository.UNLINKED_GROUP_ID
+            }
+        }
+
+        val groups = groupedWords.entries.mapNotNull { (groupId, groupWords) ->
+            val isUnlinked = groupId == VocabularyRepository.UNLINKED_GROUP_ID
+            val reading = if (isUnlinked) null else readingsMap[groupId]
+
+            if (inputs.filter == SavedArticleFilter.PINNED && (isUnlinked || reading?.isPinned != true)) {
+                return@mapNotNull null
+            }
+
+            val matchingWords = if (isSearching) {
+                groupWords.filter { it.matchesSearchQuery(normalizedQuery) }
+            } else {
+                groupWords
+            }
+            if (matchingWords.isEmpty()) {
+                return@mapNotNull null
+            }
+
+            ArticleVocabularyGroupUiModel(
+                groupId = groupId,
+                title = reading?.title.orEmpty(),
+                level = reading?.level,
+                isPinned = reading?.isPinned == true,
+                createdAt = reading?.createdAt ?: Long.MIN_VALUE,
+                isUnlinkedGeneral = isUnlinked,
+                words = matchingWords,
+                wordCount = matchingWords.size,
+                isExpanded = isSearching || inputs.expandedGroupIds.contains(groupId)
+            )
+        }.sortedWith(
+            compareBy<ArticleVocabularyGroupUiModel>(
+                { it.isUnlinkedGeneral },
+                { !it.isPinned }
+            ).thenByDescending { it.createdAt }
+        )
+
+        val allWordRows = allVocabulary.mapNotNull { vocab ->
+            val sourceId = vocab.sourceReadingId?.trim().orEmpty()
+            val reading = if (sourceId.isNotEmpty()) readingsMap[sourceId] else null
+
+            if (inputs.filter == SavedArticleFilter.PINNED && reading?.isPinned != true) {
+                return@mapNotNull null
+            }
+            if (isSearching && !vocab.matchesSearchQuery(normalizedQuery)) {
+                return@mapNotNull null
+            }
+
+            SavedVocabularyWordRowUiModel(
+                vocab = vocab,
+                sourceReadingId = reading?.id,
+                articleTitle = reading?.title,
+                isArticlePinned = reading?.isPinned == true
+            )
+        }
+
+        val visibleWordsCount = when (inputs.viewMode) {
+            SavedVocabViewMode.BY_ARTICLE -> groups.sumOf { it.wordCount }
+            SavedVocabViewMode.ALL_WORDS -> allWordRows.size
+        }
+
+        SavedVocabularyScreenUiState(
+            viewMode = inputs.viewMode,
+            filter = inputs.filter,
+            searchQuery = inputs.searchQuery,
+            groups = groups,
+            allWordRows = allWordRows,
+            totalSavedWordsCount = allVocabulary.size,
+            visibleWordsCount = visibleWordsCount,
+            isLoading = false
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SavedVocabularyScreenUiState()
+        )
+
+    fun setViewMode(mode: SavedVocabViewMode) {
+        viewModeFlow.value = mode
+    }
+
+    fun setFilter(filter: SavedArticleFilter) {
+        filterFlow.value = filter
+    }
+
+    fun setSearchQuery(query: String) {
+        searchQueryFlow.value = query
+    }
+
+    fun toggleGroupExpanded(groupId: String) {
+        expandedGroupIdsFlow.update { current ->
+            if (current.contains(groupId)) current - groupId else current + groupId
+        }
+    }
+
+    fun toggleArticlePinned(readingId: String, currentlyPinned: Boolean) {
+        if (readingId.isBlank() || readingId == VocabularyRepository.UNLINKED_GROUP_ID) return
+        viewModelScope.launch {
+            readingRepository.setReadingPinned(readingId, !currentlyPinned)
+        }
+    }
+
+    fun deleteArticle(readingId: String, deleteLinkedWords: Boolean) {
+        if (readingId.isBlank() || readingId == VocabularyRepository.UNLINKED_GROUP_ID) return
+        viewModelScope.launch {
+            readingRepository.deleteReading(readingId, deleteLinkedWords)
+        }
+    }
+
+    fun getVisibleWordsForExport(): List<Vocabulary> {
+        val current = savedScreenState.value
+        return when (current.viewMode) {
+            SavedVocabViewMode.BY_ARTICLE -> current.groups.flatMap { it.words }
+            SavedVocabViewMode.ALL_WORDS -> current.allWordRows.map { it.vocab }
+        }
+    }
 
     fun loadNextArticlesPage() {
         articlesPageLimit.update { current -> current + ARTICLES_PAGE_SIZE }
@@ -106,7 +313,14 @@ class SavedVocabularyViewModel(
     }
 
     suspend fun getAllVocabularyForExport(readingId: String): List<Vocabulary> = withContext(Dispatchers.IO) {
-        vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)).first()
+        if (readingId == VocabularyRepository.UNLINKED_GROUP_ID) {
+            savedScreenState.value.groups
+                .firstOrNull { it.groupId == VocabularyRepository.UNLINKED_GROUP_ID }
+                ?.words
+                ?: emptyList()
+        } else {
+            vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)).first()
+        }
     }
 
     /**
@@ -141,10 +355,10 @@ class SavedVocabularyViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val allWords = vocabularyRepository.getVocabulary().first()
             val current = allWords.firstOrNull { it.id == vocabId }
-            val duplicate = if (current?.sourceReadingId != null) {
+            val duplicate = if (!current?.sourceReadingId.isNullOrBlank()) {
                 allWords.firstOrNull { existing ->
                     existing.id != vocabId &&
-                        existing.sourceReadingId == current.sourceReadingId &&
+                        existing.sourceReadingId == current?.sourceReadingId &&
                         existing.word.trim() == trimmedWord
                 }
             } else {
@@ -194,4 +408,12 @@ class SavedVocabularyViewModel(
             return SavedVocabularyViewModel(readingRepository, vocabularyRepository) as T
         }
     }
+}
+
+private fun Vocabulary.matchesSearchQuery(normalizedQuery: String): Boolean {
+    if (normalizedQuery.isEmpty()) return true
+    return word.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+        translation.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+        transcription.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+        example.lowercase(Locale.ROOT).contains(normalizedQuery)
 }

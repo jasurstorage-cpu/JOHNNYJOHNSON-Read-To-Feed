@@ -20,6 +20,16 @@ class VocabularyRepositoryImpl(
 ) : VocabularyRepository {
 
     override fun getVocabulary(filter: VocabularyFilter): Flow<List<Vocabulary>> {
+        if (filter.sourceReadingId == VocabularyRepository.UNLINKED_GROUP_ID &&
+            filter.searchQuery.isBlank() &&
+            filter.translationStatus == null &&
+            filter.learningStatus == null &&
+            filter.exportStatus == null
+        ) {
+            return vocabularyDao.getUnlinkedVocabularyAll().map { entities ->
+                entities.map { it.toDomain() }
+            }
+        }
         return vocabularyDao.getVocabularyFiltered(
             query = escapeSqlLikeQuery(filter.searchQuery),
             translationStatus = filter.translationStatus?.name,
@@ -32,13 +42,22 @@ class VocabularyRepositoryImpl(
     }
 
     override fun getVocabularyForReading(readingId: String, limit: Int): Flow<List<Vocabulary>> {
-        return vocabularyDao.getVocabularyForReadingPaged(readingId, limit).map { entities ->
+        val sourceFlow = if (readingId == VocabularyRepository.UNLINKED_GROUP_ID) {
+            vocabularyDao.getUnlinkedVocabularyPaged(limit)
+        } else {
+            vocabularyDao.getVocabularyForReadingPaged(readingId, limit)
+        }
+        return sourceFlow.map { entities ->
             entities.map { it.toDomain() }
         }
     }
 
     override fun getVocabularyCountForReading(readingId: String): Flow<Int> {
-        return vocabularyDao.getVocabularyCountForReading(readingId)
+        return if (readingId == VocabularyRepository.UNLINKED_GROUP_ID) {
+            vocabularyDao.getUnlinkedVocabularyCount()
+        } else {
+            vocabularyDao.getVocabularyCountForReading(readingId)
+        }
     }
 
     override fun searchVocabulary(query: String): Flow<List<Vocabulary>> {

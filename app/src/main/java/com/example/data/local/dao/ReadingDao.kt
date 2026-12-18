@@ -23,7 +23,8 @@ data class ReadingSummaryTuple(
     val studySeconds: Long = 0L,
     val answers: Map<String, Int>? = null,
     val progressScore: Int? = null,
-    val totalQuestions: Int = 0
+    val totalQuestions: Int = 0,
+    val isPinned: Boolean = false
 ) {
     fun toDomain(): ReadingSummary {
         val answered = answers?.size ?: 0
@@ -39,7 +40,8 @@ data class ReadingSummaryTuple(
             totalQuestions = totalQuestions,
             score = if (completed) progressScore ?: 0 else null,
             isCompleted = completed,
-            studySeconds = studySeconds.coerceAtLeast(0L)
+            studySeconds = studySeconds.coerceAtLeast(0L),
+            isPinned = isPinned
         )
     }
 }
@@ -51,7 +53,8 @@ data class SavedArticleSummaryTuple(
     val level: String,
     val snippet: String,
     val createdAt: Long,
-    val wordCount: Int
+    val wordCount: Int,
+    val isPinned: Boolean = false
 ) {
     fun toDomain(): SavedArticleSummary = SavedArticleSummary(
         reading = ReadingSummary(
@@ -60,7 +63,8 @@ data class SavedArticleSummaryTuple(
             topic = topic,
             level = TopikLevel.fromDisplayName(level),
             snippet = snippet,
-            createdAt = createdAt
+            createdAt = createdAt,
+            isPinned = isPinned
         ),
         wordCount = wordCount
     )
@@ -74,7 +78,7 @@ data class ReadingQuizMeta(
 @Dao
 interface ReadingDao {
 
-    @Query("SELECT * FROM readings ORDER BY createdAt DESC")
+    @Query("SELECT * FROM readings ORDER BY isPinned DESC, createdAt DESC")
     fun getAllReadings(): Flow<List<ReadingEntity>>
 
     @Query(
@@ -90,10 +94,11 @@ interface ReadingDao {
             r.studySeconds,
             p.answers AS answers,
             p.score AS progressScore,
-            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions
+            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions,
+            r.isPinned
         FROM readings r
         LEFT JOIN user_progress p ON p.readingId = r.id
-        ORDER BY r.createdAt DESC
+        ORDER BY r.isPinned DESC, r.createdAt DESC
         LIMIT :limit
         """
     )
@@ -104,11 +109,11 @@ interface ReadingDao {
 
     @Query(
         """
-        SELECT r.id, r.title, r.topic, r.level, SUBSTR(r.passage, 1, 140) AS snippet, r.createdAt, COUNT(v.id) AS wordCount
+        SELECT r.id, r.title, r.topic, r.level, SUBSTR(r.passage, 1, 140) AS snippet, r.createdAt, COUNT(v.id) AS wordCount, r.isPinned
         FROM readings r
         INNER JOIN vocabulary v ON v.sourceReadingId = r.id
         GROUP BY r.id
-        ORDER BY r.createdAt DESC
+        ORDER BY r.isPinned DESC, r.createdAt DESC
         LIMIT :limit
         """
     )
@@ -117,7 +122,7 @@ interface ReadingDao {
     @Query("SELECT COUNT(DISTINCT sourceReadingId) FROM vocabulary WHERE sourceReadingId IS NOT NULL")
     fun getSavedArticleCountFlow(): Flow<Int>
 
-    @Query("SELECT * FROM readings WHERE level = :level ORDER BY createdAt DESC")
+    @Query("SELECT * FROM readings WHERE level = :level ORDER BY isPinned DESC, createdAt DESC")
     fun getReadingsByLevel(level: String): Flow<List<ReadingEntity>>
 
     @Query("SELECT * FROM readings WHERE id = :id LIMIT 1")
@@ -139,8 +144,40 @@ interface ReadingDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertReadingsIfAbsent(readings: List<ReadingEntity>): List<Long>
 
+    @Query("UPDATE readings SET isPinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    @Query("DELETE FROM user_progress WHERE readingId = :readingId")
+    suspend fun deleteUserProgressForReading(readingId: String)
+
+    @Query("DELETE FROM questions WHERE readingId = :readingId")
+    suspend fun deleteQuestionsForReading(readingId: String)
+
+    @Query("DELETE FROM vocabulary WHERE sourceReadingId = :readingId")
+    suspend fun deleteVocabularyForReading(readingId: String)
+
+    @Query("UPDATE vocabulary SET sourceReadingId = NULL WHERE sourceReadingId = :readingId")
+    suspend fun unlinkVocabularyForReading(readingId: String)
+
     @Query("DELETE FROM readings WHERE id = :id")
-    suspend fun deleteReadingById(id: String)
+    suspend fun deleteReadingRowById(id: String)
+
+    @Transaction
+    suspend fun deleteReadingWithOptions(id: String, deleteLinkedWords: Boolean) {
+        deleteUserProgressForReading(id)
+        deleteQuestionsForReading(id)
+        if (deleteLinkedWords) {
+            deleteVocabularyForReading(id)
+        } else {
+            unlinkVocabularyForReading(id)
+        }
+        deleteReadingRowById(id)
+    }
+
+    @Transaction
+    suspend fun deleteReadingById(id: String) {
+        deleteReadingWithOptions(id = id, deleteLinkedWords = false)
+    }
 
     @Query("SELECT COUNT(*) FROM readings")
     suspend fun getReadingCount(): Int
@@ -158,12 +195,13 @@ interface ReadingDao {
             r.studySeconds,
             p.answers AS answers,
             p.score AS progressScore,
-            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions
+            (SELECT COUNT(*) FROM questions q WHERE q.readingId = r.id) AS totalQuestions,
+            r.isPinned
         FROM readings r
         LEFT JOIN user_progress p ON p.readingId = r.id
         WHERE (r.createdAt >= :startMillis AND r.createdAt < :endMillis)
            OR (p.completedAt >= :startMillis AND p.completedAt < :endMillis)
-        ORDER BY r.createdAt DESC
+        ORDER BY r.isPinned DESC, r.createdAt DESC
         """
     )
     fun getReadingSummariesByDayRange(startMillis: Long, endMillis: Long): Flow<List<ReadingSummaryTuple>>

@@ -19,7 +19,8 @@ data class ReadingSummary(
     val totalQuestions: Int = 0,
     val score: Int? = null,
     val isCompleted: Boolean = false,
-    val studySeconds: Long = 0L
+    val studySeconds: Long = 0L,
+    val isPinned: Boolean = false
 ) {
     val isSample: Boolean
         get() = TopikSeedData.isSampleReadingId(id)

@@ -411,7 +411,18 @@ class ReadingRepositoryImpl(
         onStudyStatsUpdated?.invoke()
     }
 
+    override suspend fun setReadingPinned(readingId: String, pinned: Boolean) {
+        readingDao.setPinned(readingId, pinned)
+    }
+
+    override suspend fun deleteReading(readingId: String, deleteLinkedWords: Boolean) {
+        readingDao.deleteReadingWithOptions(
+            id = readingId,
+            deleteLinkedWords = deleteLinkedWords
+        )
+    }
+
     override suspend fun deleteReading(readingId: String) {
-        readingDao.deleteReadingById(readingId)
+        deleteReading(readingId = readingId, deleteLinkedWords = false)
     }
 }
