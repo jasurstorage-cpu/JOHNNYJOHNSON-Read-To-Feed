@@ -89,8 +89,9 @@ jobs:
 
       - name: Prepare APK release asset
         run: |
+          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
           mkdir -p "${{ runner.temp }}/release-assets"
-          cp app/build/outputs/apk/debug/app-debug.apk "${{ runner.temp }}/release-assets/app-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "${{ runner.temp }}/release-assets/$APK_FILENAME"
 
       - name: Publish APK to GitHub Releases
         id: publish_release
@@ -98,10 +99,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
           RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
           RELEASE_TITLE="Debug APK Build #${{ github.run_number }}"
           gh release create "$RELEASE_TAG" \
-            "${{ runner.temp }}/release-assets/app-debug.apk" \
+            "${{ runner.temp }}/release-assets/$APK_FILENAME" \
             --title "$RELEASE_TITLE" \
             --target "${{ github.sha }}" \
             --notes "Automated debug APK build for commit ${{ github.sha }}." \
@@ -109,10 +111,12 @@ jobs:
 
       - name: Report APK result
         run: |
+          APK_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
           RELEASE_TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${APK_FILENAME}"
           echo "Release tag: $RELEASE_TAG"
           echo "Release title: Debug APK Build #${{ github.run_number }}"
+          echo "Release asset: $APK_FILENAME"
           echo "Target commit: ${{ github.sha }}"
           echo "Release outcome: ${{ steps.publish_release.outcome }}"
           echo "Direct APK download URL: $DIRECT_URL"
@@ -123,7 +127,8 @@ jobs:
             echo "- **Commit:** \`${{ github.sha }}\`"
             echo "- **Release Tag:** \`$RELEASE_TAG\`"
             echo "- **Release Title:** Debug APK Build #${{ github.run_number }}"
+            echo "- **Release Asset:** \`$APK_FILENAME\`"
             echo "- **Release Outcome:** \`${{ steps.publish_release.outcome }}\`"
             echo "- **Backup Artifact:** \`app-debug-apk\`"
-            echo "- **Permanent Direct APK Download URL:** $DIRECT_URL"
+            echo "- **Direct APK Download URL:** $DIRECT_URL"
           } >> "$GITHUB_STEP_SUMMARY"

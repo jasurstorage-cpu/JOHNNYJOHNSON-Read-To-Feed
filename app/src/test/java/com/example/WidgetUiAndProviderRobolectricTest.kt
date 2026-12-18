@@ -113,12 +113,18 @@ class WidgetUiAndProviderRobolectricTest {
             timeZone = tz
         )
         assertTrue(doneModelEn.todayDone)
+        assertEquals(140, doneModelEn.totalCookies)
         assertEquals("12 days", doneModelEn.streakDaysLabel)
         assertEquals("Stage 3 · Today: done", doneModelEn.stageSubtitle)
         assertEquals("91 / 150 cookies", doneModelEn.wideCookiesLabel)
         assertEquals("91/150", doneModelEn.compactCookiesLabel)
         assertEquals(60, doneModelEn.weeklyProgressPercent)
         assertEquals("Read", doneModelEn.readButtonLabel)
+        assertEquals("READ TO FEED · 독서", doneModelEn.ticketBrandHeaderLabel)
+        assertEquals("읽\n기", doneModelEn.ticketSealText)
+        assertEquals("STAGE 3", doneModelEn.ticketStageLabel)
+        assertEquals("Read →", doneModelEn.ticketReadCtaLabel)
+        assertEquals("STG 03 // 140", doneModelEn.ticketIndexLabel)
 
         val readyModelRu = ReadToFeedWidgetStateBuilder.buildModel(
             context = appContext,
@@ -136,10 +142,13 @@ class WidgetUiAndProviderRobolectricTest {
         assertEquals("91 / 150 печенек", readyModelRu.wideCookiesLabel)
         assertEquals("91/150", readyModelRu.compactCookiesLabel)
         assertEquals("Читать", readyModelRu.readButtonLabel)
+        assertEquals("ЭТАП 3", readyModelRu.ticketStageLabel)
+        assertEquals("Читать →", readyModelRu.ticketReadCtaLabel)
+        assertEquals("STG 03 // 140", readyModelRu.ticketIndexLabel)
     }
 
     @Test
-    fun wideRemoteViews_bindsThemesFestiveGatingAndPendingIntents() {
+    fun wideRemoteViews_bindsVintageTicketLayoutAndPendingIntents() {
         val snapshot = StudyStatsSnapshot(
             totalCookies = 140,
             weeklyCookies = 91,
@@ -150,7 +159,7 @@ class WidgetUiAndProviderRobolectricTest {
         val tz = TimeZone.getTimeZone("UTC")
         val nowMillis = calendarMillis(tz, 2026, Calendar.JUNE, 15, 12, 0)
 
-        // 1. Warm Charcoal + festive enabled
+        // 1. Warm Charcoal app theme -> fixed two-tone Vintage Library Ticket (EN)
         val darkModel = ReadToFeedWidgetStateBuilder.buildModel(
             context = appContext,
             snapshot = snapshot,
@@ -161,78 +170,84 @@ class WidgetUiAndProviderRobolectricTest {
             nowMillis = nowMillis,
             timeZone = tz
         )
-        val darkHost = FrameLayout(appContext)
         val darkView = ReadToFeedWidgetUpdater.buildWideRemoteViews(appContext, darkModel)
-            .apply(appContext, darkHost)
+            .apply(appContext, FrameLayout(appContext))
+        assertEquals(
+            "READ TO FEED · 독서",
+            darkView.findViewById<TextView>(R.id.widget_wide_header).text.toString()
+        )
+        assertEquals(
+            "STAGE 3",
+            darkView.findViewById<TextView>(R.id.widget_wide_stage_badge).text.toString()
+        )
+        assertEquals(
+            "읽\n기",
+            darkView.findViewById<TextView>(R.id.widget_wide_seal).text.toString()
+        )
+        assertEquals(
+            View.VISIBLE,
+            darkView.findViewById<ImageView>(R.id.widget_wide_seam).visibility
+        )
         assertEquals(
             "12 days",
             darkView.findViewById<TextView>(R.id.widget_wide_streak).text.toString()
         )
         assertEquals(
-            "Stage 3 · Today: done",
-            darkView.findViewById<TextView>(R.id.widget_wide_subtitle).text.toString()
+            255,
+            darkView.findViewById<ImageView>(R.id.widget_wide_flame).imageAlpha
         )
         assertEquals(
-            View.VISIBLE,
-            darkView.findViewById<ImageView>(R.id.widget_wide_pine_sprig).visibility
+            "Read →",
+            darkView.findViewById<TextView>(R.id.widget_wide_read_button).text.toString()
         )
         assertEquals(
-            View.GONE,
-            darkView.findViewById<ImageView>(R.id.widget_wide_corner_ribbon).visibility
+            "91 / 150 cookies",
+            darkView.findViewById<TextView>(R.id.widget_wide_progress_label).text.toString()
         )
         assertEquals(
-            View.VISIBLE,
-            darkView.findViewById<ProgressBar>(R.id.widget_wide_progress_dark).visibility
+            "STG 03 // 140",
+            darkView.findViewById<TextView>(R.id.widget_wide_ticket_index).text.toString()
         )
         assertEquals(
             60,
-            darkView.findViewById<ProgressBar>(R.id.widget_wide_progress_dark).progress
-        )
-        assertEquals(
-            View.GONE,
-            darkView.findViewById<ProgressBar>(R.id.widget_wide_progress_light).visibility
+            darkView.findViewById<ProgressBar>(R.id.widget_wide_progress).progress
         )
 
-        // 2. Crisp Cream + festive enabled
-        val lightModel = ReadToFeedWidgetStateBuilder.buildModel(
+        // 2. Crisp Cream app theme + Russian + 0-day streak dims flame alpha cleanly
+        val zeroStreakModelRu = ReadToFeedWidgetStateBuilder.buildModel(
             context = appContext,
-            snapshot = snapshot,
+            snapshot = snapshot.copy(currentStreakDays = 0),
             theme = AppTheme.CRISP_CREAM,
-            language = AppLanguage.ENGLISH,
+            language = AppLanguage.RUSSIAN,
             weeklyTarget = 150,
-            isFestiveEnabled = true,
+            isFestiveEnabled = false,
             nowMillis = nowMillis,
             timeZone = tz
         )
-        val lightView = ReadToFeedWidgetUpdater.buildWideRemoteViews(appContext, lightModel)
+        val lightRuView = ReadToFeedWidgetUpdater.buildWideRemoteViews(appContext, zeroStreakModelRu)
             .apply(appContext, FrameLayout(appContext))
         assertEquals(
-            View.VISIBLE,
-            lightView.findViewById<ImageView>(R.id.widget_wide_corner_ribbon).visibility
+            "ЭТАП 3",
+            lightRuView.findViewById<TextView>(R.id.widget_wide_stage_badge).text.toString()
         )
         assertEquals(
-            View.VISIBLE,
-            lightView.findViewById<ImageView>(R.id.widget_wide_pine_sprig).visibility
+            "0 дней",
+            lightRuView.findViewById<TextView>(R.id.widget_wide_streak).text.toString()
         )
         assertEquals(
-            View.VISIBLE,
-            lightView.findViewById<ProgressBar>(R.id.widget_wide_progress_light).visibility
+            89,
+            lightRuView.findViewById<ImageView>(R.id.widget_wide_flame).imageAlpha
+        )
+        assertEquals(
+            "Читать →",
+            lightRuView.findViewById<TextView>(R.id.widget_wide_read_button).text.toString()
+        )
+        assertEquals(
+            "91 / 150 печенек",
+            lightRuView.findViewById<TextView>(R.id.widget_wide_progress_label).text.toString()
         )
 
-        // 3. Festive disabled hides corner ribbon and pine sprig
-        val plainModel = lightModel.copy(isFestiveEnabled = false)
-        val plainView = ReadToFeedWidgetUpdater.buildWideRemoteViews(appContext, plainModel)
-            .apply(appContext, FrameLayout(appContext))
-        assertEquals(
-            View.GONE,
-            plainView.findViewById<ImageView>(R.id.widget_wide_corner_ribbon).visibility
-        )
-        assertEquals(
-            View.GONE,
-            plainView.findViewById<ImageView>(R.id.widget_wide_pine_sprig).visibility
-        )
-
-        // 4. Verify PendingIntents carry distinct destinations
+        // 3. Verify PendingIntents carry distinct destinations
         val createPi = ReadToFeedWidgetUpdater.createLaunchPendingIntent(
             context = appContext,
             requestCode = 4102,

@@ -599,4 +599,9 @@
     <string name="widget_bunny_content_desc">Эмблема кролика</string>
     <string name="widget_ring_content_desc">Прогресс недельной цели</string>
     <string name="widget_read_button_desc">Начать новое чтение</string>
+    <string name="widget_ticket_brand_header">READ TO FEED · 독서</string>
+    <string name="widget_ticket_seal_text">읽\n기</string>
+    <string name="widget_ticket_stage_label">ЭТАП %1$d</string>
+    <string name="widget_ticket_read_cta">Читать →</string>
+    <string name="widget_ticket_index">STG %1$02d // %2$d</string>
 </resources>

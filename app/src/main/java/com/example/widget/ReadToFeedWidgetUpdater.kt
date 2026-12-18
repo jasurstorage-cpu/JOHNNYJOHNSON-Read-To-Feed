@@ -107,86 +107,30 @@ object ReadToFeedWidgetUpdater {
         model: ReadToFeedWidgetUiModel
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_read_to_feed_wide)
-        val isDark = model.theme == AppTheme.WARM_CHARCOAL
 
-        views.setInt(
-            R.id.widget_wide_root,
-            "setBackgroundResource",
-            if (isDark) R.drawable.bg_widget_card_dark else R.drawable.bg_widget_card_light
-        )
-        views.setInt(
-            R.id.widget_wide_badge_ring,
-            "setBackgroundResource",
-            if (isDark) R.drawable.bg_widget_badge_dark else R.drawable.bg_widget_badge_light
-        )
-        views.setInt(
-            R.id.widget_wide_read_button,
-            "setBackgroundResource",
-            if (isDark) R.drawable.bg_widget_read_btn_dark else R.drawable.bg_widget_read_btn_light
-        )
+        // Two-tone Vintage Library Ticket uses identical matte cream stub & warm charcoal body
+        // regardless of light/dark wallpaper or app theme.
+        views.setInt(R.id.widget_wide_bunny, "setColorFilter", COLOR_DARK_TEXT)
+        views.setTextViewText(R.id.widget_wide_seal, model.ticketSealText)
 
-        views.setInt(
-            R.id.widget_wide_bunny,
-            "setColorFilter",
-            if (isDark) COLOR_CREAM_TEXT else COLOR_CREAM_PRIMARY_INK
-        )
+        views.setTextViewText(R.id.widget_wide_header, model.ticketBrandHeaderLabel)
+        views.setTextViewText(R.id.widget_wide_stage_badge, model.ticketStageLabel)
+
+        views.setInt(R.id.widget_wide_flame, "setColorFilter", COLOR_GOLD)
         views.setInt(
             R.id.widget_wide_flame,
-            "setColorFilter",
-            if (isDark) COLOR_GOLD else COLOR_GOLD_DARK_MODE_ACCENT
+            "setImageAlpha",
+            if (model.streakDays == 0) 89 else 255
         )
-        views.setInt(
-            R.id.widget_wide_pine_sprig,
-            "setColorFilter",
-            if (isDark) COLOR_GOLD else COLOR_FOREST_PINE
-        )
-
-        views.setViewVisibility(
-            R.id.widget_wide_pine_sprig,
-            if (model.isFestiveEnabled) View.VISIBLE else View.GONE
-        )
-        views.setViewVisibility(
-            R.id.widget_wide_corner_ribbon,
-            if (!isDark && model.isFestiveEnabled) View.VISIBLE else View.GONE
-        )
-
-        views.setTextViewText(R.id.widget_wide_header, model.brandHeaderLabel)
-        views.setTextColor(
-            R.id.widget_wide_header,
-            if (isDark) COLOR_CHARCOAL_SECONDARY_TEXT else COLOR_CREAM_SECONDARY_TEXT
-        )
-
         views.setTextViewText(R.id.widget_wide_streak, model.streakDaysLabel)
-        views.setTextColor(
-            R.id.widget_wide_streak,
-            if (isDark) COLOR_CHARCOAL_PRIMARY_INK else COLOR_CREAM_PRIMARY_INK
-        )
 
-        views.setTextViewText(R.id.widget_wide_subtitle, model.stageSubtitle)
-        views.setTextColor(
-            R.id.widget_wide_subtitle,
-            if (isDark) COLOR_CHARCOAL_SECONDARY_TEXT else COLOR_CREAM_SECONDARY_TEXT
-        )
-
-        views.setViewVisibility(R.id.widget_wide_progress_dark, if (isDark) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.widget_wide_progress_light, if (isDark) View.GONE else View.VISIBLE)
-        val progressBarId = if (isDark) R.id.widget_wide_progress_dark else R.id.widget_wide_progress_light
-        views.setProgressBar(progressBarId, 100, model.weeklyProgressPercent, false)
-
+        views.setTextViewText(R.id.widget_wide_read_button, model.ticketReadCtaLabel)
         views.setTextViewText(R.id.widget_wide_progress_label, model.wideCookiesLabel)
-        views.setTextColor(
-            R.id.widget_wide_progress_label,
-            if (isDark) COLOR_CHARCOAL_SECONDARY_TEXT else COLOR_CREAM_SECONDARY_TEXT
-        )
-
-        views.setTextViewText(R.id.widget_wide_read_button, model.readButtonLabel)
-        views.setTextColor(
-            R.id.widget_wide_read_button,
-            if (isDark) COLOR_DARK_TEXT else COLOR_CREAM_TEXT
-        )
+        views.setTextViewText(R.id.widget_wide_ticket_index, model.ticketIndexLabel)
+        views.setProgressBar(R.id.widget_wide_progress, 100, model.weeklyProgressPercent, false)
 
         views.setContentDescription(R.id.widget_wide_bunny, model.bunnyContentDescription)
-        views.setContentDescription(R.id.widget_wide_read_touch_target, model.readButtonContentDescription)
+        views.setContentDescription(R.id.widget_wide_read_button, model.readButtonContentDescription)
 
         views.setOnClickPendingIntent(
             R.id.widget_wide_root,
@@ -198,7 +142,7 @@ object ReadToFeedWidgetUpdater {
             )
         )
         views.setOnClickPendingIntent(
-            R.id.widget_wide_read_touch_target,
+            R.id.widget_wide_read_button,
             createLaunchPendingIntent(
                 context = context,
                 requestCode = REQ_CODE_WIDE_CREATE,

@@ -43,6 +43,7 @@ data class ReadToFeedWidgetUiModel(
     val language: AppLanguage,
     val isFestiveEnabled: Boolean,
     val streakDays: Int,
+    val totalCookies: Int,
     val weeklyCookies: Int,
     val weeklyTarget: Int,
     val weeklyProgressFraction: Float,
@@ -58,6 +59,11 @@ data class ReadToFeedWidgetUiModel(
     val brandHeaderLabel: String,
     val brandLatinLabel: String,
     val brandKoreanLabel: String,
+    val ticketBrandHeaderLabel: String,
+    val ticketSealText: String,
+    val ticketStageLabel: String,
+    val ticketReadCtaLabel: String,
+    val ticketIndexLabel: String,
     val bunnyContentDescription: String,
     val ringContentDescription: String,
     val readButtonContentDescription: String
@@ -125,6 +131,7 @@ object ReadToFeedWidgetStateBuilder {
 
         val stageNumber = summary.stage.index + 1
         val streakDays = summary.currentStreakDays.coerceAtLeast(0)
+        val totalCookies = summary.totalCookies.coerceAtLeast(0)
         val weeklyCookies = summary.weeklyCookies.coerceAtLeast(0)
         val safeTarget = summary.weeklyTarget.coerceAtLeast(1)
         val progressFraction = summary.weeklyProgress.coerceIn(0f, 1f)
@@ -153,6 +160,7 @@ object ReadToFeedWidgetStateBuilder {
             language = language,
             isFestiveEnabled = isFestiveEnabled && paletteForTheme(theme).isFestiveDecorEnabled,
             streakDays = streakDays,
+            totalCookies = totalCookies,
             weeklyCookies = weeklyCookies,
             weeklyTarget = safeTarget,
             weeklyProgressFraction = progressFraction,
@@ -168,6 +176,11 @@ object ReadToFeedWidgetStateBuilder {
             brandHeaderLabel = res.getString(R.string.widget_brand_header),
             brandLatinLabel = res.getString(R.string.widget_brand_latin),
             brandKoreanLabel = res.getString(R.string.widget_brand_korean),
+            ticketBrandHeaderLabel = res.getString(R.string.widget_ticket_brand_header),
+            ticketSealText = res.getString(R.string.widget_ticket_seal_text),
+            ticketStageLabel = res.getString(R.string.widget_ticket_stage_label, stageNumber),
+            ticketReadCtaLabel = res.getString(R.string.widget_ticket_read_cta),
+            ticketIndexLabel = res.getString(R.string.widget_ticket_index, stageNumber, totalCookies),
             bunnyContentDescription = res.getString(R.string.widget_bunny_content_desc),
             ringContentDescription = res.getString(R.string.widget_ring_content_desc),
             readButtonContentDescription = res.getString(R.string.widget_read_button_desc)

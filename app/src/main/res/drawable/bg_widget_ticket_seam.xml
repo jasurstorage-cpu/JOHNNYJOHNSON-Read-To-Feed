@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="12dp"
+    android:height="96dp"
+    android:viewportWidth="12"
+    android:viewportHeight="96">
+
+    <!-- Left matte cream half (#EAE1CE) with 6dp semicircular punch-out notches at top & bottom center -->
+    <path
+        android:fillColor="#FFEAE1CE"
+        android:pathData="M0,0 L0,96 A6,6 0 0,1 6,90 L6,6 A6,6 0 0,1 0,0 Z" />
+
+    <!-- Right matte charcoal half (#1E1B18) with 6dp semicircular punch-out notches at top & bottom center -->
+    <path
+        android:fillColor="#FF1E1B18"
+        android:pathData="M6,6 L6,90 A6,6 0 0,1 12,96 L12,0 A6,6 0 0,1 6,6 Z" />
+
+    <!-- Vertical dashed perforation line down exact center between top & bottom notches (4dp dash / 3dp gap) -->
+    <path
+        android:pathData="M6,9 L6,13 M6,16 L6,20 M6,23 L6,27 M6,30 L6,34 M6,37 L6,41 M6,44 L6,48 M6,51 L6,55 M6,58 L6,62 M6,65 L6,69 M6,72 L6,76 M6,79 L6,83 M6,86 L6,88"
+        android:strokeWidth="1.0"
+        android:strokeColor="#668C7F70"
+        android:strokeLineCap="butt" />
+</vector>
