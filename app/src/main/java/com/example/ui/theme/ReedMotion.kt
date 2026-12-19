@@ -26,10 +26,10 @@ val EditorialEaseIn: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 val SilkyNavEase: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 val SilkyExitEase: Easing = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
 
-const val NavEnterDuration: Int = 380
-const val NavPopDuration: Int = 340
-const val ModalEnterDuration: Int = 360
-const val ModalExitDuration: Int = 300
+const val NavEnterDuration: Int = 320
+const val NavPopDuration: Int = 300
+const val ModalEnterDuration: Int = 320
+const val ModalExitDuration: Int = 280
 
 val EditorialSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
 val TactilePressSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)

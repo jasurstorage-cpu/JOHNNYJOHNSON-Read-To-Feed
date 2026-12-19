@@ -23,7 +23,6 @@ import com.example.ui.theme.ModalExitDuration
 import com.example.ui.theme.NavEnterDuration
 import com.example.ui.theme.NavPopDuration
 import com.example.ui.theme.ReedMotionDuration
-import com.example.ui.theme.SilkyExitEase
 import com.example.ui.theme.SilkyNavEase
 
 val FastOutSmoothEasing: Easing = EditorialEaseOut
@@ -36,61 +35,51 @@ object ReedNavTransitions {
     fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideInHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) {
-            (it * 0.45f).toInt()
-        } + fadeIn(tween(260, easing = SilkyNavEase), initialAlpha = 0.0f)
+        slideInHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) { it }
     }
 
     fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideOutHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) {
-            -(it * 0.14f).toInt()
-        } + fadeOut(tween(NavEnterDuration, easing = SilkyNavEase), targetAlpha = 0.72f)
+        slideOutHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) { -(it * 0.25f).toInt() }
     }
 
     fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideInHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) {
-            -(it * 0.14f).toInt()
-        } + fadeIn(tween(NavPopDuration, easing = SilkyNavEase), initialAlpha = 0.72f)
+        slideInHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) { -(it * 0.25f).toInt() }
     }
 
     fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideOutHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) {
-            (it * 0.45f).toInt()
-        } + fadeOut(tween(260, easing = SilkyExitEase), targetAlpha = 0.0f)
+        slideOutHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) { it }
     }
 
     fun modalEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideInVertically(tween(ModalEnterDuration, easing = SilkyNavEase)) {
-            (it * 0.22f).toInt()
-        } + fadeIn(tween(240, easing = SilkyNavEase), initialAlpha = 0.0f)
+        slideInVertically(tween(ModalEnterDuration, easing = SilkyNavEase)) { it }
     }
 
+    // Hold the underlying screen 100% solid while the modal slides over it
+    // (ExitTransition.KeepUntilTransitionsFinished is internal in this Compose version).
     fun modalExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(ModalEnterDuration, easing = SilkyNavEase), targetAlpha = 0.85f)
+        slideOutVertically(tween(ModalEnterDuration, easing = SilkyNavEase)) { 0 }
     }
 
     fun modalPopEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(ModalExitDuration, easing = SilkyNavEase), initialAlpha = 0.85f)
+        EnterTransition.None
     }
 
     fun modalPopExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        slideOutVertically(tween(ModalExitDuration, easing = SilkyNavEase)) {
-            (it * 0.22f).toInt()
-        } + fadeOut(tween(220, easing = SilkyExitEase), targetAlpha = 0.0f)
+        slideOutVertically(tween(ModalExitDuration, easing = SilkyNavEase)) { it }
     }
 }
 
