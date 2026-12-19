@@ -70,6 +70,7 @@ import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.reedMinTouchTarget
+import com.example.ui.theme.reedTogglePop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -549,6 +550,7 @@ private fun SavedArticleGroupHeaderCard(
             width = 1.dp,
             color = if (group.isPinned) gold.copy(alpha = 0.55f) else SavedEditorialColors.GraphiteBorder
         ),
+        pressScale = 0.985f,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("saved_article_card_${group.groupId}")
@@ -671,7 +673,9 @@ private fun SavedArticleGroupHeaderCard(
                                     if (group.isPinned) R.string.action_unpin else R.string.action_pin
                                 ),
                                 tint = if (group.isPinned) gold else SavedEditorialColors.MutedGray,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .reedTogglePop(group.isPinned)
                             )
                         }
 

@@ -1,12 +1,14 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
@@ -91,6 +94,7 @@ fun ReedSurface(
     color: Color = ReedTheme.colors.surface,
     border: BorderStroke? = null,
     pressScale: Float = 0.985f,
+    pressedAlpha: Float = 1f,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -98,8 +102,9 @@ fun ReedSurface(
         modifier = modifier
             .reedPressScale(
                 interactionSource = interactionSource,
-                enabled = enabled && pressScale < 1f,
-                pressedScale = pressScale
+                enabled = enabled && (pressScale < 1f || pressedAlpha < 1f),
+                pressedScale = pressScale,
+                pressedAlpha = pressedAlpha
             )
             .clip(shape)
             .background(color = color, shape = shape)
@@ -189,11 +194,24 @@ fun ReedIconButton(
     enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .reedPressScale(
+                interactionSource = interactionSource,
+                enabled = enabled,
+                pressedScale = 0.90f,
+                pressedAlpha = 0.72f
+            )
             .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center,
         content = content
     )
@@ -218,7 +236,7 @@ fun ReedButton(
         shape = shape,
         color = bgColor,
         border = border,
-        pressScale = 0.97f,
+        pressScale = 0.96f,
         modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
@@ -248,7 +266,7 @@ fun ReedTextButton(
             .reedPressScale(
                 interactionSource = interactionSource,
                 enabled = enabled,
-                pressedScale = 0.97f
+                pressedScale = 0.96f
             )
             .clip(shape)
             .clickable(
@@ -296,17 +314,36 @@ fun ReedSwitch(
     uncheckedThumbColor: Color = ReedTheme.colors.textSecondary,
     uncheckedBorderColor: Color = ReedTheme.colors.textSecondary
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val alphaFactor = if (enabled) 1f else 0.4f
-    val trackColor = (if (checked) checkedTrackColor else uncheckedTrackColor).copy(alpha = alphaFactor)
-    val thumbColor = (if (checked) checkedThumbColor else uncheckedThumbColor).copy(alpha = alphaFactor)
-    val borderColor = (if (checked) checkedBorderColor else uncheckedBorderColor).copy(alpha = alphaFactor)
-    val thumbSize = if (checked) 24.dp else 16.dp
-    val targetOffset = if (checked) 24.dp else 8.dp
-    val thumbOffset by if (LocalReducedMotion.current) {
-        androidx.compose.runtime.rememberUpdatedState(targetOffset)
+    val colorSpec = if (reducedMotion) {
+        snap()
     } else {
-        animateDpAsState(targetValue = targetOffset, animationSpec = tween(150), label = "switch_thumb")
+        tween<Color>(durationMillis = ReedMotionDuration.TAB, easing = EditorialEaseOut)
     }
+    val trackColor by animateColorAsState(
+        targetValue = (if (checked) checkedTrackColor else uncheckedTrackColor).copy(alpha = alphaFactor),
+        animationSpec = colorSpec,
+        label = "switch_track_color"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = (if (checked) checkedThumbColor else uncheckedThumbColor).copy(alpha = alphaFactor),
+        animationSpec = colorSpec,
+        label = "switch_thumb_color"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = (if (checked) checkedBorderColor else uncheckedBorderColor).copy(alpha = alphaFactor),
+        animationSpec = colorSpec,
+        label = "switch_border_color"
+    )
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else SwitchSpring,
+        label = "switch_thumb_progress"
+    )
+    val density = LocalDensity.current
+    val startCenterX = with(density) { 4.dp.toPx() }
+    val endCenterX = with(density) { 24.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -330,8 +367,14 @@ fun ReedSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset - (thumbSize - 16.dp) / 2)
-                    .size(thumbSize)
+                    .size(24.dp)
+                    .graphicsLayer {
+                        val p = progress
+                        translationX = startCenterX + (endCenterX - startCenterX) * p
+                        val scale = 0.6667f + 0.3333f * p
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .background(thumbColor, CircleShape)
             )
         }

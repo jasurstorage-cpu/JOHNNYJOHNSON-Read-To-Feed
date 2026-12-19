@@ -72,6 +72,7 @@ import com.example.data.local.LeaderboardPreferences
 import com.example.data.remote.firebase.LeaderboardEntry
 import com.example.ui.theme.EditorialEaseIn
 import com.example.ui.theme.EditorialEaseOut
+import com.example.ui.theme.EditorialSpring
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
@@ -87,7 +88,7 @@ private const val MIN_TUG_SEGMENT_FRACTION = 0.22f
 private const val MAX_TUG_SEGMENT_FRACTION = 0.78f
 private val RivalrySheetTopShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 private val RivalryCalloutShape = RoundedCornerShape(12.dp)
-private val RivalryScrimColor = Color.Black.copy(alpha = 0.60f)
+private val RivalryScrimColor = Color.Black.copy(alpha = 0.55f)
 
 @Immutable
 internal data class ReaderRivalrySheetUiState(
@@ -258,6 +259,9 @@ internal fun ReaderRivalryBottomSheet(
     val coroutineScope = rememberCoroutineScope()
     var sheetHeightPx by remember(state.uid) { mutableFloatStateOf(0f) }
     var isDismissing by remember(state.uid) { mutableStateOf(false) }
+    val scrimAlpha = remember(state.uid) {
+        Animatable(if (reducedMotion) 1f else 0f)
+    }
     val slideProgress = remember(state.uid) {
         Animatable(if (reducedMotion) 0f else 1f)
     }
@@ -269,6 +273,15 @@ internal fun ReaderRivalryBottomSheet(
                 onDismiss()
             } else {
                 coroutineScope.launch {
+                    launch {
+                        scrimAlpha.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(
+                                durationMillis = ReedMotionDuration.SHEET_EXIT,
+                                easing = EditorialEaseIn
+                            )
+                        )
+                    }
                     slideProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
@@ -286,15 +299,22 @@ internal fun ReaderRivalryBottomSheet(
 
     LaunchedEffect(state.uid, reducedMotion) {
         if (reducedMotion) {
+            scrimAlpha.snapTo(1f)
             slideProgress.snapTo(0f)
         } else {
+            launch {
+                scrimAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = ReedMotionDuration.DIALOG_BACKDROP,
+                        easing = EditorialEaseOut
+                    )
+                )
+            }
             snapshotFlow { sheetHeightPx }.first { it > 0f }
             slideProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(
-                    durationMillis = ReedMotionDuration.SHEET_ENTER,
-                    easing = EditorialEaseOut
-                )
+                animationSpec = EditorialSpring
             )
         }
     }
@@ -304,7 +324,7 @@ internal fun ReaderRivalryBottomSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = (1f - slideProgress.value).coerceIn(0f, 1f)
+                    alpha = scrimAlpha.value.coerceIn(0f, 1f)
                 }
                 .background(RivalryScrimColor)
                 .clickable(

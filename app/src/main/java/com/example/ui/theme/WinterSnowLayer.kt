@@ -30,6 +30,7 @@ import kotlin.math.sin
 private const val SNOW_PARTICLE_COUNT = 14
 private const val SNOW_CYCLE_DURATION_MS = 60_000f
 private const val SNOW_FRAME_INTERVAL_NANOS = 33_333_333L
+private const val SNOW_LOW_RAM_FRAME_INTERVAL_NANOS = 50_000_000L
 private const val SIN_LUT_SIZE = 64
 private const val TWO_PI = (2.0 * PI).toFloat()
 
@@ -123,13 +124,19 @@ fun WinterSnowLayer(
     val progressState = remember { mutableFloatStateOf(0f) }
     val progressProvider = remember(progressState) { { progressState.floatValue } }
 
-    LaunchedEffect(isResumed) {
+    val frameIntervalNanos = if (LocalIsLowRamDevice.current) {
+        SNOW_LOW_RAM_FRAME_INTERVAL_NANOS
+    } else {
+        SNOW_FRAME_INTERVAL_NANOS
+    }
+
+    LaunchedEffect(isResumed, frameIntervalNanos) {
         if (!isResumed) return@LaunchedEffect
         var lastFrameNanos = withInfiniteAnimationFrameNanos { it }
         while (isActive) {
             val frameNanos = withInfiniteAnimationFrameNanos { it }
             val deltaNanos = frameNanos - lastFrameNanos
-            if (deltaNanos >= SNOW_FRAME_INTERVAL_NANOS) {
+            if (deltaNanos >= frameIntervalNanos) {
                 val deltaProgress = (deltaNanos / 1_000_000f) / SNOW_CYCLE_DURATION_MS
                 progressState.floatValue = (progressState.floatValue + (deltaProgress % 1f)) % 1f
                 lastFrameNanos = frameNanos

@@ -149,7 +149,7 @@ fun EditorialFilterChip(
             width = 1.dp,
             color = borderColor
         ),
-        pressScale = 0.97f,
+        pressScale = 0.95f,
         modifier = modifier.defaultMinSize(minHeight = 48.dp)
     ) {
         Row(
@@ -224,7 +224,7 @@ fun DeleteArticleConfirmationDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = backdropAlpha.value }
-                .background(colors.scrim)
+                .background(Color.Black.copy(alpha = 0.55f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -242,7 +242,7 @@ fun DeleteArticleConfirmationDialog(
                     .widthIn(max = 420.dp)
                     .graphicsLayer {
                         val p = cardProgress.value
-                        val scale = 0.96f + 0.04f * p
+                        val scale = 0.94f + 0.06f * p
                         alpha = p
                         scaleX = scale
                         scaleY = scale

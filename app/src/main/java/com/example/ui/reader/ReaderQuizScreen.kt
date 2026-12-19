@@ -2,9 +2,11 @@ package com.example.ui.reader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -104,6 +106,7 @@ import com.example.domain.model.StudyProgressCalculator
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
+import com.example.ui.theme.EditorialEaseOut
 import com.example.ui.theme.FestiveGoldCrispCream
 import com.example.ui.theme.FestiveGoldWarmCharcoal
 import com.example.ui.theme.FestiveTopGarland
@@ -113,6 +116,7 @@ import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedIcons
+import com.example.ui.theme.ReedMotionDuration
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
@@ -352,19 +356,39 @@ fun ReaderQuizScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(2.dp)
                                 ) {
+                                    val reducedMotion = LocalReducedMotion.current
+                                    val chipSpec = tween<Color>(
+                                        durationMillis = if (reducedMotion) 0 else ReedMotionDuration.TAB,
+                                        easing = EditorialEaseOut
+                                    )
                                     ReaderTextSize.entries.forEach { sizeOption ->
                                         val isSelected = readerTextSize == sizeOption
+                                        val chipBg by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                ReaderEditorialColors.Accent
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                            animationSpec = chipSpec,
+                                            label = "reader_size_bg_${sizeOption.shortLabel}"
+                                        )
+                                        val chipFg by animateColorAsState(
+                                            targetValue = if (isSelected) {
+                                                ReaderEditorialColors.OnAccent
+                                            } else {
+                                                ReaderEditorialColors.SecondaryText
+                                            },
+                                            animationSpec = chipSpec,
+                                            label = "reader_size_fg_${sizeOption.shortLabel}"
+                                        )
                                         ReedSurface(
                                             onClick = {
                                                 studyTracker.onUserInteraction()
                                                 onReaderTextSizeChange(sizeOption)
                                             },
                                             shape = CircleShape,
-                                            color = if (isSelected) {
-                                                ReaderEditorialColors.Accent
-                                            } else {
-                                                Color.Transparent
-                                            },
+                                            color = chipBg,
+                                            pressScale = 0.95f,
                                             modifier = Modifier.testTag("reader_text_size_${sizeOption.shortLabel}")
                                         ) {
                                             ReedText(
@@ -372,11 +396,7 @@ fun ReaderQuizScreen(
                                                 style = ReedTheme.typography.labelSmall.copy(
                                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                                 ),
-                                                color = if (isSelected) {
-                                                    ReaderEditorialColors.OnAccent
-                                                } else {
-                                                    ReaderEditorialColors.SecondaryText
-                                                },
+                                                color = chipFg,
                                                 maxLines = 1,
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
                                             )

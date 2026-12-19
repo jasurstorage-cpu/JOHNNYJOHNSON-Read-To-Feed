@@ -31,55 +31,61 @@ object ReedNavTransitions {
     fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut)) +
-            slideInHorizontally(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) { it / 14 }
+        slideInHorizontally(tween(ReedMotionDuration.NAV_ENTER, easing = EditorialEaseOut)) {
+            (it * 0.28f).toInt()
+        } + fadeIn(tween(ReedMotionDuration.NAV_ENTER_FADE, easing = EditorialEaseOut), initialAlpha = 0.92f)
     }
 
     fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(ReedMotionDuration.FAST, easing = EditorialEaseIn)) +
-            slideOutHorizontally(tween(200, easing = EditorialEaseIn)) { -it / 28 }
+        slideOutHorizontally(tween(ReedMotionDuration.NAV_ENTER, easing = EditorialEaseOut)) {
+            -(it * 0.10f).toInt()
+        } + fadeOut(tween(ReedMotionDuration.NAV_EXIT_FADE, easing = EditorialEaseOut), targetAlpha = 0.88f)
     }
 
     fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut)) +
-            slideInHorizontally(tween(200, easing = EditorialEaseOut)) { -it / 28 }
+        slideInHorizontally(tween(ReedMotionDuration.NAV_POP, easing = EditorialEaseOut)) {
+            -(it * 0.10f).toInt()
+        } + fadeIn(tween(ReedMotionDuration.NAV_POP_ENTER_FADE, easing = EditorialEaseOut), initialAlpha = 0.88f)
     }
 
     fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(140, easing = EditorialEaseIn)) +
-            slideOutHorizontally(tween(180, easing = EditorialEaseIn)) { it / 14 }
+        slideOutHorizontally(tween(ReedMotionDuration.NAV_POP, easing = EditorialEaseIn)) {
+            (it * 0.28f).toInt()
+        } + fadeOut(tween(ReedMotionDuration.NAV_POP_EXIT_FADE, easing = EditorialEaseIn), targetAlpha = 0.0f)
     }
 
     fun modalEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) +
-            slideInVertically(tween(ReedMotionDuration.STANDARD, easing = EditorialEaseOut)) { it / 16 }
+        slideInVertically(tween(ReedMotionDuration.MODAL_ENTER, easing = EditorialEaseOut)) {
+            (it * 0.14f).toInt()
+        } + fadeIn(tween(ReedMotionDuration.MODAL_ENTER_FADE, easing = EditorialEaseOut), initialAlpha = 0.90f)
     }
 
     fun modalExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn))
+        fadeOut(tween(ReedMotionDuration.MODAL_ENTER), targetAlpha = 0.99f)
     }
 
     fun modalPopEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeIn(tween(ReedMotionDuration.FAST, easing = EditorialEaseOut))
+        EnterTransition.None
     }
 
     fun modalPopExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
         fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
     } else {
-        fadeOut(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn)) +
-            slideOutVertically(tween(ReedMotionDuration.EXIT, easing = EditorialEaseIn)) { it / 16 }
+        slideOutVertically(tween(ReedMotionDuration.MODAL_EXIT, easing = EditorialEaseIn)) {
+            (it * 0.14f).toInt()
+        } + fadeOut(tween(ReedMotionDuration.MODAL_EXIT_FADE, easing = EditorialEaseIn))
     }
 }
 

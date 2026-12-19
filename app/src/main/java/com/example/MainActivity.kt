@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -169,12 +170,19 @@ class MainActivity : ComponentActivity() {
         activityManager?.getMemoryInfo(memoryInfo)
         val isLowRamDevice = activityManager?.isLowRamDevice == true ||
             (memoryInfo.totalMem in 1L..3_500_000_000L)
+        val systemReducedMotion = runCatching {
+            Settings.Global.getFloat(
+                contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
 
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.Factory(
                     dataStore = settingsDataStore,
-                    defaultReducedMotion = isLowRamDevice,
+                    defaultReducedMotion = systemReducedMotion,
                     reminderScheduler = reminderScheduler,
                     backupManager = backupManager,
                     onEnsureStudyStatsInitialized = {
@@ -223,6 +231,7 @@ class MainActivity : ComponentActivity() {
                 MyApplicationTheme(
                     appTheme = appTheme,
                     reducedMotion = reducedMotion,
+                    isLowRamDevice = isLowRamDevice,
                     winterSnowEnabled = winterSnowEnabled,
                     appLanguage = appLanguage
                 ) {

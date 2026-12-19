@@ -62,6 +62,7 @@ import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.festiveGoldColor
+import com.example.ui.theme.reedTogglePop
 import java.util.Locale
 
 private object HistoryListColors {
@@ -265,6 +266,7 @@ private fun HistoryReadingCard(
             width = 1.dp,
             color = if (reading.isPinned) gold.copy(alpha = 0.55f) else HistoryListColors.GraphiteBorder
         ),
+        pressScale = 0.985f,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("history_item_${reading.id}")
@@ -402,7 +404,9 @@ private fun HistoryReadingCard(
                                 if (reading.isPinned) R.string.action_unpin else R.string.action_pin
                             ),
                             tint = if (reading.isPinned) gold else HistoryListColors.MutedGray,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .reedTogglePop(reading.isPinned)
                         )
                     }
 

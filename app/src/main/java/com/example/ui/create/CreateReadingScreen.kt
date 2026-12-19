@@ -300,6 +300,7 @@ fun CreateReadingScreen(
                         shape = CircleShape,
                         color = chipBg,
                         border = if (isSelected) null else BorderStroke(1.dp, CreateEditorialColors.GraphiteBorder),
+                        pressScale = 0.95f,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -400,6 +401,7 @@ fun CreateReadingScreen(
                                 CreateEditorialColors.GraphiteBorder.copy(alpha = if (enabled) 1f else 0.45f)
                             )
                         },
+                        pressScale = 0.95f,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -815,7 +817,7 @@ private fun MeteredPackConfirmDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = backdropAlpha.value }
-                .background(colors.scrim)
+                .background(Color.Black.copy(alpha = 0.55f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -833,7 +835,7 @@ private fun MeteredPackConfirmDialog(
                     .widthIn(max = 420.dp)
                     .graphicsLayer {
                         val p = cardProgress.value
-                        val scale = 0.96f + 0.04f * p
+                        val scale = 0.94f + 0.06f * p
                         alpha = p
                         scaleX = scale
                         scaleY = scale

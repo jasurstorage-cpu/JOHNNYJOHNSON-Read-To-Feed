@@ -6,17 +6,17 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -129,6 +130,7 @@ import com.example.ui.theme.FestiveGoldWarmCharcoal
 import com.example.ui.theme.FestiveSparkleCluster
 import com.example.ui.theme.FestiveTinyStar
 import com.example.ui.theme.FestiveTopGarland
+import com.example.ui.theme.EditorialSpring
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ReedButton
@@ -136,6 +138,7 @@ import com.example.ui.theme.ReedCircularProgressIndicator
 import com.example.ui.theme.ReedIcon
 import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedIcons
+import com.example.ui.theme.ReedMotionDuration
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextButton
@@ -146,6 +149,7 @@ import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.festiveGoldTextColor
 import com.example.ui.theme.isNewYearDecorEnabled
 import com.example.ui.theme.reedMinTouchTarget
+import com.example.ui.theme.reedPressScale
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
@@ -863,7 +867,7 @@ private fun HomeOfflineQueueCard(
         shape = RoundedCornerShape(14.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.borderStrong),
-        pressScale = 0.97f,
+        pressScale = 0.975f,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .testTag("home_offline_queue_card")
@@ -1624,10 +1628,17 @@ private fun WeeklyGoalBlock(
         WeeklyGoalStatus.GOAL_REACHED -> stringResource(R.string.home_weekly_status_goal_reached)
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .reedPressScale(interactionSource = interactionSource, pressedScale = 0.975f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(horizontal = 24.dp, vertical = 2.dp)
             .testTag("weekly_goal_card")
     ) {
@@ -2082,6 +2093,7 @@ private fun EditorialHistoryCard(
         shape = RoundedCornerShape(20.dp),
         color = WarmEditorialColors.CardWhite,
         border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+        pressScale = 0.985f,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(if (isFeatured) "hero_reading_card" else "recent_reading_card_${reading.id}")
@@ -2306,19 +2318,11 @@ private fun BottomRightFloatingMenu(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val fabRotation = if (reducedMotion) {
-        if (expanded) 45f else 0f
-    } else {
-        val animated by animateFloatAsState(
-            targetValue = if (expanded) 45f else 0f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
-            ),
-            label = "fab_rotation"
-        )
-        animated
-    }
+    val fabRotation by animateFloatAsState(
+        targetValue = if (expanded) 45f else 0f,
+        animationSpec = if (reducedMotion) snap() else EditorialSpring,
+        label = "fab_rotation"
+    )
 
     Column(
         modifier = modifier,
@@ -2348,7 +2352,7 @@ private fun BottomRightFloatingMenu(
                 onClick = onToggle,
                 shape = CircleShape,
                 color = WarmEditorialColors.InkBlack,
-                pressScale = 0.97f,
+                pressScale = 0.92f,
                 modifier = Modifier
                     .size(56.dp)
                     .testTag("home_fab")
@@ -2390,6 +2394,7 @@ private fun FloatingMenuOptionsColumn(
             label = stringResource(R.string.home_menu_create),
             icon = Icons.Default.Edit,
             onClick = onCreateClick,
+            staggerIndex = 3,
             testTag = "menu_option_create"
         )
         FloatingMenuOption(
@@ -2397,12 +2402,14 @@ private fun FloatingMenuOptionsColumn(
             icon = ReedIcons.BookmarkBorder,
             onClick = onSavedClick,
             showFestiveAccent = true,
+            staggerIndex = 2,
             testTag = "menu_option_saved"
         )
         FloatingMenuOption(
             label = stringResource(R.string.home_menu_history),
             icon = ReedIcons.History,
             onClick = onHistoryClick,
+            staggerIndex = 1,
             testTag = "menu_option_history"
         )
         FloatingMenuOption(
@@ -2410,6 +2417,7 @@ private fun FloatingMenuOptionsColumn(
             icon = Icons.Default.Settings,
             onClick = onSettingsClick,
             showFestiveAccent = true,
+            staggerIndex = 0,
             testTag = "menu_option_settings"
         )
     }
@@ -2432,14 +2440,43 @@ private fun FloatingMenuOption(
     icon: ImageVector,
     onClick: () -> Unit,
     showFestiveAccent: Boolean = false,
+    staggerIndex: Int = 0,
     testTag: String
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val revealProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val density = LocalDensity.current
+    val offsetYPx = with(density) { 12.dp.toPx() }
+
+    LaunchedEffect(reducedMotion, staggerIndex) {
+        if (reducedMotion) {
+            revealProgress.snapTo(1f)
+        } else {
+            if (staggerIndex > 0) {
+                delay(staggerIndex.toLong() * ReedMotionDuration.FAB_STAGGER)
+            }
+            revealProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = EditorialSpring
+            )
+        }
+    }
+
     ReedSurface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
         color = ReedTheme.colors.background,
         border = BorderStroke(1.dp, WarmEditorialColors.BorderStrong),
+        pressScale = 0.96f,
         modifier = Modifier
+            .graphicsLayer {
+                val p = revealProgress.value
+                alpha = p.coerceIn(0f, 1f)
+                val s = 0.85f + 0.15f * p
+                scaleX = s
+                scaleY = s
+                translationY = offsetYPx * (1f - p)
+            }
             .reedMinTouchTarget()
             .testTag(testTag)
     ) {

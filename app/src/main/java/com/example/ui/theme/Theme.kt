@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -13,6 +14,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.data.local.AppLanguage
@@ -117,6 +119,7 @@ val LocalReedPalette = LocalAppColors
 val LocalAppTheme = staticCompositionLocalOf { AppTheme.CRISP_CREAM }
 val LocalReedTypography = staticCompositionLocalOf { Typography }
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalIsLowRamDevice = staticCompositionLocalOf { false }
 val LocalWinterSnowEnabled = staticCompositionLocalOf { true }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
 
@@ -136,12 +139,13 @@ object ReedTheme {
 fun MyApplicationTheme(
     appTheme: AppTheme = AppTheme.CRISP_CREAM,
     reducedMotion: Boolean = false,
+    isLowRamDevice: Boolean = false,
     winterSnowEnabled: Boolean = true,
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     content: @Composable () -> Unit,
 ) {
     val targetPalette = paletteForTheme(appTheme)
-    val palette = if (reducedMotion) {
+    val palette = if (reducedMotion || isLowRamDevice) {
         targetPalette
     } else {
         animatedReedPalette(targetPalette)
@@ -151,6 +155,7 @@ fun MyApplicationTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.setBackgroundDrawable(ColorDrawable(targetPalette.background.toArgb()))
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !appTheme.isDark
             insetsController.isAppearanceLightNavigationBars = !appTheme.isDark
@@ -164,6 +169,7 @@ fun MyApplicationTheme(
         LocalAppTheme provides appTheme,
         LocalReedTypography provides typographyForLanguage(appLanguage),
         LocalReducedMotion provides reducedMotion,
+        LocalIsLowRamDevice provides isLowRamDevice,
         LocalWinterSnowEnabled provides effectiveSnowEnabled,
         LocalAppLanguage provides appLanguage,
         content = content

@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +90,7 @@ import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.festiveGoldTextColor
 import com.example.ui.theme.isNewYearDecorEnabled
+import com.example.ui.theme.reedPressScale
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -822,14 +825,21 @@ private fun LeaderboardPillTab(
         animationSpec = tabSpec,
         label = "leaderboard_tab_label"
     )
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .reedPressScale(interactionSource = interactionSource, pressedScale = 0.95f)
             .clip(CircleShape)
             .background(bgColor)
             .border(1.dp, borderColor, CircleShape)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick
+            )
             .semantics { selected = isSelected }
             .padding(horizontal = 14.dp)
     ) {
@@ -1021,11 +1031,13 @@ private fun LeaderboardRow(
     }
     val hasAccentStripe = accentStripeColor != Color.Unspecified
 
+    val rowInteractionSource = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 58.dp)
+            .reedPressScale(interactionSource = rowInteractionSource, pressedScale = 0.985f)
             .drawBehind {
                 if (row.isCurrentUser) {
                     drawRect(color = currentUserTint)
@@ -1045,7 +1057,12 @@ private fun LeaderboardRow(
                     strokeWidth = stroke
                 )
             }
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = rowInteractionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
         ReedText(
