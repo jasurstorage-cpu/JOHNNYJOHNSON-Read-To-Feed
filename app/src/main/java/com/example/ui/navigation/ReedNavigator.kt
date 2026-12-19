@@ -32,29 +32,20 @@ val FastOutSmoothEasing: Easing = EditorialEaseOut
  * Avoids scale/blur/shadow effects and respects reduced-motion preferences.
  */
 object ReedNavTransitions {
-    fun enter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
-        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
-    } else {
+    // Always run 100%-opaque GPU horizontal slides on standard push/pop so persisted
+    // `reduced_motion` prefs (or restored backups) can never collapse HOME <-> READER
+    // or HOME <-> HISTORY_DETAIL into a fade-only / single-frame jump.
+    fun enter(): EnterTransition =
         slideInHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) { it }
-    }
 
-    fun exit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
-        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
-    } else {
+    fun exit(): ExitTransition =
         slideOutHorizontally(tween(NavEnterDuration, easing = SilkyNavEase)) { -(it * 0.25f).toInt() }
-    }
 
-    fun popEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
-        fadeIn(tween(ReedMotionDuration.REDUCED_FADE))
-    } else {
+    fun popEnter(): EnterTransition =
         slideInHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) { -(it * 0.25f).toInt() }
-    }
 
-    fun popExit(reducedMotion: Boolean): ExitTransition = if (reducedMotion) {
-        fadeOut(tween(ReedMotionDuration.REDUCED_FADE))
-    } else {
+    fun popExit(): ExitTransition =
         slideOutHorizontally(tween(NavPopDuration, easing = SilkyNavEase)) { it }
-    }
 
     fun modalEnter(reducedMotion: Boolean): EnterTransition = if (reducedMotion) {
         fadeIn(tween(ReedMotionDuration.REDUCED_FADE))

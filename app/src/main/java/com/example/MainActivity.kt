@@ -281,10 +281,10 @@ class MainActivity : ComponentActivity() {
                             NavHost(
                                 navController = navController,
                                 startDestination = startDestination,
-                                enterTransition = { com.example.ui.navigation.ReedNavTransitions.enter(navReducedMotion) },
-                                exitTransition = { com.example.ui.navigation.ReedNavTransitions.exit(navReducedMotion) },
-                                popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.popEnter(navReducedMotion) },
-                                popExitTransition = { com.example.ui.navigation.ReedNavTransitions.popExit(navReducedMotion) }
+                                enterTransition = { com.example.ui.navigation.ReedNavTransitions.enter() },
+                                exitTransition = { com.example.ui.navigation.ReedNavTransitions.exit() },
+                                popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.popEnter() },
+                                popExitTransition = { com.example.ui.navigation.ReedNavTransitions.popExit() }
                             ) {
                             composable(Routes.ONBOARDING_WELCOME) {
                                 OnboardingWelcomeScreen(
@@ -754,32 +754,12 @@ class MainActivity : ComponentActivity() {
                         }
                             }
 
-                            val currentBackStackEntry by navController.currentBackStackEntryAsState()
-                            val currentRoute = currentBackStackEntry?.destination?.route
-                            val isSnowSuppressedRoute = currentRoute != null && (
-                                currentRoute == Routes.READER ||
-                                    currentRoute == Routes.SESSION_REVIEW ||
-                                    currentRoute == Routes.HISTORY_DETAIL ||
-                                    currentRoute == Routes.ARTICLE_VOCABULARY ||
-                                    currentRoute == Routes.CREATE_READING ||
-                                    currentRoute == Routes.COOKIE_JAR ||
-                                    currentRoute == Routes.LEADERBOARD ||
-                                    currentRoute == Routes.LEADERBOARD_PROFILE ||
-                                    currentRoute == Routes.ADMIN_PANEL ||
-                                    currentRoute.startsWith("reader_screen/") ||
-                                    currentRoute.startsWith("session_review/") ||
-                                    currentRoute.startsWith("history_detail/") ||
-                                    currentRoute.startsWith("article_vocabulary/") ||
-                                    currentRoute.startsWith("cookie_jar") ||
-                                    currentRoute.startsWith("leaderboard_profile_screen/")
-                                )
                             if (
                                 LocalWinterSnowEnabled.current &&
                                 !reducedMotion &&
-                                appTheme == AppTheme.WARM_CHARCOAL &&
-                                !isSnowSuppressedRoute
+                                appTheme == AppTheme.WARM_CHARCOAL
                             ) {
-                                WinterSnowLayer(modifier = Modifier.fillMaxSize())
+                                WinterSnowOverlay(navController = navController)
                             }
                         }
                     }
@@ -799,5 +779,31 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ReadToFeedWidgetUpdater.refreshAllAsync(applicationContext)
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun WinterSnowOverlay(navController: androidx.navigation.NavHostController) {
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route
+    val isSnowSuppressedRoute = currentRoute != null && (
+        currentRoute == Routes.READER ||
+            currentRoute == Routes.SESSION_REVIEW ||
+            currentRoute == Routes.HISTORY_DETAIL ||
+            currentRoute == Routes.ARTICLE_VOCABULARY ||
+            currentRoute == Routes.CREATE_READING ||
+            currentRoute == Routes.COOKIE_JAR ||
+            currentRoute == Routes.LEADERBOARD ||
+            currentRoute == Routes.LEADERBOARD_PROFILE ||
+            currentRoute == Routes.ADMIN_PANEL ||
+            currentRoute.startsWith("reader_screen/") ||
+            currentRoute.startsWith("session_review/") ||
+            currentRoute.startsWith("history_detail/") ||
+            currentRoute.startsWith("article_vocabulary/") ||
+            currentRoute.startsWith("cookie_jar") ||
+            currentRoute.startsWith("leaderboard_profile_screen/")
+        )
+    if (!isSnowSuppressedRoute) {
+        WinterSnowLayer(modifier = Modifier.fillMaxSize())
     }
 }

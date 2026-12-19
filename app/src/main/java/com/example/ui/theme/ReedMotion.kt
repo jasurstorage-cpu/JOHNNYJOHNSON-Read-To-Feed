@@ -27,7 +27,7 @@ val SilkyNavEase: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 val SilkyExitEase: Easing = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
 
 const val NavEnterDuration: Int = 320
-const val NavPopDuration: Int = 300
+const val NavPopDuration: Int = 320
 const val ModalEnterDuration: Int = 320
 const val ModalExitDuration: Int = 280
 
