@@ -23,6 +23,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 val EditorialEaseOut: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 val EditorialEaseIn: Easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
 
+val SilkyNavEase: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+val SilkyExitEase: Easing = CubicBezierEasing(0.4f, 0f, 0.6f, 1f)
+
+const val NavEnterDuration: Int = 380
+const val NavPopDuration: Int = 340
+const val ModalEnterDuration: Int = 360
+const val ModalExitDuration: Int = 300
+
 val EditorialSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 420f)
 val TactilePressSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
 val SwitchSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 480f)
@@ -31,16 +39,16 @@ object ReedMotionDuration {
     const val FAST: Int = 150
     const val STANDARD: Int = 220
     const val EXIT: Int = 170
-    const val NAV_ENTER: Int = 280
-    const val NAV_ENTER_FADE: Int = 200
-    const val NAV_EXIT_FADE: Int = 260
-    const val NAV_POP: Int = 240
-    const val NAV_POP_ENTER_FADE: Int = 220
-    const val NAV_POP_EXIT_FADE: Int = 200
-    const val MODAL_ENTER: Int = 290
-    const val MODAL_ENTER_FADE: Int = 180
-    const val MODAL_EXIT: Int = 230
-    const val MODAL_EXIT_FADE: Int = 190
+    const val NAV_ENTER: Int = NavEnterDuration
+    const val NAV_ENTER_FADE: Int = 260
+    const val NAV_EXIT_FADE: Int = NavEnterDuration
+    const val NAV_POP: Int = NavPopDuration
+    const val NAV_POP_ENTER_FADE: Int = NavPopDuration
+    const val NAV_POP_EXIT_FADE: Int = 260
+    const val MODAL_ENTER: Int = ModalEnterDuration
+    const val MODAL_ENTER_FADE: Int = 240
+    const val MODAL_EXIT: Int = ModalExitDuration
+    const val MODAL_EXIT_FADE: Int = 220
     const val SHEET_ENTER: Int = 230
     const val SHEET_EXIT: Int = 180
     const val TAB: Int = 180
