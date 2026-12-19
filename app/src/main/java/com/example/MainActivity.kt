@@ -483,6 +483,7 @@ class MainActivity : ComponentActivity() {
                             route = Routes.READER,
                             arguments = listOf(navArgument("readingId") { type = NavType.StringType })
                         ) { backStackEntry ->
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
                             val readingId = backStackEntry.arguments?.getString("readingId").orEmpty()
                             val readerViewModel: ReaderViewModel = viewModel(
                                 key = readingId,
@@ -510,6 +511,7 @@ class MainActivity : ComponentActivity() {
                                     studyTimeRecorder.getArticleSessionSeconds(readingId)
                                 }
                             )
+                            }
                         }
 
                         composable(
@@ -614,6 +616,7 @@ class MainActivity : ComponentActivity() {
                             route = Routes.HISTORY_DETAIL,
                             arguments = listOf(navArgument("articleId") { type = NavType.StringType })
                         ) { backStackEntry ->
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
                             val articleId = backStackEntry.arguments?.getString("articleId").orEmpty()
                             val geminiApiClient = remember(applicationContext) {
                                 TopikDataLocator.provideGeminiApiClient(applicationContext)
@@ -685,15 +688,13 @@ class MainActivity : ComponentActivity() {
 
                                 is HistoryDetailUiState.Ready -> {
                                     val targetId = current.reading.id
-                                    val highlightedPhrases = remember(current.savedVocabulary) {
-                                        current.savedVocabulary.map { it.word }.filter { it.isNotBlank() }.distinct()
-                                    }
                                     HistoryDetailScreen(
                                         reading = current.reading,
                                         questions = current.questions,
                                         selectedAnswers = current.selectedAnswers,
                                         savedVocabulary = current.savedVocabulary,
-                                        highlightedPhrases = highlightedPhrases,
+                                        parsedParagraphs = current.parsedParagraphs,
+                                        preResolvedHighlightedPhrases = current.resolvedHighlightedPhrases,
                                         needsAgent2Analysis = current.needsAgent2Analysis,
                                         isAnalyzing = current.isAnalyzing,
                                         analysisError = current.analysisError,
@@ -720,9 +721,11 @@ class MainActivity : ComponentActivity() {
                                             historyDetailViewModel.deleteReading(deleteLinkedWords) {
                                                 navigator.popBackStack()
                                             }
-                                        }
+                                        },
+                                        onSaveQuestionWord = historyDetailViewModel::saveWordFromQuestion
                                     )
                                 }
+                            }
                             }
                         }
 

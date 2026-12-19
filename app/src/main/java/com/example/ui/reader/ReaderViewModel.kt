@@ -10,14 +10,20 @@ import com.example.domain.model.Reading
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
+import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.text.AnnotatedString
+import com.example.ui.common.ReadingMarkupCache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,12 +43,17 @@ data class WordSaveFeedback(
 
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
+
+    @Immutable
     data class Success(
         val reading: Reading,
         val questions: List<Question>,
         val currentQuestionIndex: Int,
         val selectedAnswers: Map<String, Int>,
-        val isSheetExpanded: Boolean
+        val isSheetExpanded: Boolean,
+        val parsedParagraphs: List<AnnotatedString> = emptyList(),
+        val parsedQuestionTexts: Map<String, AnnotatedString> = emptyMap(),
+        val parsedOptionTexts: Map<String, List<AnnotatedString>> = emptyMap()
     ) : ReaderUiState {
         val currentQuestion: Question?
             get() = questions.getOrNull(currentQuestionIndex)
@@ -69,6 +80,23 @@ class ReaderViewModel(
     @Volatile
     private var latestPersistedAnswers: Map<String, Int> = emptyMap()
 
+    // Frame-1 instant state from the bounded LRU hot cache (zero spinner flash during NavHost slide).
+    private val initialUiState: ReaderUiState = readingRepository.getCachedReading(readingId)?.let { cached ->
+        val persisted = cached.userProgress?.answers.orEmpty()
+        latestPersistedAnswers = persisted
+        val preParsed = ReadingMarkupCache.get(cached.reading.id, cached.reading.passage)
+        ReaderUiState.Success(
+            reading = cached.reading,
+            questions = cached.questions,
+            currentQuestionIndex = 0,
+            selectedAnswers = persisted,
+            isSheetExpanded = false,
+            parsedParagraphs = preParsed?.paragraphs.orEmpty(),
+            parsedQuestionTexts = preParsed?.questionTexts.orEmpty(),
+            parsedOptionTexts = preParsed?.optionTexts.orEmpty()
+        )
+    } ?: ReaderUiState.Loading
+
     val uiState: StateFlow<ReaderUiState> = combine(
         readingRepository.getReadingWithQuestions(readingId),
         currentQuestionIndex,
@@ -81,19 +109,29 @@ class ReaderViewModel(
             val persisted = aggregate.userProgress?.answers.orEmpty()
             latestPersistedAnswers = persisted
             val mergedAnswers = persisted + answers
+            val markup = ReadingMarkupCache.getOrParse(
+                readingId = aggregate.reading.id,
+                passage = aggregate.reading.passage,
+                questions = aggregate.questions
+            )
             ReaderUiState.Success(
                 reading = aggregate.reading,
                 questions = aggregate.questions,
                 currentQuestionIndex = qIndex.coerceIn(0, (aggregate.questions.size - 1).coerceAtLeast(0)),
                 selectedAnswers = mergedAnswers,
-                isSheetExpanded = expanded
+                isSheetExpanded = expanded,
+                parsedParagraphs = markup.paragraphs,
+                parsedQuestionTexts = markup.questionTexts,
+                parsedOptionTexts = markup.optionTexts
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ReaderUiState.Loading
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = initialUiState
+        )
 
     fun recordActiveReadingSession() {
         if (!hasRecordedActiveSession.compareAndSet(false, true)) return
@@ -146,6 +184,15 @@ class ReaderViewModel(
 
     private val _wordSaveFeedback = MutableStateFlow<WordSaveFeedback?>(null)
     val wordSaveFeedback: StateFlow<WordSaveFeedback?> = _wordSaveFeedback
+
+    val savedWordsForArticle: StateFlow<Set<String>> = vocabularyRepository
+        ?.getVocabulary(VocabularyFilter(sourceReadingId = readingId))
+        ?.map { list -> list.map { it.word.trim() }.filter { it.isNotEmpty() }.toSet() }
+        ?.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptySet()
+        ) ?: MutableStateFlow(emptySet())
 
     fun clearWordSaveFeedback(eventId: Long) {
         _wordSaveFeedback.update { current ->

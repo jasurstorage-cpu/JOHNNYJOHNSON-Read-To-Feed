@@ -103,6 +103,7 @@ import com.example.R
 import com.example.data.local.ReaderTextSize
 import com.example.domain.model.Question
 import com.example.domain.model.StudyProgressCalculator
+import com.example.ui.common.QuestionWordPickerDialog
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
@@ -148,6 +149,8 @@ fun ReaderQuizScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
+    val savedWords by viewModel.savedWordsForArticle.collectAsStateWithLifecycle()
+    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
     val selectionState = rememberSaveable(currentReadingId, saver = ReaderSelectionState.Saver) {
         ReaderSelectionState()
@@ -169,11 +172,13 @@ fun ReaderQuizScreen(
 
     BackHandler {
         studyTracker.onUserInteraction()
-        if (selectionState.activeSelection != null) {
-            selectionState.clearSelection()
-        } else {
-            studyTracker.flush()
-            onBackClick()
+        when {
+            wordPickerQuestion != null -> wordPickerQuestion = null
+            selectionState.activeSelection != null -> selectionState.clearSelection()
+            else -> {
+                studyTracker.flush()
+                onBackClick()
+            }
         }
     }
 
@@ -269,8 +274,20 @@ fun ReaderQuizScreen(
                     }
                 }
 
-                val paragraphs = remember(state.reading.passage) {
-                    state.reading.passage.split("\n").filter { it.isNotBlank() }
+                var isSlideSettled by remember(state.reading.id) { mutableStateOf(false) }
+                LaunchedEffect(state.reading.id) {
+                    kotlinx.coroutines.delay(com.example.ui.theme.NavEnterDuration.toLong())
+                    isSlideSettled = true
+                }
+
+                val parsedParagraphs = remember(state.reading.passage, state.parsedParagraphs) {
+                    if (state.parsedParagraphs.isNotEmpty()) {
+                        state.parsedParagraphs
+                    } else {
+                        state.reading.passage.split("\n")
+                            .filter { it.isNotBlank() }
+                            .map { parseEditorialMarkup(it) }
+                    }
                 }
 
                 Column(
@@ -278,7 +295,9 @@ fun ReaderQuizScreen(
                         .fillMaxSize()
                         .statusBarsPadding()
                 ) {
-                    FestiveTopGarland(subtle = true)
+                    if (isSlideSettled) {
+                        FestiveTopGarland(subtle = true)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -503,14 +522,14 @@ fun ReaderQuizScreen(
                         }
 
                         itemsIndexed(
-                            items = paragraphs,
+                            items = parsedParagraphs,
                             key = { index, _ -> "paragraph_$index" },
                             contentType = { _, _ -> "paragraph" }
-                        ) { index, paragraph ->
+                        ) { index, parsedParagraph ->
                             SelectableParagraphCard(
-                                paragraph = paragraph,
+                                parsedParagraph = parsedParagraph,
                                 paragraphIndex = index,
-                                isLast = index == paragraphs.lastIndex,
+                                isLast = index == parsedParagraphs.lastIndex,
                                 readerTextSize = readerTextSize,
                                 selectionState = selectionState,
                                 onFragmentSelected = { fragment, contextSentence ->
@@ -544,6 +563,7 @@ fun ReaderQuizScreen(
                     state = state,
                     expandedHeight = expandedSheetHeight,
                     shouldComposeBody = state.isSheetExpanded || sheetProgress > 0.01f,
+                    showDecorativeProgressBar = isSlideSettled,
                     canCompleteSession = !isCompletingSession,
                     translationYProvider = { (1f - sheetProgress) * maxTranslationPx },
                     onToggleSheet = {
@@ -574,8 +594,27 @@ fun ReaderQuizScreen(
                         onQuizSubmitted(state.reading.id, correctCount, state.questions.size)
                         onCompleteSession()
                     },
+                    onSaveWordClick = { question ->
+                        studyTracker.onUserInteraction()
+                        wordPickerQuestion = question
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+
+                wordPickerQuestion?.let { activeQuestion ->
+                    QuestionWordPickerDialog(
+                        question = activeQuestion,
+                        savedWords = savedWords,
+                        onWordClick = { word, contextSentence ->
+                            studyTracker.onUserInteraction()
+                            viewModel.saveWordToVocabulary(
+                                word = word,
+                                contextSentence = contextSentence
+                            )
+                        },
+                        onDismiss = { wordPickerQuestion = null }
+                    )
+                }
 
                 val feedback = wordSaveFeedback
                 if (feedback != null) {
@@ -633,7 +672,7 @@ private fun ReaderStopwatchChip(
 
 @Composable
 private fun SelectableParagraphCard(
-    paragraph: String,
+    parsedParagraph: AnnotatedString,
     paragraphIndex: Int,
     isLast: Boolean,
     readerTextSize: ReaderTextSize,
@@ -653,7 +692,6 @@ private fun SelectableParagraphCard(
         }
     }
 
-    val parsedParagraph = remember(paragraph) { parseEditorialMarkup(paragraph) }
     val plainParagraph = parsedParagraph.text
 
     ReedSurface(
@@ -1172,6 +1210,7 @@ private fun QuizBottomSheet(
     state: ReaderUiState.Success,
     expandedHeight: Dp,
     shouldComposeBody: Boolean,
+    showDecorativeProgressBar: Boolean,
     canCompleteSession: Boolean,
     translationYProvider: () -> Float,
     onToggleSheet: () -> Unit,
@@ -1179,6 +1218,7 @@ private fun QuizBottomSheet(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onCompleteSession: () -> Unit,
+    onSaveWordClick: (Question) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val totalQuestions = state.questions.size
@@ -1210,7 +1250,7 @@ private fun QuizBottomSheet(
                 onToggleSheet = onToggleSheet
             )
 
-            if (totalQuestions > 0 && isNewYearDecorEnabled()) {
+            if (showDecorativeProgressBar && totalQuestions > 0 && isNewYearDecorEnabled()) {
                 val sheetGold = if (ReedTheme.colors.isDark) FestiveGoldCrispCream else FestiveGoldWarmCharcoal
                 val trackGold = ReaderEditorialColors.OnAccent.copy(alpha = 0.16f)
                 val quizFraction = (questionNumber.toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f)
@@ -1265,11 +1305,14 @@ private fun QuizBottomSheet(
                 if (shouldComposeBody) {
                     ExpandedQuestionBody(
                         question = question,
+                        preParsedQuestionText = state.parsedQuestionTexts[question.id],
+                        preParsedOptionTexts = state.parsedOptionTexts[question.id],
                         selectedOption = state.selectedAnswers[question.id],
                         canGoNext = canGoNext,
                         canCompleteSession = canCompleteSession,
                         onSelectOption = { idx -> onSelectOption(question.id, idx) },
                         onCompleteSession = onCompleteSession,
+                        onSaveWordClick = { onSaveWordClick(question) },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -1438,11 +1481,14 @@ private fun QuestionNavigationRow(
 @Composable
 private fun ExpandedQuestionBody(
     question: Question,
+    preParsedQuestionText: AnnotatedString? = null,
+    preParsedOptionTexts: List<AnnotatedString>? = null,
     selectedOption: Int?,
     canGoNext: Boolean,
     canCompleteSession: Boolean,
     onSelectOption: (Int) -> Unit,
     onCompleteSession: () -> Unit,
+    onSaveWordClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -1462,17 +1508,39 @@ private fun ExpandedQuestionBody(
             .verticalScroll(scrollState)
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)
     ) {
-        val formattedQuestionText = remember(question.text) {
+        val formattedQuestionText = preParsedQuestionText ?: remember(question.text) {
             parseEditorialMarkup(question.text)
         }
-        ReedText(
-            text = formattedQuestionText,
-            style = ReedTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 22.sp
-            ),
-            color = selectedBg
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ReedText(
+                text = formattedQuestionText,
+                style = ReedTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 22.sp
+                ),
+                color = selectedBg,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp)
+            )
+            ReedIconButton(
+                onClick = onSaveWordClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("quiz_save_word_btn")
+            ) {
+                ReedIcon(
+                    imageVector = ReedIcons.BookmarkAdd,
+                    contentDescription = stringResource(R.string.question_save_word),
+                    tint = selectedBg,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -1482,6 +1550,7 @@ private fun ExpandedQuestionBody(
                     QuizOptionItem(
                         index = index,
                         optionText = optionText,
+                        preParsedOptionText = preParsedOptionTexts?.getOrNull(index),
                         isSelected = selectedOption == index,
                         selectedBg = selectedBg,
                         selectedFg = selectedFg,
@@ -1529,6 +1598,7 @@ private fun ExpandedQuestionBody(
 private fun QuizOptionItem(
     index: Int,
     optionText: String,
+    preParsedOptionText: AnnotatedString? = null,
     isSelected: Boolean,
     selectedBg: Color,
     selectedFg: Color,
@@ -1560,7 +1630,7 @@ private fun QuizOptionItem(
                 color = if (isSelected) selectedFg else unselectedIndexFg
             )
             Spacer(modifier = Modifier.width(10.dp))
-            val formattedOptionText = remember(optionText) {
+            val formattedOptionText = preParsedOptionText ?: remember(optionText) {
                 parseEditorialMarkup(optionText)
             }
             ReedText(

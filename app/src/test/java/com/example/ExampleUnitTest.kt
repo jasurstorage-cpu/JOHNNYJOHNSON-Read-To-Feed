@@ -316,6 +316,12 @@ class ExampleUnitTest {
         assertTrue(agent1Prompt.contains("600 to 900"))
         assertTrue(agent1Prompt.contains("\"passage\""))
         assertTrue(agent1Prompt.contains("Do NOT generate question explanations or vocabulary lists"))
+        assertTrue(agent1Prompt.contains("Anti-Spoiler Rule"))
+        assertTrue(agent1Prompt.contains("[ ㉮ ]"))
+        assertTrue(agent1Prompt.contains("반드시"))
+        assertTrue(agent1Prompt.contains("이 글의 내용으로 알 수 있는 것은 무엇입니까?"))
+        assertTrue(agent1Prompt.contains("㉠"))
+        assertTrue(agent1Prompt.contains("㉣"))
         assertTrue(!agent1Prompt.contains("articleTitle"))
 
         val agent2En = com.example.data.remote.ai.PromptConstants.buildAgent2SystemPrompt(
@@ -326,6 +332,81 @@ class ExampleUnitTest {
         )
         assertTrue(agent2En.contains("strictly in English"))
         assertTrue(agent2Ru.contains("strictly in Russian"))
+    }
+
+    @Test
+    fun `TopikReadingValidator enforces insertion markers and rejects blank-marker spoilers`() {
+        val validator = TopikReadingValidator()
+
+        fun buildExamJson(
+            passage: String,
+            insertionOptions: List<String> = listOf("㉠", "㉡", "㉢", "㉣"),
+            grammarText: String = "다음 [ ㉮ ]에 들어갈 말로 가장 알맞은 것은? '그러나'는 제외: '사람들이 많이 모였다. [ ㉮ ] 비가 내려 행사가 취소되었다.'",
+            grammarOptions: List<String> = listOf("그러나", "따라서", "게다가", "왜냐하면"),
+            grammarCorrect: Int = 0
+        ): String {
+            val questions = TopikQuestionType.entries.joinToString(",") { type ->
+                when (type) {
+                    TopikQuestionType.SENTENCE_INSERTION -> """
+                        {
+                          "type": "${type.name}",
+                          "text": "다음 문장이 들어갈 곳은?",
+                          "options": [${insertionOptions.joinToString(",") { "\"$it\"" }}],
+                          "correctAnswer": 1,
+                          "evidence": "문맥상 자연스럽다."
+                        }
+                    """.trimIndent()
+                    TopikQuestionType.GRAMMAR_AND_EXPRESSION -> """
+                        {
+                          "type": "${type.name}",
+                          "text": "$grammarText",
+                          "options": [${grammarOptions.joinToString(",") { "\"$it\"" }}],
+                          "correctAnswer": $grammarCorrect,
+                          "evidence": "앞뒤 문장이 역접 관계이다."
+                        }
+                    """.trimIndent()
+                    else -> """
+                        {
+                          "type": "${type.name}",
+                          "text": "질문 ${type.name}",
+                          "options": ["선택1", "선택2", "선택3", "선택4"],
+                          "correctAnswer": 1,
+                          "evidence": "본문 근거"
+                        }
+                    """.trimIndent()
+                }
+            }
+            return """
+                {
+                  "title": "도시 녹지",
+                  "topic": "환경",
+                  "level": "4급",
+                  "passage": "$passage",
+                  "questions": [$questions]
+                }
+            """.trimIndent()
+        }
+
+        // 1. Clean passage with all 4 insertion markers and non-spoiled [ ㉮ ] passes
+        val cleanPassage = "첫 문장이다. [ ㉠ ] 둘째 문장이다. [ ㉡ ] 사람들이 많이 모였다. [ ㉮ ] 비가 내려 행사가 취소되었다. [ ㉢ ] 마지막 문장이다. [ ㉣ ]"
+        val cleanText = "다음 [ ㉮ ]에 들어갈 말로 가장 알맞은 것은? '사람들이 많이 모였다. [ ㉮ ] 비가 내려 행사가 취소되었다.'"
+        assertTrue(validator.parseAndValidate(buildExamJson(cleanPassage, grammarText = cleanText), TopikLevel.LEVEL_4).isSuccess)
+
+        // 2. Missing ㉣ marker in passage fails for marker-based SENTENCE_INSERTION
+        val missingMarkerPassage = "첫 문장이다. [ ㉠ ] 둘째 문장이다. [ ㉡ ] 사람들이 많이 모였다. [ ㉮ ] 비가 내려 행사가 취소되었다. [ ㉢ ]"
+        assertTrue(validator.parseAndValidate(buildExamJson(missingMarkerPassage, grammarText = cleanText), TopikLevel.LEVEL_4).isFailure)
+
+        // 3. Spoiler answer adjacent to [ ㉮ ] in passage fails
+        val spoiledPassage = "첫 문장이다. [ ㉠ ] 둘째 문장이다. [ ㉡ ] 사람들이 많이 모였다. 그러나 [ ㉮ ] 비가 내려 행사가 취소되었다. [ ㉢ ] 끝. [ ㉣ ]"
+        assertTrue(validator.parseAndValidate(buildExamJson(spoiledPassage, grammarText = cleanText), TopikLevel.LEVEL_4).isFailure)
+
+        // 4. Spoiler answer printed right after [ ㉮ ] in question text fails
+        val spoiledQuestionText = "다음 [ ㉮ ]에 들어갈 말은? '사람들이 많이 모였다. [ ㉮ ] 그러나 비가 내려 행사가 취소되었다.'"
+        assertTrue(validator.parseAndValidate(buildExamJson(cleanPassage, grammarText = spoiledQuestionText), TopikLevel.LEVEL_4).isFailure)
+
+        // 5. Missing [ ㉮ ] in passage when referenced in question fails
+        val noBlankInPassage = "첫 문장이다. [ ㉠ ] 둘째 문장이다. [ ㉡ ] 사람들이 많이 모였다. 그러나 비가 내려 행사가 취소되었다. [ ㉢ ] 끝. [ ㉣ ]"
+        assertTrue(validator.parseAndValidate(buildExamJson(noBlankInPassage, grammarText = cleanText), TopikLevel.LEVEL_4).isFailure)
     }
 
     @Test

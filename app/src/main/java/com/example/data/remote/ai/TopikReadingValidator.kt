@@ -19,6 +19,8 @@ import java.util.UUID
  * 3. Exactly 10 questions are present covering all 10 canonical [TopikQuestionType] categories
  * 4. Each question has non-blank text, 4 distinct non-blank options, 0..3 answer index, and non-blank evidence
  * 5. Explanation is optional (populated later by Agent 2)
+ * 6. Marker-based SENTENCE_INSERTION questions reference markers that all exist in the passage
+ * 7. Lettered blank questions ([ ㉮ ], [ ㉯ ]) appear in the passage and do not leak the answer adjacent to the blank
  */
 class TopikReadingValidator(
     private val json: Json = SharedJsonProvider.json
@@ -90,6 +92,15 @@ class TopikReadingValidator(
                 require(trimmedEvidence.isNotBlank()) {
                     "Question ${index + 1} (${resolvedType.name}) evidence is blank"
                 }
+
+                validateQuestionIntegrity(
+                    index = index,
+                    type = resolvedType,
+                    passage = reading.passage,
+                    questionText = trimmedText,
+                    options = trimmedOptions,
+                    correctAnswer = qDto.correctAnswer
+                )
 
                 Question(
                     id = "$readingId-q${index + 1}",
@@ -170,5 +181,67 @@ class TopikReadingValidator(
             }
         }
         return null
+    }
+
+    private fun validateQuestionIntegrity(
+        index: Int,
+        type: TopikQuestionType,
+        passage: String,
+        questionText: String,
+        options: List<String>,
+        correctAnswer: Int
+    ) {
+        if (type == TopikQuestionType.SENTENCE_INSERTION) {
+            val isMarkerQuestion = options.all { opt -> INSERTION_MARKERS.any { opt.contains(it) } }
+            if (isMarkerQuestion) {
+                val missingMarkers = INSERTION_MARKERS.filterNot { passage.contains(it) }
+                require(missingMarkers.isEmpty()) {
+                    "Question ${index + 1} (SENTENCE_INSERTION) passage is missing markers: $missingMarkers"
+                }
+            }
+        }
+
+        if (type == TopikQuestionType.GRAMMAR_AND_EXPRESSION || type == TopikQuestionType.BLANK_INFERENCE) {
+            val answer = options[correctAnswer]
+            for (marker in BLANK_MARKERS) {
+                val referencedInQuestion = questionText.contains(marker)
+                val presentInPassage = passage.contains(marker)
+                if (referencedInQuestion) {
+                    require(presentInPassage) {
+                        "Question ${index + 1} (${type.name}) references blank marker '$marker' missing from passage"
+                    }
+                }
+                if (presentInPassage) {
+                    require(!hasAdjacentSpoiler(passage, marker, answer)) {
+                        "Question ${index + 1} (${type.name}) leaks answer next to blank marker '$marker' in passage"
+                    }
+                }
+                if (referencedInQuestion) {
+                    require(!hasAdjacentSpoiler(questionText, marker, answer)) {
+                        "Question ${index + 1} (${type.name}) leaks answer next to blank marker '$marker' in question text"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hasAdjacentSpoiler(text: String, marker: String, correctOption: String): Boolean {
+        val cleanAnswer = correctOption.trim()
+        if (cleanAnswer.length < 2) return false
+        val escapedMarker = Regex.escape(marker)
+        val escapedAnswer = Regex.escape(cleanAnswer)
+        val gap = """[\s\[\]()（）“”"'‘’,.:;·]*"""
+        val spoilerBefore = Regex(
+            """$escapedAnswer$gap\[\s*$escapedMarker\s*\]|$escapedAnswer$gap\(\s*$escapedMarker\s*\)|$escapedAnswer[\s,.:;·]+$escapedMarker"""
+        )
+        val spoilerAfter = Regex(
+            """\[\s*$escapedMarker\s*\]$gap$escapedAnswer|\(\s*$escapedMarker\s*\)$gap$escapedAnswer|$escapedMarker[\s,.:;·]+$escapedAnswer"""
+        )
+        return spoilerBefore.containsMatchIn(text) || spoilerAfter.containsMatchIn(text)
+    }
+
+    private companion object {
+        val INSERTION_MARKERS = listOf("㉠", "㉡", "㉢", "㉣")
+        val BLANK_MARKERS = listOf("㉮", "㉯")
     }
 }

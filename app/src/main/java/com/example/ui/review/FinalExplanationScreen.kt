@@ -66,6 +66,7 @@ import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
 import androidx.compose.ui.text.buildAnnotatedString
 import com.example.ui.common.QuestionOptionsReviewList
+import com.example.ui.common.QuestionWordPickerDialog
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
@@ -107,6 +108,10 @@ fun FinalExplanationScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
+    val savedWordSet = remember(uiState.sessionVocabulary) {
+        uiState.sessionVocabulary.map { it.word.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
     val hasExplanations = remember(uiState.questions) {
         uiState.questions.any { it.explanation.isNotBlank() }
     }
@@ -147,11 +152,13 @@ fun FinalExplanationScreen(
 
     BackHandler {
         studyTracker.onUserInteraction()
-        if (isVocabSheetOpen) {
-            isVocabSheetOpen = false
-        } else {
-            studyTracker.flush()
-            onDoneClick()
+        when {
+            wordPickerQuestion != null -> wordPickerQuestion = null
+            isVocabSheetOpen -> isVocabSheetOpen = false
+            else -> {
+                studyTracker.flush()
+                onDoneClick()
+            }
         }
     }
 
@@ -363,6 +370,10 @@ fun FinalExplanationScreen(
                                 } else {
                                     expandedQuestionIds + question.id
                                 }
+                            },
+                            onSaveWordClick = {
+                                studyTracker.onUserInteraction()
+                                wordPickerQuestion = question
                             }
                         )
                     }
@@ -528,6 +539,18 @@ fun FinalExplanationScreen(
                 }
             }
         }
+
+        wordPickerQuestion?.let { activeQuestion ->
+            QuestionWordPickerDialog(
+                question = activeQuestion,
+                savedWords = savedWordSet,
+                onWordClick = { word, contextSentence ->
+                    studyTracker.onUserInteraction()
+                    viewModel.saveWordFromQuestion(word, contextSentence)
+                },
+                onDismiss = { wordPickerQuestion = null }
+            )
+        }
     }
 }
 
@@ -609,7 +632,8 @@ private fun ExpandableQuestionCard(
     selectedOptionIndex: Int?,
     isCorrect: Boolean,
     isExpanded: Boolean,
-    onToggleExpand: () -> Unit
+    onToggleExpand: () -> Unit,
+    onSaveWordClick: () -> Unit
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
 
@@ -655,24 +679,42 @@ private fun ExpandableQuestionCard(
                     )
                 }
 
-                ReedSurface(
-                    shape = CircleShape,
-                    color = if (isCorrect) FinalReviewColors.Accent else FinalReviewColors.Background,
-                    border = if (isCorrect) null else BorderStroke(1.dp, FinalReviewColors.CardBorder)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    ReedText(
-                        text = if (isCorrect) {
-                            stringResource(R.string.common_correct_badge)
-                        } else {
-                            stringResource(R.string.common_incorrect_badge)
-                        },
-                        style = ReedTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp
-                        ),
-                        color = if (isCorrect) FinalReviewColors.OnAccent else FinalReviewColors.SecondaryText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = if (isCorrect) FinalReviewColors.Accent else FinalReviewColors.Background,
+                        border = if (isCorrect) null else BorderStroke(1.dp, FinalReviewColors.CardBorder)
+                    ) {
+                        ReedText(
+                            text = if (isCorrect) {
+                                stringResource(R.string.common_correct_badge)
+                            } else {
+                                stringResource(R.string.common_incorrect_badge)
+                            },
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.3.sp
+                            ),
+                            color = if (isCorrect) FinalReviewColors.OnAccent else FinalReviewColors.SecondaryText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    ReedIconButton(
+                        onClick = onSaveWordClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("review_save_word_btn_$questionNumber")
+                    ) {
+                        ReedIcon(
+                            imageVector = ReedIcons.BookmarkAdd,
+                            contentDescription = stringResource(R.string.question_save_word),
+                            tint = FinalReviewColors.SecondaryText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 

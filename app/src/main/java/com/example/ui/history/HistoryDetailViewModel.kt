@@ -9,6 +9,8 @@ import com.example.data.remote.ai.Agent2QuestionInput
 import com.example.data.remote.client.GeminiApiClient
 import com.example.data.remote.client.GeminiHttpException
 import com.example.data.remote.client.MissingApiKeyException
+import com.example.domain.model.ExportStatus
+import com.example.domain.model.LearningStatus
 import com.example.domain.model.Question
 import com.example.domain.model.Reading
 import com.example.domain.model.TranslationStatus
@@ -16,10 +18,15 @@ import com.example.domain.model.Vocabulary
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
+import androidx.compose.ui.text.AnnotatedString
+import com.example.ui.common.ReadingMarkupCache
+import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.review.resolveNonDuplicateWord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,8 +37,11 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.UUID
 
 enum class HistoryAnalysisError {
     MISSING_API_KEY,
@@ -52,7 +62,9 @@ sealed interface HistoryDetailUiState {
         val savedVocabulary: List<Vocabulary>,
         val needsAgent2Analysis: Boolean = questions.any { it.explanation.isBlank() },
         val isAnalyzing: Boolean = false,
-        val analysisError: HistoryAnalysisError? = null
+        val analysisError: HistoryAnalysisError? = null,
+        val parsedParagraphs: List<AnnotatedString> = emptyList(),
+        val resolvedHighlightedPhrases: List<String> = emptyList()
     ) : HistoryDetailUiState
 }
 
@@ -66,7 +78,22 @@ class HistoryDetailViewModel(
 
     private val isAnalyzingFlow = MutableStateFlow(false)
     private val analysisErrorFlow = MutableStateFlow<HistoryAnalysisError?>(null)
+    private val vocabSaveMutex = Mutex()
     private var analysisJob: Job? = null
+
+    // Frame-1 instant state from the bounded LRU hot cache (zero spinner flash during NavHost slide).
+    private val initialUiState: HistoryDetailUiState = readingRepository.getCachedReading(readingId)?.let { cached ->
+        val preParsed = ReadingMarkupCache.get(cached.reading.id, cached.reading.passage)
+        HistoryDetailUiState.Ready(
+            reading = cached.reading,
+            questions = cached.questions,
+            selectedAnswers = cached.userProgress?.answers.orEmpty(),
+            savedVocabulary = emptyList(),
+            needsAgent2Analysis = cached.questions.any { it.explanation.isBlank() },
+            parsedParagraphs = preParsed?.paragraphs.orEmpty(),
+            resolvedHighlightedPhrases = emptyList()
+        )
+    } ?: HistoryDetailUiState.Loading
 
     val uiState: StateFlow<HistoryDetailUiState> = combine(
         readingRepository.getReadingWithQuestions(readingId),
@@ -77,7 +104,21 @@ class HistoryDetailViewModel(
         if (aggregate == null) {
             HistoryDetailUiState.NotFound
         } else {
-            val needsAnalysis = aggregate.questions.any { it.explanation.isBlank() }
+            val hasUntranslatedVocab = savedVocabulary.any {
+                it.translationStatus != TranslationStatus.Translated || it.translation.isBlank()
+            }
+            val needsAnalysis = aggregate.questions.any { it.explanation.isBlank() } || hasUntranslatedVocab
+            val markup = ReadingMarkupCache.getOrParse(
+                readingId = aggregate.reading.id,
+                passage = aggregate.reading.passage
+            )
+            val resolvedPhrases = savedVocabulary
+                .mapNotNull { vocab ->
+                    vocab.word.takeIf { it.isNotBlank() }?.let { raw ->
+                        parseEditorialMarkup(raw).text.takeIf { it.isNotBlank() }
+                    }
+                }
+                .distinct()
             HistoryDetailUiState.Ready(
                 reading = aggregate.reading,
                 questions = aggregate.questions,
@@ -85,14 +126,18 @@ class HistoryDetailViewModel(
                 savedVocabulary = savedVocabulary,
                 needsAgent2Analysis = needsAnalysis,
                 isAnalyzing = isAnalyzing && needsAnalysis,
-                analysisError = if (needsAnalysis) analysisError else null
+                analysisError = if (needsAnalysis) analysisError else null,
+                parsedParagraphs = markup.paragraphs,
+                resolvedHighlightedPhrases = resolvedPhrases
             )
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HistoryDetailUiState.Loading
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = initialUiState
+        )
 
     /**
      * Runs Agent 2 exactly once for an article whose questions are still missing explanations.
@@ -112,8 +157,14 @@ class HistoryDetailViewModel(
                 val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
                     ?: return@launch
                 val questions = aggregate.questions
-                if (questions.none { it.explanation.isBlank() }) {
-                    // Already analyzed in Room; never run a second time.
+                val currentVocab = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first()
+                val untranslated = currentVocab.filter {
+                    it.translationStatus != TranslationStatus.Translated || it.translation.isBlank()
+                }
+                if (questions.none { it.explanation.isBlank() } && untranslated.isEmpty()) {
+                    // Already analyzed in Room with no pending vocabulary; never run a second time.
                     return@launch
                 }
 
@@ -130,12 +181,6 @@ class HistoryDetailViewModel(
                 }
                 val preCalculatedScore = preGradedInputs.count { it.isCorrect }
 
-                val currentVocab = vocabularyRepository.getVocabulary(
-                    VocabularyFilter(sourceReadingId = readingId)
-                ).first()
-                val untranslated = currentVocab.filter {
-                    it.translationStatus != TranslationStatus.Translated || it.translation.isBlank()
-                }
                 val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
 
                 val result = client.analyzeSessionWithAgent2(
@@ -223,6 +268,33 @@ class HistoryDetailViewModel(
             } finally {
                 isAnalyzingFlow.value = false
                 analysisJob = null
+            }
+        }
+    }
+
+    fun saveWordFromQuestion(word: String, contextSentence: String) {
+        val cleanWord = word.trim()
+        if (cleanWord.isBlank()) return
+        viewModelScope.launch {
+            vocabSaveMutex.withLock {
+                if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
+                val now = System.currentTimeMillis()
+                vocabularyRepository.saveVocabulary(
+                    Vocabulary(
+                        id = "vocab-${UUID.randomUUID()}",
+                        word = cleanWord,
+                        translation = "",
+                        transcription = "",
+                        example = contextSentence.trim(),
+                        exampleTranslation = "",
+                        translationStatus = TranslationStatus.NotTranslated,
+                        learningStatus = LearningStatus.NotStarted,
+                        exportStatus = ExportStatus.NeedsExport,
+                        sourceReadingId = readingId,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
             }
         }
     }

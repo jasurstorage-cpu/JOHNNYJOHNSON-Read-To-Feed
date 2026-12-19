@@ -60,9 +60,11 @@ class NavHostTransitionTest {
 
     @Test
     fun homeToReaderAndBack_alwaysPlaysHorizontalSlideFrames_evenWhenReducedMotionPersisted() {
+        val repo = TopikDataLocator.provideReadingRepository(composeRule.activity.applicationContext)
         composeRule.waitUntil(5_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
-            composeRule.onAllNodes(hasTestTag("hero_reading_card")).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(hasTestTag("hero_reading_card")).fetchSemanticsNodes().isNotEmpty() &&
+                repo.getCachedReading(com.example.data.remote.fallback.TopikSeedData.SAMPLE_READING_ID) != null
         }
         composeRule.waitForIdle()
 
@@ -74,17 +76,26 @@ class NavHostTransitionTest {
 
         val pushHomeXs = mutableListOf<Float>()
         val pushReaderXs = mutableListOf<Float>()
+        var sawPassageCardOnFirstReaderFrame = false
         repeat(24) {
             composeRule.mainClock.advanceTimeBy(16L)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             composeRule.onAllNodes(hasTestTag("home_title")).fetchSemanticsNodes().firstOrNull()?.let {
                 pushHomeXs.add(it.positionInRoot.x)
             }
+            val passageCard = composeRule.onAllNodes(hasTestTag("reader_passage_card")).fetchSemanticsNodes().firstOrNull()
+            if (passageCard != null && pushReaderXs.isEmpty()) {
+                sawPassageCardOnFirstReaderFrame = true
+            }
             composeRule.onAllNodes(hasTestTag("quiz_sheet_handle")).fetchSemanticsNodes().firstOrNull()?.let {
                 pushReaderXs.add(it.positionInRoot.x)
             }
         }
 
+        assertTrue(
+            "Expected reader_passage_card to already be rendered on the very first Reader frame (no spinner flash)",
+            sawPassageCardOnFirstReaderFrame
+        )
         assertTrue(
             "Expected intermediate parallax X positions on HOME during push, got $pushHomeXs (start=$homeStartX)",
             pushHomeXs.any { it < homeStartX - 5f && it > homeStartX - 95f }
@@ -122,5 +133,26 @@ class NavHostTransitionTest {
             "Expected intermediate slide-out X positions on READER during pop, got $popReaderXs",
             popReaderXs.any { it > 5f && it < 395f }
         )
+    }
+
+    @Test
+    fun readingMarkupCache_evictsLeastRecentlyUsedAndInvalidatesOnPassageChange() {
+        com.example.ui.common.ReadingMarkupCache.clear()
+        val first = com.example.ui.common.ReadingMarkupCache.getOrParse(
+            readingId = "r_0",
+            passage = "<b>안녕</b>하세요\n둘째 문장"
+        )
+        assertTrue(first.paragraphs.size == 2)
+        assertTrue(first.paragraphs[0].text == "안녕하세요")
+        assertTrue(first.paragraphs[0].spanStyles.isNotEmpty())
+
+        for (i in 1..8) {
+            com.example.ui.common.ReadingMarkupCache.getOrParse("r_$i", "문장 $i")
+        }
+        // Bounded at 8 entries -> oldest entry (r_0) must have been evicted
+        org.junit.Assert.assertNull(com.example.ui.common.ReadingMarkupCache.get("r_0", "<b>안녕</b>하세요\n둘째 문장"))
+        org.junit.Assert.assertNotNull(com.example.ui.common.ReadingMarkupCache.get("r_8", "문장 8"))
+        // Mismatched passage key must miss
+        org.junit.Assert.assertNull(com.example.ui.common.ReadingMarkupCache.get("r_8", "변경된 문장"))
     }
 }

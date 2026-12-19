@@ -40,31 +40,48 @@ object PromptConstants {
             $levelDirective
             $topicDirective
 
-            Generate ONLY the Korean reading passage and 10 official TOPIK questions. Do NOT generate question explanations or vocabulary lists.
+            Generate ONLY the Korean reading passage and 10 official TOPIK II Reading (읽기) questions. Do NOT generate question explanations or vocabulary lists.
 
             Strict requirements:
             1. Passage:
                - 600 to 900 Korean characters organized into 3 to 4 cohesive formal paragraphs (`-는다/한다`).
-               - Include markers [ ㉠ ], [ ㉡ ], [ ㉢ ], [ ㉣ ] cleanly inside the passage for sentence insertion / underlined meaning questions.
-            2. Questions:
-               - Exactly 10 questions, one for each canonical TOPIK type in order:
-                 MAIN_IDEA, DETAIL_MATCH, SENTENCE_ORDERING, SENTENCE_INSERTION, GRAMMAR_AND_EXPRESSION,
-                 BLANK_INFERENCE, MOOD_AND_ATTITUDE, WRITER_PURPOSE, UNDERLINED_MEANING, LOGICAL_REASONING.
+               - Include ALL 4 sentence-insertion markers `[ ㉠ ]`, `[ ㉡ ]`, `[ ㉢ ]`, `[ ㉣ ]` cleanly inside the passage in order.
+               - For the `UNDERLINED_MEANING` target phrase, wrap the figurative or context-loaded expression in `<u>...</u>` inside the passage.
+               - For ANY fill-in-the-blank grammar/connector or blank-inference question (`[ ㉮ ]`, `[ ㉯ ]`), REPLACE the target word, connector, or clause directly inside the passage with the blank marker (e.g., `[ ㉮ ]` or `[ ㉯ ]`).
+            2. CRITICAL Anti-Spoiler Rule (MANDATORY):
+               - NEVER leave the correct answer word or connector (e.g., `그러나`, `따라서`, `왜냐하면`) printed adjacent to or inside the same clause as `[ ㉮ ]` or `[ ㉯ ]` in the passage OR in the question prompt!
+               - ALWAYS include the exact short context sentence containing `[ ㉮ ]` (or `[ ㉯ ]`) right inside the question `text` so the learner sees the gap immediately without scrolling blindly.
+               - Keep `evidence` spoiler-safe: quote the logical cue or surrounding sentence without printing the deleted answer next to the blank marker.
+            3. Ban Absurd / Cartoonish Distractors (ALL 10 questions):
+               - Strictly FORBID dead-giveaway extreme words or absurd distractors such as `반드시`, `오직`, `항상`, `절대`, `전혀`, `모두`, `법적으로 금지`, `~만을`, or literal joke readings of metaphors (e.g., `돈을 주고 사야 한다` for a figurative phrase).
+               - Every option (0..3) MUST be a plausible, same-length, same-register formal Korean sentence/phrase using the same grammatical ending.
+               - Build authentic TOPIK II distractors via subtle shifts: cause/effect reversal, partial truth or slight overgeneralization, timeframe/scope shift, narrow supporting detail instead of main idea, or near-synonymous academic stance verbs (`비판하고 있다`, `우려하고 있다`, `강조하고 있다`, `전망하고 있다`).
+            4. Questions (EXACTLY 10, one per canonical TOPIK type in order):
+               - `MAIN_IDEA` (중심 생각 파악): Ask `이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.`. Options must be concise academic summary statements covering the whole passage; do NOT duplicate `MOOD_AND_ATTITUDE` or `WRITER_PURPOSE`.
+               - `DETAIL_MATCH` (세부 내용 파악): Ask `이 글의 내용과 같은 것을 고르십시오.` (or `다른 것`). Paraphrase passage facts; distractors subtly alter a condition, subject, degree, or timeframe.
+               - `SENTENCE_ORDERING` (문장 순서 배열): Present 4 cohesive sentences `(가)`, `(나)`, `(다)`, `(라)` inside `text`. Avoid relying on obvious textbook connectors alone (`또한`, `그러므로`); use cohesive reference chains (`이`, `그`, `이러한`, `이는`, topic continuity) so the learner must trace discourse logic. Options must be 4 plausible orderings (e.g., `(나) - (가) - (라) - (다)`).
+               - `SENTENCE_INSERTION` (문장 위치 삽입): Put the target sentence to insert inside `text`. ALL 4 markers `[ ㉠ ]`, `[ ㉡ ]`, `[ ㉢ ]`, `[ ㉣ ]` MUST exist in `passage`. Options MUST be `["㉠", "㉡", "㉢", "㉣"]`. The target sentence MUST connect seamlessly (both semantically and grammatically) to BOTH the sentence before AND the sentence after the correct marker.
+               - `GRAMMAR_AND_EXPRESSION` (문법 및 관용 표현): Test a contextual connector or grammar expression replaced by `[ ㉮ ]` in `passage`. Include the exact short context sentence containing `[ ㉮ ]` inside `text`. NEVER leave the answer next to `[ ㉮ ]`. All 4 options must share the same syntactic category/role.
+               - `BLANK_INFERENCE` (빈칸 추론): Replace a key conceptual phrase or clause inside `passage` with `[ ㉯ ]`. Include the exact short context sentence containing `[ ㉯ ]` inside `text`. NEVER leave the answer printed in `passage`. All 4 options must be parallel, grammatically fitting phrases of similar length.
+               - `MOOD_AND_ATTITUDE` (어조 및 심정/태도 파악): Test the writer's academic stance/tone using near-synonymous formal attitude verbs (`비판하고 있다`, `우려하고 있다`, `강조하고 있다`, `전망하고 있다`, `경계하고 있다`). Keep distinct from `MAIN_IDEA` and `WRITER_PURPOSE`.
+               - `WRITER_PURPOSE` (글의 목적 및 의도): Test communicative purpose using parallel purpose endings (`~을/를 알리기 위해`, `~을/를 제안하기 위해`, `~을/를 분석하기 위해`, `~에 대해 경고하기 위해`). Keep genuinely distinct from `MAIN_IDEA` (summary thesis) and `MOOD_AND_ATTITUDE` (stance verb).
+               - `UNDERLINED_MEANING` (밑줄 친 부분의 의미): Quote the `<u>...</u>` figurative/idiomatic expression from `passage` in `text`. All 4 options MUST be plausible figurative/contextual interpretations in the same formal register — NO literal joke readings.
+               - `LOGICAL_REASONING` (논리적 추론 및 결론): Must use `이 글의 내용으로 알 수 있는 것은 무엇입니까?` (or `추론할 수 있는 것`), requiring synthesis of facts FROM the passage. FORBID common-sense morality questions answerable without reading the text.
                - Each question must have a non-blank Korean question `text`, exactly 4 distinct non-blank Korean `options`, a 0-based `correctAnswer` (0..3), and a brief direct `evidence` quote from the passage.
                - Omit `explanation` or leave it empty `""`.
-            3. Output strictly valid JSON matching this exact schema:
+            5. Output strictly valid JSON matching this exact schema:
             {
               "title": "Korean article title",
               "topic": "Short topic label",
               "level": "${level.displayName}",
-              "passage": "600-900 Korean char passage across 3-4 paragraphs",
+              "passage": "600-900 Korean char passage across 3-4 paragraphs with [ ㉠ ]..[ ㉣ ], [ ㉮ ], [ ㉯ ], and <u>...</u>",
               "questions": [
                 {
                   "type": "MAIN_IDEA",
                   "text": "Question in Korean",
                   "options": ["option 1", "option 2", "option 3", "option 4"],
                   "correctAnswer": 0,
-                  "evidence": "Brief quote from the passage"
+                  "evidence": "Brief spoiler-safe quote from the passage"
                 }
               ]
             }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -116,6 +117,8 @@ class SavedVocabularyViewModel(
     private val searchQueryFlow = MutableStateFlow("")
     private val expandedGroupIdsFlow = MutableStateFlow<Set<String>>(emptySet())
 
+    val searchQuery: StateFlow<String> = searchQueryFlow.asStateFlow()
+
     private fun vocabPageLimitFor(readingId: String): MutableStateFlow<Int> =
         vocabPageLimits.getOrPut(readingId) { MutableStateFlow(VOCAB_PAGE_SIZE) }
 
@@ -137,7 +140,9 @@ class SavedVocabularyViewModel(
     private val filterInputsFlow: Flow<SavedScreenFilterInputs> = combine(
         viewModeFlow,
         filterFlow,
-        searchQueryFlow.debounce(200L).distinctUntilChanged(),
+        searchQueryFlow
+            .debounce { query -> if (query.isEmpty()) 0L else 150L }
+            .distinctUntilChanged(),
         expandedGroupIdsFlow
     ) { viewMode, filter, searchQuery, expandedGroupIds ->
         SavedScreenFilterInputs(
@@ -423,5 +428,6 @@ private fun Vocabulary.matchesSearchQuery(normalizedQuery: String): Boolean {
     return word.lowercase(Locale.ROOT).contains(normalizedQuery) ||
         translation.lowercase(Locale.ROOT).contains(normalizedQuery) ||
         transcription.lowercase(Locale.ROOT).contains(normalizedQuery) ||
-        example.lowercase(Locale.ROOT).contains(normalizedQuery)
+        example.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+        exampleTranslation.lowercase(Locale.ROOT).contains(normalizedQuery)
 }

@@ -22,10 +22,13 @@ import com.example.domain.model.TopikLevel
 import com.example.domain.model.UserProgress
 import com.example.domain.repository.ReadingRepository
 import com.example.ui.common.LocalDayUtil
+import com.example.ui.common.ReadingMarkupCache
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * Offline-first implementation of [ReadingRepository].
@@ -44,6 +47,12 @@ class ReadingRepositoryImpl(
 
     @Volatile
     private var lastStudySecondsRefreshAtMs: Long = 0L
+
+    private val hotCache = object : LinkedHashMap<String, ReadingWithQuestions>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadingWithQuestions>?): Boolean {
+            return size > MAX_HOT_CACHE_SIZE
+        }
+    }
 
     override fun getAllReadings(): Flow<List<Reading>> {
         return readingDao.getAllReadings().map { entities ->
@@ -86,8 +95,47 @@ class ReadingRepositoryImpl(
 
     override fun getReadingWithQuestions(readingId: String): Flow<ReadingWithQuestions?> {
         return readingDao.getReadingWithQuestions(readingId).map { relation ->
-            relation?.toDomain()
+            relation?.toDomain()?.also(::cacheReading) ?: run {
+                removeCachedReading(readingId)
+                null
+            }
         }
+    }
+
+    override fun getCachedReading(readingId: String): ReadingWithQuestions? {
+        if (readingId.isBlank()) return null
+        return synchronized(hotCache) { hotCache[readingId] }
+    }
+
+    override fun cacheReading(aggregate: ReadingWithQuestions) {
+        synchronized(hotCache) {
+            hotCache[aggregate.reading.id] = aggregate
+        }
+    }
+
+    override suspend fun preloadReading(readingId: String) {
+        if (readingId.isBlank()) return
+        val cached = getCachedReading(readingId)
+        val aggregate = cached ?: withContext(Dispatchers.IO) {
+            readingDao.getReadingWithQuestionsOnce(readingId)?.toDomain()
+        }?.also(::cacheReading) ?: return
+        // Pre-parse markup off the main thread so frame 1 of Reader/HistoryDetail is pure draw.
+        if (ReadingMarkupCache.get(aggregate.reading.id, aggregate.reading.passage) == null) {
+            withContext(Dispatchers.Default) {
+                ReadingMarkupCache.getOrParse(
+                    readingId = aggregate.reading.id,
+                    passage = aggregate.reading.passage,
+                    questions = aggregate.questions
+                )
+            }
+        }
+    }
+
+    private fun removeCachedReading(readingId: String) {
+        synchronized(hotCache) {
+            hotCache.remove(readingId)
+        }
+        ReadingMarkupCache.remove(readingId)
     }
 
     override suspend fun generateAndSaveReading(
@@ -109,6 +157,7 @@ class ReadingRepositoryImpl(
             }
         }
 
+        cacheReading(readingWithQuestions)
         return Result.success(readingWithQuestions)
     }
 
@@ -124,6 +173,12 @@ class ReadingRepositoryImpl(
             completedAt = System.currentTimeMillis()
         )
         userProgressDao.insertOrUpdateProgress(progressEntity)
+        val domainProgress = progressEntity.toDomain()
+        synchronized(hotCache) {
+            hotCache[readingId]?.let { existing ->
+                hotCache[readingId] = existing.copy(userProgress = domainProgress)
+            }
+        }
     }
 
     override suspend fun updateQuestionExplanations(explanationsByQuestionId: Map<String, String>) {
@@ -132,6 +187,18 @@ class ReadingRepositoryImpl(
             explanationsByQuestionId.forEach { (questionId, explanation) ->
                 if (explanation.isNotBlank()) {
                     questionDao.updateExplanation(questionId, explanation.trim())
+                }
+            }
+        }
+        synchronized(hotCache) {
+            for (id in hotCache.keys.toList()) {
+                val agg = hotCache[id] ?: continue
+                if (agg.questions.any { it.id in explanationsByQuestionId }) {
+                    val updatedQuestions = agg.questions.map { q ->
+                        val nextExp = explanationsByQuestionId[q.id]?.trim()
+                        if (!nextExp.isNullOrBlank()) q.copy(explanation = nextExp) else q
+                    }
+                    hotCache[id] = agg.copy(questions = updatedQuestions)
                 }
             }
         }
@@ -420,6 +487,11 @@ class ReadingRepositoryImpl(
 
     override suspend fun setReadingPinned(readingId: String, pinned: Boolean) {
         readingDao.setPinned(readingId, pinned)
+        synchronized(hotCache) {
+            hotCache[readingId]?.let { existing ->
+                hotCache[readingId] = existing.copy(reading = existing.reading.copy(isPinned = pinned))
+            }
+        }
     }
 
     override suspend fun deleteReading(readingId: String, deleteLinkedWords: Boolean) {
@@ -427,6 +499,7 @@ class ReadingRepositoryImpl(
             id = readingId,
             deleteLinkedWords = deleteLinkedWords
         )
+        removeCachedReading(readingId)
     }
 
     override suspend fun deleteReading(readingId: String) {
@@ -450,5 +523,6 @@ class ReadingRepositoryImpl(
 
     companion object {
         internal const val STUDY_SECONDS_WIDGET_DEBOUNCE_MS = 10_000L
+        internal const val MAX_HOT_CACHE_SIZE = 8
     }
 }

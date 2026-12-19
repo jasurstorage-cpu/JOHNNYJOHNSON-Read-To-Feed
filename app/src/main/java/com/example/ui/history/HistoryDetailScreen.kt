@@ -60,6 +60,7 @@ import com.example.domain.model.Vocabulary
 import com.example.ui.common.DeleteArticleConfirmationDialog
 import com.example.ui.common.PinnedArticleBadge
 import com.example.ui.common.QuestionOptionsReviewList
+import com.example.ui.common.QuestionWordPickerDialog
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
@@ -94,6 +95,8 @@ fun HistoryDetailScreen(
     selectedAnswers: Map<String, Int>,
     savedVocabulary: List<Vocabulary> = emptyList(),
     highlightedPhrases: List<String> = emptyList(),
+    parsedParagraphs: List<androidx.compose.ui.text.AnnotatedString> = emptyList(),
+    preResolvedHighlightedPhrases: List<String>? = null,
     needsAgent2Analysis: Boolean = false,
     isAnalyzing: Boolean = false,
     analysisError: HistoryAnalysisError? = null,
@@ -105,12 +108,17 @@ fun HistoryDetailScreen(
     onFlushReviewWithInteraction: ((Long, Boolean) -> Unit)? = null,
     onPerfectScoreReviewReady: ((Int, Int) -> Unit)? = null,
     onTogglePin: (() -> Unit)? = null,
-    onDeleteArticle: ((deleteLinkedWords: Boolean) -> Unit)? = null
+    onDeleteArticle: ((deleteLinkedWords: Boolean) -> Unit)? = null,
+    onSaveQuestionWord: ((word: String, contextSentence: String) -> Unit)? = null
 ) {
     var showAssessmentSheet by remember { mutableStateOf(false) }
     var showVocabSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
+    val savedWordSet = remember(savedVocabulary) {
+        savedVocabulary.map { it.word.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
 
     val hasExplanations = remember(questions) {
         questions.any { it.explanation.isNotBlank() }
@@ -155,10 +163,16 @@ fun HistoryDetailScreen(
         }
     }
 
-    val paragraphs = remember(reading.passage) {
-        reading.passage.split("\n").filter { it.isNotBlank() }
+    val effectiveParsedParagraphs = remember(reading.passage, parsedParagraphs) {
+        if (parsedParagraphs.isNotEmpty()) {
+            parsedParagraphs
+        } else {
+            reading.passage.split("\n")
+                .filter { it.isNotBlank() }
+                .map { parseEditorialMarkup(it) }
+        }
     }
-    val resolvedHighlightedPhrases = remember(highlightedPhrases) {
+    val resolvedHighlightedPhrases = preResolvedHighlightedPhrases ?: remember(highlightedPhrases) {
         highlightedPhrases
             .mapNotNull { rawPhrase ->
                 parseEditorialMarkup(rawPhrase).text.takeIf { it.isNotBlank() }
@@ -169,6 +183,7 @@ fun HistoryDetailScreen(
     BackHandler {
         studyTracker.onUserInteraction()
         when {
+            wordPickerQuestion != null -> wordPickerQuestion = null
             showDeleteDialog -> showDeleteDialog = false
             showVocabSheet -> showVocabSheet = false
             showAssessmentSheet -> showAssessmentSheet = false
@@ -307,7 +322,7 @@ fun HistoryDetailScreen(
                         contentType = "header"
                     ) {
                         ReedSurface(
-                            shape = if (paragraphs.isEmpty()) {
+                            shape = if (effectiveParsedParagraphs.isEmpty()) {
                                 RoundedCornerShape(16.dp)
                             } else {
                                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
@@ -347,11 +362,11 @@ fun HistoryDetailScreen(
                     }
 
                     itemsIndexed(
-                        items = paragraphs,
+                        items = effectiveParsedParagraphs,
                         key = { index, _ -> "history_paragraph_$index" },
                         contentType = { _, _ -> "paragraph" }
-                    ) { index, paragraph ->
-                        val isLast = index == paragraphs.lastIndex
+                    ) { index, parsedParagraph ->
+                        val isLast = index == effectiveParsedParagraphs.lastIndex
                         ReedSurface(
                             shape = if (isLast) {
                                 RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
@@ -364,7 +379,7 @@ fun HistoryDetailScreen(
                         ) {
                             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                                 HighlightedParagraphText(
-                                    paragraph = paragraph,
+                                    parsedParagraph = parsedParagraph,
                                     resolvedPhrases = resolvedHighlightedPhrases
                                 )
                             }
@@ -616,6 +631,14 @@ fun HistoryDetailScreen(
                                             } else {
                                                 expandedQuestionIds + question.id
                                             }
+                                        },
+                                        onSaveWordClick = if (onSaveQuestionWord != null) {
+                                            {
+                                                studyTracker.onUserInteraction()
+                                                wordPickerQuestion = question
+                                            }
+                                        } else {
+                                            null
                                         }
                                     )
                                 }
@@ -646,6 +669,19 @@ fun HistoryDetailScreen(
                     showDeleteDialog = false
                     onDeleteArticle(deleteLinkedWords)
                 }
+            )
+        }
+
+        val activePickerQuestion = wordPickerQuestion
+        if (activePickerQuestion != null && onSaveQuestionWord != null) {
+            QuestionWordPickerDialog(
+                question = activePickerQuestion,
+                savedWords = savedWordSet,
+                onWordClick = { word, contextSentence ->
+                    studyTracker.onUserInteraction()
+                    onSaveQuestionWord(word, contextSentence)
+                },
+                onDismiss = { wordPickerQuestion = null }
             )
         }
     }
@@ -749,25 +785,28 @@ private fun Agent2AnalysisOfferCard(
 
 @Composable
 private fun HighlightedParagraphText(
-    paragraph: String,
+    parsedParagraph: androidx.compose.ui.text.AnnotatedString,
     resolvedPhrases: List<String>
 ) {
     val highlightBg = HistoryEditorialColors.HighlightSurface
     val highlightFg = HistoryEditorialColors.Accent
-    val annotated = remember(paragraph, resolvedPhrases, highlightBg, highlightFg) {
-        val parsed = parseEditorialMarkup(paragraph)
-        val plain = parsed.text
-        buildAnnotatedString {
-            append(parsed)
-            val style = SpanStyle(
-                background = highlightBg,
-                color = highlightFg
-            )
-            resolvedPhrases.forEach { phrase ->
-                var startIndex = plain.indexOf(phrase)
-                while (startIndex >= 0) {
-                    addStyle(style, startIndex, startIndex + phrase.length)
-                    startIndex = plain.indexOf(phrase, startIndex + phrase.length)
+    val annotated = remember(parsedParagraph, resolvedPhrases, highlightBg, highlightFg) {
+        if (resolvedPhrases.isEmpty()) {
+            parsedParagraph
+        } else {
+            val plain = parsedParagraph.text
+            buildAnnotatedString {
+                append(parsedParagraph)
+                val style = SpanStyle(
+                    background = highlightBg,
+                    color = highlightFg
+                )
+                resolvedPhrases.forEach { phrase ->
+                    var startIndex = plain.indexOf(phrase)
+                    while (startIndex >= 0) {
+                        addStyle(style, startIndex, startIndex + phrase.length)
+                        startIndex = plain.indexOf(phrase, startIndex + phrase.length)
+                    }
                 }
             }
         }
@@ -790,7 +829,8 @@ private fun HistoryQuestionCard(
     selectedOptionIndex: Int?,
     isCorrect: Boolean,
     isExpanded: Boolean,
-    onToggleExpand: () -> Unit
+    onToggleExpand: () -> Unit,
+    onSaveWordClick: (() -> Unit)? = null
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
 
@@ -836,24 +876,44 @@ private fun HistoryQuestionCard(
                     )
                 }
 
-                ReedSurface(
-                    shape = CircleShape,
-                    color = if (isCorrect) HistoryEditorialColors.Accent else HistoryEditorialColors.Background,
-                    border = if (isCorrect) null else BorderStroke(1.dp, HistoryEditorialColors.CardBorder)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    ReedText(
-                        text = if (isCorrect) {
-                            stringResource(R.string.common_correct_badge)
-                        } else {
-                            stringResource(R.string.common_incorrect_badge)
-                        },
-                        style = ReedTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp
-                        ),
-                        color = if (isCorrect) HistoryEditorialColors.OnAccent else HistoryEditorialColors.SecondaryText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = if (isCorrect) HistoryEditorialColors.Accent else HistoryEditorialColors.Background,
+                        border = if (isCorrect) null else BorderStroke(1.dp, HistoryEditorialColors.CardBorder)
+                    ) {
+                        ReedText(
+                            text = if (isCorrect) {
+                                stringResource(R.string.common_correct_badge)
+                            } else {
+                                stringResource(R.string.common_incorrect_badge)
+                            },
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.3.sp
+                            ),
+                            color = if (isCorrect) HistoryEditorialColors.OnAccent else HistoryEditorialColors.SecondaryText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (onSaveWordClick != null) {
+                        ReedIconButton(
+                            onClick = onSaveWordClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("history_save_word_btn_$questionNumber")
+                        ) {
+                            ReedIcon(
+                                imageVector = ReedIcons.BookmarkAdd,
+                                contentDescription = stringResource(R.string.question_save_word),
+                                tint = HistoryEditorialColors.SecondaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 

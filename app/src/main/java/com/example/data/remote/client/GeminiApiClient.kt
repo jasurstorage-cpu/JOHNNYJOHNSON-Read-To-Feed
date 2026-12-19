@@ -397,27 +397,31 @@ class GeminiApiClient(
             "현대 사회와 기술/문화 (Modern Society & Technology/Culture)"
         }
         return """
-            Create an authentic Korean TOPIK II reading comprehension passage and exactly 10 questions representing ALL 10 canonical TOPIK reading categories.
+            Create an authentic Korean TOPIK II Reading (읽기) passage and exactly 10 official-style questions representing ALL 10 canonical TOPIK reading categories.
 
             Parameters:
             - Topic: $topicLine
             - Proficiency Level: ${level.displayName} (${level.topikTier})
 
             Structure requirements:
-            1. Passage: 600 to 900 Korean characters organized into 3 to 4 cohesive formal paragraphs (`-는다/한다`), with markers [ ㉠ ], [ ㉡ ], [ ㉢ ] and underlined ㉣ as appropriate.
-            2. Questions: Exactly 10 questions, each strictly mapping to one of the 10 TOPIK types:
-               Q1: "MAIN_IDEA" (중심 생각 파악)
-               Q2: "DETAIL_MATCH" (세부 내용 일치 여부)
-               Q3: "SENTENCE_ORDERING" (문장 순서 배열: 가, 나, 다, 라)
-               Q4: "SENTENCE_INSERTION" (문장 위치 삽입: ㉠, ㉡, ㉢, ㉣)
-               Q5: "GRAMMAR_AND_EXPRESSION" (문법 및 관용 표현)
-               Q6: "BLANK_INFERENCE" (빈칸 추론)
-               Q7: "MOOD_AND_ATTITUDE" (어조 및 심정/태도)
-               Q8: "WRITER_PURPOSE" (글의 목적 및 의도)
-               Q9: "UNDERLINED_MEANING" (밑줄 친 부분의 의미)
-               Q10: "LOGICAL_REASONING" (논리적 추론 및 결론)
-            3. Each question MUST have non-blank Korean `text`, exactly 4 distinct non-blank Korean `options`, a 0-based `correctAnswer` (0..3), and a brief direct `evidence` quote from the passage.
-            4. Do NOT include long `explanation`s or a `vocabulary` list (those are handled separately after the quiz).
+            1. Passage: 600 to 900 Korean characters organized into 3 to 4 cohesive formal paragraphs (`-는다/한다`).
+               - Include ALL 4 markers `[ ㉠ ]`, `[ ㉡ ]`, `[ ㉢ ]`, `[ ㉣ ]` cleanly inside the passage for `SENTENCE_INSERTION`.
+               - Wrap the `UNDERLINED_MEANING` figurative target phrase in `<u>...</u>`.
+               - Replace the `GRAMMAR_AND_EXPRESSION` connector/word with `[ ㉮ ]` and the `BLANK_INFERENCE` conceptual phrase with `[ ㉯ ]` — NEVER leave the correct answer printed next to `[ ㉮ ]` or `[ ㉯ ]` in the passage or question!
+            2. Questions: Exactly 10 questions, each strictly mapping to one of the 10 TOPIK types in order:
+               Q1: "MAIN_IDEA" (중심 생각 파악 — concise summary thesis, distinct from attitude & purpose)
+               Q2: "DETAIL_MATCH" (세부 내용 파악 — paraphrased facts with subtle distractor shifts)
+               Q3: "SENTENCE_ORDERING" (문장 순서 배열: 가, 나, 다, 라 — use cohesive reference chains `이/그/이러한`, not obvious connectors alone)
+               Q4: "SENTENCE_INSERTION" (문장 위치 삽입: `["㉠", "㉡", "㉢", "㉣"]` — fits seamlessly before AND after the correct marker)
+               Q5: "GRAMMAR_AND_EXPRESSION" (문법 및 관용 표현 — include short context sentence with `[ ㉮ ]` in `text`; NO answer spoiler)
+               Q6: "BLANK_INFERENCE" (빈칸 추론 — include short context sentence with `[ ㉯ ]` in `text`; NO answer spoiler)
+               Q7: "MOOD_AND_ATTITUDE" (어조 및 심정/태도 — near-synonymous academic stance verbs: 비판/우려/강조/전망)
+               Q8: "WRITER_PURPOSE" (글의 목적 및 의도 — communicative purpose `~을/를 알리기/제안하기/분석하기 위해`)
+               Q9: "UNDERLINED_MEANING" (밑줄 친 부분의 의미 — 4 plausible figurative interpretations, no literal jokes)
+               Q10: "LOGICAL_REASONING" (논리적 추론 — `이 글의 내용으로 알 수 있는 것은 무엇입니까?`, requires synthesizing facts from the passage)
+            3. Distractor discipline: Ban extreme giveaway words (`반드시`, `오직`, `법적으로 금지`, `~만을`, literal joke readings). Use plausible, same-length, same-register Korean options with subtle logical shifts.
+            4. Each question MUST have non-blank Korean `text`, exactly 4 distinct non-blank Korean `options`, a 0-based `correctAnswer` (0..3), and a brief direct spoiler-safe `evidence` quote from the passage.
+            5. Do NOT include long `explanation`s or a `vocabulary` list (those are handled separately after the quiz).
 
             Respond ONLY with a valid JSON object strictly matching this schema:
             {

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppLanguage
 import com.example.data.remote.ai.Agent2QuestionInput
 import com.example.data.remote.client.GeminiApiClient
+import com.example.domain.model.ExportStatus
+import com.example.domain.model.LearningStatus
 import com.example.domain.model.Question
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
@@ -22,6 +24,9 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
 
 data class SessionReviewUiState(
     val isInitialLoading: Boolean = true,
@@ -54,9 +59,46 @@ class SessionReviewViewModel(
 
     private val _uiState = MutableStateFlow(SessionReviewUiState(isInitialLoading = true))
     val uiState: StateFlow<SessionReviewUiState> = _uiState.asStateFlow()
+    private val vocabSaveMutex = Mutex()
 
     init {
         loadAndAnalyzeSession()
+    }
+
+    fun saveWordFromQuestion(word: String, contextSentence: String) {
+        val cleanWord = word.trim()
+        if (cleanWord.isBlank()) return
+        viewModelScope.launch {
+            vocabSaveMutex.withLock {
+                if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
+                val now = System.currentTimeMillis()
+                vocabularyRepository.saveVocabulary(
+                    Vocabulary(
+                        id = "vocab-${UUID.randomUUID()}",
+                        word = cleanWord,
+                        translation = "",
+                        transcription = "",
+                        example = contextSentence.trim(),
+                        exampleTranslation = "",
+                        translationStatus = TranslationStatus.NotTranslated,
+                        learningStatus = LearningStatus.NotStarted,
+                        exportStatus = ExportStatus.NeedsExport,
+                        sourceReadingId = readingId,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+                val refreshed = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first()
+                _uiState.update { current ->
+                    current.copy(
+                        sessionVocabulary = refreshed,
+                        canRetryAnalysis = true
+                    )
+                }
+            }
+        }
     }
 
     fun retrySessionAnalysis() {
@@ -69,7 +111,9 @@ class SessionReviewViewModel(
                 ).firstOrNull().orEmpty()
                 val questions = aggregate?.questions.orEmpty()
                 val selectedAnswers = aggregate?.userProgress?.answers.orEmpty()
-                val untranslated = savedVocab.filter { it.translationStatus == TranslationStatus.NotTranslated }
+                val untranslated = savedVocab.filter {
+                    it.translationStatus != TranslationStatus.Translated || it.translation.isBlank()
+                }
                 runAgent2Batch(
                     questions = questions,
                     selectedAnswers = selectedAnswers,

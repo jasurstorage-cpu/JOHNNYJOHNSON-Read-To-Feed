@@ -144,6 +144,10 @@ interface ReadingDao {
     @Query("SELECT * FROM readings WHERE id = :id LIMIT 1")
     fun getReadingWithQuestions(id: String): Flow<ReadingWithQuestionsRelation?>
 
+    @Transaction
+    @Query("SELECT * FROM readings WHERE id = :id LIMIT 1")
+    suspend fun getReadingWithQuestionsOnce(id: String): ReadingWithQuestionsRelation?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReading(reading: ReadingEntity)
 

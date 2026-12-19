@@ -133,3 +133,84 @@ fun parseEditorialMarkup(text: String): AnnotatedString {
     EDITORIAL_MARKUP_CACHE.put(text, parsed)
     return parsed
 }
+
+/**
+ * Pre-parsed markup for a single reading so Reader/HistoryDetail screens can render frame 1
+ * with zero regex or `buildAnnotatedString` work on the main thread during navigation slides.
+ */
+@androidx.compose.runtime.Immutable
+data class PreparsedReadingMarkup(
+    val passageKey: String,
+    val paragraphs: List<AnnotatedString>,
+    val questionTexts: Map<String, AnnotatedString> = emptyMap(),
+    val optionTexts: Map<String, List<AnnotatedString>> = emptyMap(),
+    val questionSignature: Int = 0
+)
+
+fun preparseReadingParagraphs(passage: String): List<AnnotatedString> =
+    passage.split("\n")
+        .filter { it.isNotBlank() }
+        .map { parseEditorialMarkup(it) }
+
+object ReadingMarkupCache {
+    private const val MAX_ENTRIES = 8
+    private val cache = object : LinkedHashMap<String, PreparsedReadingMarkup>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PreparsedReadingMarkup>?): Boolean {
+            return size > MAX_ENTRIES
+        }
+    }
+
+    fun get(readingId: String, passage: String): PreparsedReadingMarkup? = synchronized(cache) {
+        cache[readingId]?.takeIf { it.passageKey == passage }
+    }
+
+    fun getOrParse(
+        readingId: String,
+        passage: String,
+        questions: List<com.example.domain.model.Question> = emptyList()
+    ): PreparsedReadingMarkup {
+        val qSig = questions.fold(1) { acc, q ->
+            31 * acc + (q.id.hashCode() * 31 + q.text.hashCode() * 17 + q.options.hashCode())
+        }
+        val existing = synchronized(cache) { cache[readingId] }
+        if (existing != null && existing.passageKey == passage &&
+            (questions.isEmpty() || existing.questionSignature == qSig)
+        ) {
+            return existing
+        }
+        val paragraphs = preparseReadingParagraphs(passage)
+        val qTexts = if (questions.isNotEmpty()) {
+            questions.associate { q -> q.id to parseEditorialMarkup(q.text) }
+        } else {
+            emptyMap()
+        }
+        val oTexts = if (questions.isNotEmpty()) {
+            questions.associate { q -> q.id to q.options.map { parseEditorialMarkup(it) } }
+        } else {
+            emptyMap()
+        }
+        val computed = PreparsedReadingMarkup(
+            passageKey = passage,
+            paragraphs = paragraphs,
+            questionTexts = qTexts,
+            optionTexts = oTexts,
+            questionSignature = if (questions.isNotEmpty()) qSig else 0
+        )
+        synchronized(cache) {
+            cache[readingId] = computed
+        }
+        return computed
+    }
+
+    fun remove(readingId: String) {
+        synchronized(cache) {
+            cache.remove(readingId)
+        }
+    }
+
+    fun clear() {
+        synchronized(cache) {
+            cache.clear()
+        }
+    }
+}

@@ -42,6 +42,7 @@ class HistoryViewModel(
 
     private val pageLimit = MutableStateFlow(PAGE_SIZE)
     private val filterFlow = MutableStateFlow(ArticleFilter.ALL)
+    private var lastWarmedIds: Set<String> = emptySet()
 
     val uiState: StateFlow<HistoryUiState> = combine(
         pageLimit.flatMapLatest { limit -> readingRepository.getReadingSummaries(limit) },
@@ -57,6 +58,7 @@ class HistoryViewModel(
             ArticleFilter.ALL -> items.size < totalCount
             ArticleFilter.PINNED -> items.size < totalCount && items.size >= limit && items.lastOrNull()?.isPinned == true
         }
+        warmReadingsIfNeeded(filteredItems.take(4).map { it.id })
         HistoryUiState(
             items = filteredItems,
             filter = filter,
@@ -70,6 +72,19 @@ class HistoryViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = HistoryUiState()
         )
+
+    private fun warmReadingsIfNeeded(ids: List<String>) {
+        val targetIds = ids.filter { it.isNotBlank() }.distinct().toSet()
+        if (targetIds.isEmpty() || targetIds == lastWarmedIds) return
+        val toWarm = targetIds - lastWarmedIds
+        lastWarmedIds = targetIds
+        if (toWarm.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            toWarm.forEach { id ->
+                runCatching { readingRepository.preloadReading(id) }
+            }
+        }
+    }
 
     fun loadNextPage() {
         pageLimit.update { current -> current + PAGE_SIZE }

@@ -3,11 +3,13 @@ package com.example
 import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -642,6 +644,125 @@ class PinDeleteAndVocabGroupingTest {
             composeRule.waitUntil(5_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
                 composeRule.onAllNodesWithTag("saved_flat_word_sv-1").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h915dp")
+    fun `SavedArticlesScreen search updates input synchronously without dropping Korean or Cyrillic characters`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(context, TopikDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val readingRepo = ReadingRepositoryImpl(
+                readingDao = db.readingDao(),
+                questionDao = db.questionDao(),
+                userProgressDao = db.userProgressDao(),
+                vocabularyDao = db.vocabularyDao(),
+                geminiApiClient = TopikDataLocator.provideGeminiApiClient(context),
+                studyStatsDao = db.studyStatsDao()
+            )
+            val vocabRepo = VocabularyRepositoryImpl(db.vocabularyDao())
+
+            runBlocking {
+                db.readingDao().insertReading(
+                    ReadingEntity(
+                        id = "s-ru",
+                        title = "Morning Cafe",
+                        topic = "Daily",
+                        level = TopikLevel.LEVEL_3.displayName,
+                        passage = "P",
+                        createdAt = 2_000L
+                    )
+                )
+                db.vocabularyDao().insertAll(
+                    listOf(
+                        VocabularyEntity(
+                            id = "sv-ko",
+                            word = "도서관",
+                            translation = "Библиотека",
+                            transcription = "doseogwan",
+                            example = "도서관에서 공부해요.",
+                            exampleTranslation = "Учусь в тихом месте.",
+                            translationStatus = TranslationStatus.Translated.name,
+                            learningStatus = LearningStatus.NotStarted.name,
+                            exportStatus = ExportStatus.NeedsExport.name,
+                            sourceReadingId = "s-ru",
+                            createdAt = 1_000L,
+                            updatedAt = 1_000L
+                        ),
+                        VocabularyEntity(
+                            id = "sv-other",
+                            word = "바다",
+                            translation = "Море",
+                            transcription = "bada",
+                            example = "",
+                            exampleTranslation = "",
+                            translationStatus = TranslationStatus.Translated.name,
+                            learningStatus = LearningStatus.NotStarted.name,
+                            exportStatus = ExportStatus.NeedsExport.name,
+                            sourceReadingId = "s-ru",
+                            createdAt = 1_100L,
+                            updatedAt = 1_100L
+                        )
+                    )
+                )
+            }
+
+            val savedViewModel = SavedVocabularyViewModel(readingRepo, vocabRepo)
+            composeRule.setContent {
+                MyApplicationTheme(appTheme = AppTheme.CRISP_CREAM) {
+                    SavedArticlesScreen(
+                        viewModel = savedViewModel,
+                        onBackClick = {},
+                        onArticleClick = { _, _ -> }
+                    )
+                }
+            }
+
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("saved_article_card_s-ru").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Immediate synchronous update before debounce window elapses
+            savedViewModel.setSearchQuery("би")
+            assertEquals("би", savedViewModel.searchQuery.value)
+            savedViewModel.setSearchQuery("библ")
+            assertEquals("библ", savedViewModel.searchQuery.value)
+
+            // UI reflects Cyrillic search and filters inline group in BY_ARTICLE mode
+            composeRule.onNodeWithTag("saved_search_input").assertTextContains("библ")
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
+            }
+
+            // Matches exampleTranslation (case-insensitive Cyrillic)
+            composeRule.onNodeWithTag("saved_search_input").performTextClearance()
+            composeRule.onNodeWithTag("saved_search_input").performTextInput("тихом")
+            composeRule.onNodeWithTag("saved_search_input").assertTextContains("тихом")
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
+            }
+
+            // Matches Korean Hangul input without dropping characters
+            composeRule.onNodeWithTag("saved_search_clear_btn").performClick()
+            assertEquals("", savedViewModel.searchQuery.value)
+            composeRule.onNodeWithTag("saved_search_input").performTextInput("도서")
+            assertEquals("도서", savedViewModel.searchQuery.value)
+            composeRule.onNodeWithTag("saved_search_input").assertTextContains("도서")
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
             }
         } finally {
             db.close()

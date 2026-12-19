@@ -133,6 +133,7 @@ class HomeViewModel(
     private val isClaimingNewYearReward = MutableStateFlow(false)
 
     private var lastDisplayedBaseline: StudyAnimationBaseline? = null
+    private var lastWarmedIds: Set<String> = emptySet()
 
     private val activeDatesFlow: Flow<Set<Long>> = combine(
         readingRepository.getQualifiedStudyDates(),
@@ -301,6 +302,12 @@ class HomeViewModel(
             todayTimestampMillis = nowMillis
         )
 
+        val warmCandidates = buildList {
+            readings.take(5).forEach { add(it.id) }
+            queueOverlay.nextReading?.id?.let { add(it) }
+        }
+        warmReadingsIfNeeded(warmCandidates)
+
         HomeUiState.Success(
             historyReadings = readings,
             calendarDays = calendarSnapshot.days,
@@ -350,6 +357,19 @@ class HomeViewModel(
                     async { repo.verifyAdminStatus(forceRefresh = false) }
                     async { repo.refreshAppConfig() }
                 }
+            }
+        }
+    }
+
+    private fun warmReadingsIfNeeded(ids: List<String>) {
+        val targetIds = ids.filter { it.isNotBlank() }.distinct().toSet()
+        if (targetIds.isEmpty() || targetIds == lastWarmedIds) return
+        val toWarm = targetIds - lastWarmedIds
+        lastWarmedIds = targetIds
+        if (toWarm.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            toWarm.forEach { id ->
+                runCatching { readingRepository.preloadReading(id) }
             }
         }
     }

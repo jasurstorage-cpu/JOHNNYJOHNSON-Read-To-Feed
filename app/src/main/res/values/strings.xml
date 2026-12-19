@@ -327,6 +327,12 @@
     <string name="article_vocab_export_error">Could not export CSV file. Please try again.</string>
     <string name="reader_word_saved_feedback">Saved to vocabulary</string>
     <string name="reader_word_already_saved_feedback">Already saved</string>
+    <string name="question_save_word">Save word</string>
+    <string name="question_word_picker_title">Words from question</string>
+    <string name="question_word_picker_question">QUESTION</string>
+    <string name="question_word_picker_options">OPTIONS</string>
+    <string name="question_word_picker_empty">No Korean words found in this question.</string>
+    <string name="question_word_saved_for_review">Saved for review</string>
 
     <!-- Backup & Restore -->
     <string name="settings_backup_section">DATA &amp; BACKUP</string>

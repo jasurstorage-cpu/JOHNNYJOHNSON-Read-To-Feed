@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Easing
@@ -10,7 +11,16 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -23,9 +33,39 @@ import com.example.ui.theme.ModalExitDuration
 import com.example.ui.theme.NavEnterDuration
 import com.example.ui.theme.NavPopDuration
 import com.example.ui.theme.ReedMotionDuration
+import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.SilkyNavEase
 
 val FastOutSmoothEasing: Easing = EditorialEaseOut
+
+/**
+ * Draws a crisp 1.dp vertical hairline along the leading left edge of a sliding screen
+ * only while the NavHost transition is actively running (zero layout pass, zero cost once settled).
+ */
+@Composable
+fun SlidingSheetEdge(
+    scope: AnimatedContentScope,
+    content: @Composable () -> Unit
+) {
+    val edgeColor = ReedTheme.colors.borderSubtle
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ReedTheme.colors.background)
+            .drawWithContent {
+                drawContent()
+                if (scope.transition.currentState != scope.transition.targetState) {
+                    drawRect(
+                        color = edgeColor,
+                        topLeft = Offset.Zero,
+                        size = Size(1.dp.toPx(), size.height)
+                    )
+                }
+            }
+    ) {
+        content()
+    }
+}
 
 /**
  * Lightweight, GPU-only Compose navigation transitions for 60 FPS on 2-3 GB RAM devices.

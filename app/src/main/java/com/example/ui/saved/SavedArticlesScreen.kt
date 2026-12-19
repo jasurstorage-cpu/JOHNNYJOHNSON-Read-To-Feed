@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -41,10 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +104,8 @@ fun SavedArticlesScreen(
     onArticleClick: (readingId: String, readingTitle: String) -> Unit
 ) {
     val uiState by viewModel.savedScreenState.collectAsStateWithLifecycle()
+    val liveSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales.let {
@@ -277,11 +283,13 @@ fun SavedArticlesScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             ReedTextField(
-                value = uiState.searchQuery,
+                value = liveSearchQuery,
                 onValueChange = viewModel::setSearchQuery,
                 singleLine = true,
                 shape = CircleShape,
                 textStyle = ReedTheme.typography.bodyMedium,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 placeholder = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -302,7 +310,7 @@ fun SavedArticlesScreen(
                         )
                     }
                 },
-                trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                trailingIcon = if (liveSearchQuery.isNotEmpty()) {
                     {
                         ReedIconButton(
                             onClick = { viewModel.setSearchQuery("") },
@@ -402,7 +410,7 @@ fun SavedArticlesScreen(
             if (isEmpty) {
                 val emptyText = when {
                     uiState.totalSavedWordsCount == 0 -> stringResource(R.string.saved_articles_empty)
-                    uiState.searchQuery.isNotBlank() -> stringResource(R.string.saved_search_empty)
+                    liveSearchQuery.isNotBlank() -> stringResource(R.string.saved_search_empty)
                     uiState.filter == SavedArticleFilter.PINNED -> stringResource(R.string.saved_pinned_empty)
                     else -> stringResource(R.string.saved_articles_empty)
                 }

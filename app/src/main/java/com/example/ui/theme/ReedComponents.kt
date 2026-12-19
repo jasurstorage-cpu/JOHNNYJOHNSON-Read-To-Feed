@@ -431,10 +431,17 @@ fun ReedTextField(
                         color = if (isFocused || value.isNotEmpty()) focusedBorderColor else unfocusedBorderColor,
                         shape = shape
                     )
-                    .padding(horizontal = 16.dp, vertical = verticalPadding),
+                    .padding(
+                        start = 16.dp,
+                        end = if (trailingIcon != null) 4.dp else 16.dp
+                    ),
                 verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
             ) {
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = verticalPadding)
+                ) {
                     if (value.isEmpty() && placeholder != null) {
                         placeholder()
                     }

@@ -60,6 +60,22 @@ interface ReadingRepository {
     fun getReadingWithQuestions(readingId: String): Flow<ReadingWithQuestions?>
 
     /**
+     * Returns a recently warmed/opened reading synchronously from the tiny in-memory LRU cache,
+     * enabling frame-1 rendering with zero loading spinner during navigation slides.
+     */
+    fun getCachedReading(readingId: String): ReadingWithQuestions? = null
+
+    /**
+     * Inserts or updates a reading aggregate in the tiny in-memory LRU cache.
+     */
+    fun cacheReading(aggregate: ReadingWithQuestions) {}
+
+    /**
+     * Preloads a reading from Room into the tiny in-memory LRU cache (safe on background dispatchers).
+     */
+    suspend fun preloadReading(readingId: String) {}
+
+    /**
      * Generates a new Korean reading passage and 10 TOPIK questions via Gemini API.
      * Automatically persists into local Room database and returns the generated domain aggregate.
      */
