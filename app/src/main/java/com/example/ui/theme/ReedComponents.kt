@@ -12,10 +12,12 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +87,7 @@ fun ReedSurface(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReedSurface(
     onClick: () -> Unit,
@@ -95,9 +98,28 @@ fun ReedSurface(
     border: BorderStroke? = null,
     pressScale: Float = 0.985f,
     pressedAlpha: Float = 1f,
+    onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable BoxScope.() -> Unit
 ) {
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = androidx.compose.foundation.LocalIndication.current,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = androidx.compose.foundation.LocalIndication.current,
+            enabled = enabled,
+            role = Role.Button,
+            onClick = onClick
+        )
+    }
     Box(
         modifier = modifier
             .reedPressScale(
@@ -109,13 +131,7 @@ fun ReedSurface(
             .clip(shape)
             .background(color = color, shape = shape)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            ),
+            .then(clickModifier),
         content = content
     )
 }

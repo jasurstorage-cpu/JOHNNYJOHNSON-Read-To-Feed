@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 enum class WordSaveFeedbackType {
     SAVED,
+    SAVED_FOR_REVIEW,
     ALREADY_SAVED
 }
 
@@ -200,7 +201,11 @@ class ReaderViewModel(
         }
     }
 
-    fun saveWordToVocabulary(word: String, contextSentence: String) {
+    fun saveWordToVocabulary(
+        word: String,
+        contextSentence: String,
+        forReview: Boolean = false
+    ) {
         val repo = vocabularyRepository ?: return
         val cleanWord = word.trim()
         if (cleanWord.isBlank()) return
@@ -234,7 +239,11 @@ class ReaderViewModel(
                 )
                 savedNew = true
                 _wordSaveFeedback.value = WordSaveFeedback(
-                    type = WordSaveFeedbackType.SAVED,
+                    type = if (forReview) {
+                        WordSaveFeedbackType.SAVED_FOR_REVIEW
+                    } else {
+                        WordSaveFeedbackType.SAVED
+                    },
                     eventId = feedbackEventSeq.incrementAndGet()
                 )
             }

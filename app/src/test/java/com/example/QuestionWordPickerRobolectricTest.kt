@@ -4,9 +4,13 @@ import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.Color
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TopikDataLocator
@@ -15,15 +19,16 @@ import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
 import com.example.data.repository.ReadingRepositoryImpl
 import com.example.data.repository.VocabularyRepositoryImpl
-import com.example.domain.model.Question
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TopikQuestionType
 import com.example.domain.model.TranslationStatus
 import com.example.domain.repository.VocabularyFilter
-import com.example.ui.common.extractQuestionWordTokens
+import com.example.ui.common.annotateSavedWords
+import com.example.ui.common.findInitialQuestionSelectionRange
 import com.example.ui.history.HistoryDetailUiState
 import com.example.ui.history.HistoryDetailViewModel
 import com.example.ui.reader.ReaderQuizScreen
+import com.example.ui.reader.ReaderUiState
 import com.example.ui.reader.ReaderViewModel
 import com.example.ui.review.SessionReviewViewModel
 import com.example.ui.theme.AppTheme
@@ -35,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -52,40 +58,29 @@ class QuestionWordPickerRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `extractQuestionWordTokens strips markup and exam markers and keeps exact context`() {
-        val question = Question(
-            id = "q-1",
-            readingId = "r-1",
-            type = TopikQuestionType.GRAMMAR_AND_EXPRESSION,
-            text = "다음 [ ㉮ ]에 들어갈 <u>적절한</u> 연결어는? (가) 환경 보호",
-            options = listOf("그러나", "환경 정책을", "㉠ 따라서", "심각한 문제"),
-            correctAnswer = 0,
-            explanation = "",
-            evidence = ""
+    fun `findInitialQuestionSelectionRange skips exam markers and annotateSavedWords highlights exact spans`() {
+        val sentence = "다음 [ ㉮ ]에 들어갈 가장 알맞은 연결어는?"
+        val range = findInitialQuestionSelectionRange(sentence)
+        assertNotNull(range)
+        assertEquals("다음", sentence.substring(range!!))
+
+        val option = "㉠ 헌혈을 통해 역할을 다한다"
+        val optionRange = findInitialQuestionSelectionRange(option)
+        assertNotNull(optionRange)
+        assertEquals("헌혈을", option.substring(optionRange!!))
+
+        val highlighted = annotateSavedWords(
+            parsed = AnnotatedString("가장 알맞은 헌혈 역할"),
+            savedWords = setOf("가장 알맞은", "헌혈"),
+            highlightBg = Color.Yellow
         )
-
-        val (stemTokens, optionTokens) = extractQuestionWordTokens(question)
-        val stemWords = stemTokens.map { it.word }
-        val optionWords = optionTokens.map { it.word }
-
-        assertTrue(stemWords.contains("적절한"))
-        assertTrue(stemWords.contains("연결어는"))
-        assertTrue(stemWords.contains("환경"))
-        assertFalse(stemWords.any { it.contains("㉮") || it == "가" })
-
-        val contextForStem = stemTokens.first { it.word == "적절한" }.contextSentence
-        assertEquals("다음 [ ㉮ ]에 들어갈 적절한 연결어는? (가) 환경 보호", contextForStem)
-
-        // Deduplicated across stem & options ("환경" already in stem)
-        assertFalse(optionWords.contains("환경"))
-        assertTrue(optionWords.contains("그러나"))
-        assertTrue(optionWords.contains("정책을"))
-        assertEquals("환경 정책을", optionTokens.first { it.word == "정책을" }.contextSentence)
-        assertFalse(optionWords.any { it.contains("㉠") })
+        assertEquals(2, highlighted.spanStyles.size)
+        assertEquals("가장 알맞은", highlighted.text.substring(highlighted.spanStyles[0].start, highlighted.spanStyles[0].end))
+        assertEquals("헌혈", highlighted.text.substring(highlighted.spanStyles[1].start, highlighted.spanStyles[1].end))
     }
 
     @Test
-    fun `ReaderQuizScreen saves question words silently without breaking option selection`() {
+    fun `ReaderQuizScreen long-press opens inline selection bar without breaking single-tap option selection`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = Room.inMemoryDatabaseBuilder(context, TopikDatabase::class.java)
             .allowMainThreadQueries()
@@ -153,29 +148,32 @@ class QuestionWordPickerRobolectricTest {
                 composeRule.onAllNodesWithTag("quiz_option_0").fetchSemanticsNodes().isNotEmpty()
             }
 
-            // Single tap on option still selects answer
+            // Old bookmark-plus icon button is completely removed
+            assertTrue(composeRule.onAllNodesWithTag("quiz_save_word_btn").fetchSemanticsNodes().isEmpty())
+
+            // Single tap on option still selects answer immediately
             composeRule.onNodeWithTag("quiz_option_0").performClick()
             composeRule.waitUntil(5_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
-                val state = readerVm.uiState.value as? com.example.ui.reader.ReaderUiState.Success
+                val state = readerVm.uiState.value as? ReaderUiState.Success
                 state?.selectedAnswers?.get("q-w1") == 0
             }
 
-            // Open Save Word picker and tap a word from an option
-            composeRule.onNodeWithTag("quiz_save_word_btn").performClick()
+            // Long-press on an answer option opens the compact inline selection bar
+            composeRule.onNodeWithTag("quiz_option_0").performTouchInput { longClick() }
             composeRule.waitUntil(5_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
-                composeRule.onAllNodesWithTag("question_word_picker_dialog").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("question_selection_bar").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.mainClock.advanceTimeBy(400L)
-            composeRule.mainClock.autoAdvance = false
-            composeRule.onNodeWithTag("question_word_chip_opt_확충").performClick()
-            composeRule.mainClock.advanceTimeBy(200L)
-            composeRule.onNodeWithTag("question_word_saved_badge").assertIsDisplayed()
-            composeRule.mainClock.autoAdvance = true
+            composeRule.onNodeWithTag("question_selection_handle_start").assertIsDisplayed()
+            composeRule.onNodeWithTag("question_selection_handle_end").assertIsDisplayed()
+            composeRule.onNodeWithTag("question_selection_save_btn").performClick()
 
-            // Verify duplicate tap does not insert duplicate rows and saved entry is NotTranslated
-            composeRule.onNodeWithTag("question_word_chip_opt_확충").performClick()
+            // Verify word is saved as NotTranslated with exact option sentence and toast shown
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("reader_word_save_feedback").fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.waitUntil(5_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
                 runBlocking {
@@ -185,11 +183,19 @@ class QuestionWordPickerRobolectricTest {
             runBlocking {
                 val saved = vocabRepo.getVocabulary(VocabularyFilter(sourceReadingId = "r-qword")).first()
                 assertEquals(1, saved.size)
-                assertEquals("확충", saved.first().word)
+                assertEquals("녹지", saved.first().word)
                 assertEquals("녹지 확충", saved.first().example)
                 assertEquals(TranslationStatus.NotTranslated, saved.first().translationStatus)
                 assertEquals("", saved.first().translation)
             }
+
+            // Long-press on the question stem also opens the inline selection bar
+            composeRule.onNodeWithTag("quiz_question_stem").performTouchInput { longClick() }
+            composeRule.waitUntil(5_000L) {
+                Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                composeRule.onAllNodesWithTag("question_selection_bar").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("question_selection_close_btn").performClick()
         } finally {
             db.close()
         }
@@ -252,14 +258,14 @@ class QuestionWordPickerRobolectricTest {
             }
             assertFalse(reviewVm.uiState.value.canRetryAnalysis)
 
-            reviewVm.saveWordFromQuestion("발전", "기술 발전")
+            reviewVm.saveWordFromQuestion("기술 발전", "기술 발전")
             composeRule.waitUntil(5_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
                 reviewVm.uiState.value.sessionVocabulary.isNotEmpty()
             }
             val updatedReview = reviewVm.uiState.value
             assertTrue(updatedReview.canRetryAnalysis)
-            assertEquals("발전", updatedReview.sessionVocabulary.first().word)
+            assertEquals("기술 발전", updatedReview.sessionVocabulary.first().word)
             assertEquals("기술 발전", updatedReview.sessionVocabulary.first().example)
             assertEquals(TranslationStatus.NotTranslated, updatedReview.sessionVocabulary.first().translationStatus)
 

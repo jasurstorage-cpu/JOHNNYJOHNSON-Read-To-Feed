@@ -12,9 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -82,8 +84,10 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -103,7 +107,9 @@ import com.example.R
 import com.example.data.local.ReaderTextSize
 import com.example.domain.model.Question
 import com.example.domain.model.StudyProgressCalculator
-import com.example.ui.common.QuestionWordPickerDialog
+import com.example.ui.common.QuestionSentenceSelectionBar
+import com.example.ui.common.SelectionBoundaryHandle
+import com.example.ui.common.annotateSavedWords
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.rememberStudySessionTracker
 import com.example.ui.common.trackStudyInteractions
@@ -150,7 +156,7 @@ fun ReaderQuizScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val wordSaveFeedback by viewModel.wordSaveFeedback.collectAsStateWithLifecycle()
     val savedWords by viewModel.savedWordsForArticle.collectAsStateWithLifecycle()
-    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
+    var selectionSentence by remember { mutableStateOf<String?>(null) }
     val currentReadingId = (uiState as? ReaderUiState.Success)?.reading?.id
     val selectionState = rememberSaveable(currentReadingId, saver = ReaderSelectionState.Saver) {
         ReaderSelectionState()
@@ -173,7 +179,7 @@ fun ReaderQuizScreen(
     BackHandler {
         studyTracker.onUserInteraction()
         when {
-            wordPickerQuestion != null -> wordPickerQuestion = null
+            selectionSentence != null -> selectionSentence = null
             selectionState.activeSelection != null -> selectionState.clearSelection()
             else -> {
                 studyTracker.flush()
@@ -594,25 +600,28 @@ fun ReaderQuizScreen(
                         onQuizSubmitted(state.reading.id, correctCount, state.questions.size)
                         onCompleteSession()
                     },
-                    onSaveWordClick = { question ->
+                    savedWords = savedWords,
+                    onLongPressSentence = { sentence ->
                         studyTracker.onUserInteraction()
-                        wordPickerQuestion = question
+                        selectionState.clearSelection()
+                        selectionSentence = sentence
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
-                wordPickerQuestion?.let { activeQuestion ->
-                    QuestionWordPickerDialog(
-                        question = activeQuestion,
+                selectionSentence?.let { activeSentence ->
+                    QuestionSentenceSelectionBar(
+                        sentence = activeSentence,
                         savedWords = savedWords,
-                        onWordClick = { word, contextSentence ->
+                        onSave = { selectedSpan, contextSentence ->
                             studyTracker.onUserInteraction()
                             viewModel.saveWordToVocabulary(
-                                word = word,
-                                contextSentence = contextSentence
+                                word = selectedSpan,
+                                contextSentence = contextSentence,
+                                forReview = true
                             )
                         },
-                        onDismiss = { wordPickerQuestion = null }
+                        onDismiss = { selectionSentence = null }
                     )
                 }
 
@@ -631,6 +640,7 @@ fun ReaderQuizScreen(
                         ReedText(
                             text = when (feedback.type) {
                                 WordSaveFeedbackType.SAVED -> stringResource(R.string.reader_word_saved_feedback)
+                                WordSaveFeedbackType.SAVED_FOR_REVIEW -> stringResource(R.string.question_word_saved_for_review)
                                 WordSaveFeedbackType.ALREADY_SAVED -> stringResource(R.string.reader_word_already_saved_feedback)
                             },
                             style = ReedTheme.typography.labelMedium.copy(
@@ -1002,115 +1012,6 @@ private fun TappableAnnotatedParagraph(
     }
 }
 
-@Composable
-private fun SelectionBoundaryHandle(
-    paragraph: String,
-    layout: TextLayoutResult,
-    charIndex: Int,
-    fixedAnchorIndex: Int,
-    isStartHandle: Boolean,
-    textBoxCoordinatesProvider: () -> LayoutCoordinates?,
-    onRangeUpdated: (start: Int, end: Int) -> Unit
-) {
-    val density = LocalDensity.current
-    val touchSizePx = with(density) { 28.dp.roundToPx() }
-    val box = remember(layout, charIndex) { layout.getBoundingBox(charIndex) }
-    val handleOrigin = remember(box, isStartHandle, touchSizePx) {
-        val edgeX = if (isStartHandle) box.left else box.right
-        val centerY = box.bottom + touchSizePx * 0.25f
-        val offsetX = if (isStartHandle) (edgeX - touchSizePx * 0.72f) else (edgeX - touchSizePx * 0.28f)
-        IntOffset(offsetX.roundToInt(), (centerY - touchSizePx * 0.5f).roundToInt())
-    }
-
-    var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var positionedOrigin by remember { mutableStateOf<IntOffset?>(null) }
-    val currentHandleOrigin by rememberUpdatedState(handleOrigin)
-    val currentLayout by rememberUpdatedState(layout)
-    val currentAnchorIndex by rememberUpdatedState(fixedAnchorIndex)
-    val currentBox by rememberUpdatedState(box)
-    val currentOnRangeUpdated by rememberUpdatedState(onRangeUpdated)
-
-    val handleShape = if (isStartHandle) {
-        RoundedCornerShape(topStart = 10.dp, topEnd = 2.dp, bottomStart = 10.dp, bottomEnd = 10.dp)
-    } else {
-        RoundedCornerShape(topStart = 2.dp, topEnd = 10.dp, bottomStart = 10.dp, bottomEnd = 10.dp)
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .offset { handleOrigin }
-            .size(28.dp)
-            .onGloballyPositioned {
-                handleCoordinates = it
-                positionedOrigin = currentHandleOrigin
-            }
-            .testTag(if (isStartHandle) "selection_handle_start" else "selection_handle_end")
-            .pointerInput(paragraph, isStartHandle) {
-                var fallbackDragPosition = Offset.Zero
-                var fingerOffsetFromCharCenter = Offset.Zero
-                var fixedAnchor = 0
-                var lastRange: IntRange? = null
-                detectDragGestures(
-                    onDragStart = { startLocal ->
-                        fixedAnchor = currentAnchorIndex
-                        lastRange = null
-                        val boxCenter = Offset(currentBox.center.x, currentBox.center.y)
-                        fallbackDragPosition = boxCenter
-                        val textCoords = textBoxCoordinatesProvider()
-                        val hCoords = handleCoordinates
-                        val hasFreshLayout = positionedOrigin == currentHandleOrigin
-                        fingerOffsetFromCharCenter = if (
-                            hasFreshLayout &&
-                            textCoords != null &&
-                            hCoords != null &&
-                            textCoords.isAttached &&
-                            hCoords.isAttached
-                        ) {
-                            boxCenter - textCoords.localPositionOf(hCoords, startLocal)
-                        } else {
-                            Offset.Zero
-                        }
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val textCoords = textBoxCoordinatesProvider()
-                        val hCoords = handleCoordinates
-                        val hasFreshLayout = positionedOrigin == currentHandleOrigin
-                        val dragPosition = if (
-                            hasFreshLayout &&
-                            textCoords != null &&
-                            hCoords != null &&
-                            textCoords.isAttached &&
-                            hCoords.isAttached
-                        ) {
-                            textCoords.localPositionOf(hCoords, change.position) + fingerOffsetFromCharCenter
-                        } else {
-                            fallbackDragPosition += dragAmount
-                            fallbackDragPosition
-                        }
-                        val activeLayout = currentLayout
-                        val focus = resolveDragFocusIndex(activeLayout, paragraph, dragPosition)
-                            ?: return@detectDragGestures
-                        val nextRange = normalizeCharRange(paragraph, fixedAnchor, focus)
-                            ?: return@detectDragGestures
-                        if (nextRange != lastRange) {
-                            lastRange = nextRange
-                            currentOnRangeUpdated(nextRange.first, nextRange.last)
-                        }
-                    }
-                )
-            }
-    ) {
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .clip(handleShape)
-                .background(ReedTheme.colors.accentDark, handleShape)
-                .border(1.5.dp, ReedTheme.colors.onAccentDark, handleShape)
-        )
-    }
-}
 
 @Composable
 private fun ContextualActionBubble(
@@ -1218,7 +1119,8 @@ private fun QuizBottomSheet(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onCompleteSession: () -> Unit,
-    onSaveWordClick: (Question) -> Unit = {},
+    savedWords: Set<String> = emptySet(),
+    onLongPressSentence: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val totalQuestions = state.questions.size
@@ -1312,7 +1214,8 @@ private fun QuizBottomSheet(
                         canCompleteSession = canCompleteSession,
                         onSelectOption = { idx -> onSelectOption(question.id, idx) },
                         onCompleteSession = onCompleteSession,
-                        onSaveWordClick = { onSaveWordClick(question) },
+                        savedWords = savedWords,
+                        onLongPressSentence = onLongPressSentence,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -1478,6 +1381,7 @@ private fun QuestionNavigationRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExpandedQuestionBody(
     question: Question,
@@ -1488,13 +1392,15 @@ private fun ExpandedQuestionBody(
     canCompleteSession: Boolean,
     onSelectOption: (Int) -> Unit,
     onCompleteSession: () -> Unit,
-    onSaveWordClick: () -> Unit = {},
+    savedWords: Set<String> = emptySet(),
+    onLongPressSentence: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
     LaunchedEffect(question.id) {
         scrollState.scrollTo(0)
     }
+    val haptic = LocalHapticFeedback.current
 
     val selectedBg = ReaderEditorialColors.OnAccent
     val selectedFg = ReaderEditorialColors.Accent
@@ -1502,47 +1408,48 @@ private fun ExpandedQuestionBody(
     val unselectedIndexFg = remember(selectedBg) { selectedBg.copy(alpha = 0.65f) }
     val selectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg) }
     val unselectedBorder = remember(selectedBg) { BorderStroke(1.dp, selectedBg.copy(alpha = 0.2f)) }
+    val darkHighlightBg = remember(selectedBg) { selectedBg.copy(alpha = 0.22f) }
+    val lightHighlightBg = remember(selectedFg) { selectedFg.copy(alpha = 0.16f) }
 
     Column(
         modifier = modifier
             .verticalScroll(scrollState)
             .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)
     ) {
-        val formattedQuestionText = preParsedQuestionText ?: remember(question.text) {
+        val rawQuestionText = preParsedQuestionText ?: remember(question.text) {
             parseEditorialMarkup(question.text)
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            ReedText(
-                text = formattedQuestionText,
-                style = ReedTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 22.sp
-                ),
-                color = selectedBg,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(top = 8.dp)
+        val formattedQuestionText = remember(rawQuestionText, savedWords, darkHighlightBg) {
+            annotateSavedWords(
+                parsed = rawQuestionText,
+                savedWords = savedWords,
+                highlightBg = darkHighlightBg
             )
-            ReedIconButton(
-                onClick = onSaveWordClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("quiz_save_word_btn")
-            ) {
-                ReedIcon(
-                    imageVector = ReedIcons.BookmarkAdd,
-                    contentDescription = stringResource(R.string.question_save_word),
-                    tint = selectedBg,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
+        ReedText(
+            text = formattedQuestionText,
+            style = ReedTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 22.sp
+            ),
+            color = selectedBg,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPressSentence(rawQuestionText.text)
+                    }
+                )
+                .padding(vertical = 8.dp)
+                .testTag("quiz_question_stem")
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             question.options.forEachIndexed { index, optionText ->
@@ -1552,13 +1459,20 @@ private fun ExpandedQuestionBody(
                         optionText = optionText,
                         preParsedOptionText = preParsedOptionTexts?.getOrNull(index),
                         isSelected = selectedOption == index,
+                        savedWords = savedWords,
+                        darkHighlightBg = darkHighlightBg,
+                        lightHighlightBg = lightHighlightBg,
                         selectedBg = selectedBg,
                         selectedFg = selectedFg,
                         unselectedBg = unselectedBg,
                         unselectedIndexFg = unselectedIndexFg,
                         selectedBorder = selectedBorder,
                         unselectedBorder = unselectedBorder,
-                        onSelectOption = onSelectOption
+                        onSelectOption = onSelectOption,
+                        onLongPressOption = { sentence ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressSentence(sentence)
+                        }
                     )
                 }
             }
@@ -1600,16 +1514,32 @@ private fun QuizOptionItem(
     optionText: String,
     preParsedOptionText: AnnotatedString? = null,
     isSelected: Boolean,
+    savedWords: Set<String> = emptySet(),
+    darkHighlightBg: Color,
+    lightHighlightBg: Color,
     selectedBg: Color,
     selectedFg: Color,
     unselectedBg: Color,
     unselectedIndexFg: Color,
     selectedBorder: BorderStroke,
     unselectedBorder: BorderStroke,
-    onSelectOption: (Int) -> Unit
+    onSelectOption: (Int) -> Unit,
+    onLongPressOption: (String) -> Unit
 ) {
+    val rawOptionText = preParsedOptionText ?: remember(optionText) {
+        parseEditorialMarkup(optionText)
+    }
+    val highlightBg = if (isSelected) lightHighlightBg else darkHighlightBg
+    val formattedOptionText = remember(rawOptionText, savedWords, highlightBg) {
+        annotateSavedWords(
+            parsed = rawOptionText,
+            savedWords = savedWords,
+            highlightBg = highlightBg
+        )
+    }
     ReedSurface(
         onClick = { onSelectOption(index) },
+        onLongClick = { onLongPressOption(rawOptionText.text) },
         shape = RoundedCornerShape(16.dp),
         color = if (isSelected) selectedBg else unselectedBg,
         border = if (isSelected) selectedBorder else unselectedBorder,
@@ -1630,9 +1560,6 @@ private fun QuizOptionItem(
                 color = if (isSelected) selectedFg else unselectedIndexFg
             )
             Spacer(modifier = Modifier.width(10.dp))
-            val formattedOptionText = preParsedOptionText ?: remember(optionText) {
-                parseEditorialMarkup(optionText)
-            }
             ReedText(
                 text = formattedOptionText,
                 style = ReedTheme.typography.bodyMedium,

@@ -7,8 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -60,7 +64,9 @@ import com.example.domain.model.Vocabulary
 import com.example.ui.common.DeleteArticleConfirmationDialog
 import com.example.ui.common.PinnedArticleBadge
 import com.example.ui.common.QuestionOptionsReviewList
-import com.example.ui.common.QuestionWordPickerDialog
+import com.example.ui.common.QuestionSentenceSelectionBar
+import com.example.ui.common.SavedForReviewToast
+import com.example.ui.common.annotateSavedWords
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
@@ -115,7 +121,16 @@ fun HistoryDetailScreen(
     var showVocabSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
+    var selectionSentence by remember { mutableStateOf<String?>(null) }
+    var savedToastSeq by remember { mutableIntStateOf(0) }
+    var savedToastAlreadyExists by remember { mutableStateOf(false) }
+    var showSavedToast by remember { mutableStateOf(false) }
+    LaunchedEffect(savedToastSeq) {
+        if (savedToastSeq > 0) {
+            kotlinx.coroutines.delay(2_000L)
+            showSavedToast = false
+        }
+    }
     val savedWordSet = remember(savedVocabulary) {
         savedVocabulary.map { it.word.trim() }.filter { it.isNotEmpty() }.toSet()
     }
@@ -183,7 +198,7 @@ fun HistoryDetailScreen(
     BackHandler {
         studyTracker.onUserInteraction()
         when {
-            wordPickerQuestion != null -> wordPickerQuestion = null
+            selectionSentence != null -> selectionSentence = null
             showDeleteDialog -> showDeleteDialog = false
             showVocabSheet -> showVocabSheet = false
             showAssessmentSheet -> showAssessmentSheet = false
@@ -632,10 +647,11 @@ fun HistoryDetailScreen(
                                                 expandedQuestionIds + question.id
                                             }
                                         },
-                                        onSaveWordClick = if (onSaveQuestionWord != null) {
-                                            {
+                                        savedWords = savedWordSet,
+                                        onLongPressSentence = if (onSaveQuestionWord != null) {
+                                            { sentence ->
                                                 studyTracker.onUserInteraction()
-                                                wordPickerQuestion = question
+                                                selectionSentence = sentence
                                             }
                                         } else {
                                             null
@@ -644,6 +660,16 @@ fun HistoryDetailScreen(
                                 }
                             }
                         }
+                    }
+                    if (showSavedToast) {
+                        SavedForReviewToast(
+                            alreadySaved = savedToastAlreadyExists,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 18.dp),
+                            testTag = "history_saved_for_review_toast"
+                        )
                     }
                 }
             }
@@ -672,16 +698,20 @@ fun HistoryDetailScreen(
             )
         }
 
-        val activePickerQuestion = wordPickerQuestion
-        if (activePickerQuestion != null && onSaveQuestionWord != null) {
-            QuestionWordPickerDialog(
-                question = activePickerQuestion,
+        val activeSentence = selectionSentence
+        if (activeSentence != null && onSaveQuestionWord != null) {
+            QuestionSentenceSelectionBar(
+                sentence = activeSentence,
                 savedWords = savedWordSet,
-                onWordClick = { word, contextSentence ->
+                onSave = { selectedSpan, contextSentence ->
                     studyTracker.onUserInteraction()
-                    onSaveQuestionWord(word, contextSentence)
+                    val alreadySaved = savedWordSet.contains(selectedSpan.trim())
+                    onSaveQuestionWord(selectedSpan, contextSentence)
+                    savedToastAlreadyExists = alreadySaved
+                    showSavedToast = true
+                    savedToastSeq += 1
                 },
-                onDismiss = { wordPickerQuestion = null }
+                onDismiss = { selectionSentence = null }
             )
         }
     }
@@ -822,6 +852,7 @@ private fun HighlightedParagraphText(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryQuestionCard(
     questionNumber: Int,
@@ -830,9 +861,12 @@ private fun HistoryQuestionCard(
     isCorrect: Boolean,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
-    onSaveWordClick: (() -> Unit)? = null
+    savedWords: Set<String> = emptySet(),
+    onLongPressSentence: ((String) -> Unit)? = null
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
+    val haptic = LocalHapticFeedback.current
+    val highlightBg = HistoryEditorialColors.Accent.copy(alpha = 0.14f)
 
     ReedSurface(
         onClick = onToggleExpand,
@@ -876,52 +910,57 @@ private fun HistoryQuestionCard(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ReedSurface(
+                    shape = CircleShape,
+                    color = if (isCorrect) HistoryEditorialColors.Accent else HistoryEditorialColors.Background,
+                    border = if (isCorrect) null else BorderStroke(1.dp, HistoryEditorialColors.CardBorder)
                 ) {
-                    ReedSurface(
-                        shape = CircleShape,
-                        color = if (isCorrect) HistoryEditorialColors.Accent else HistoryEditorialColors.Background,
-                        border = if (isCorrect) null else BorderStroke(1.dp, HistoryEditorialColors.CardBorder)
-                    ) {
-                        ReedText(
-                            text = if (isCorrect) {
-                                stringResource(R.string.common_correct_badge)
-                            } else {
-                                stringResource(R.string.common_incorrect_badge)
-                            },
-                            style = ReedTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.3.sp
-                            ),
-                            color = if (isCorrect) HistoryEditorialColors.OnAccent else HistoryEditorialColors.SecondaryText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (onSaveWordClick != null) {
-                        ReedIconButton(
-                            onClick = onSaveWordClick,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("history_save_word_btn_$questionNumber")
-                        ) {
-                            ReedIcon(
-                                imageVector = ReedIcons.BookmarkAdd,
-                                contentDescription = stringResource(R.string.question_save_word),
-                                tint = HistoryEditorialColors.SecondaryText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    ReedText(
+                        text = if (isCorrect) {
+                            stringResource(R.string.common_correct_badge)
+                        } else {
+                            stringResource(R.string.common_incorrect_badge)
+                        },
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.3.sp
+                        ),
+                        color = if (isCorrect) HistoryEditorialColors.OnAccent else HistoryEditorialColors.SecondaryText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Korean question text
-            val formattedQuestionText = remember(question.text) {
+            // 2. Korean question text (long-press to select any exact word/phrase)
+            val cleanQuestionText = remember(question.text) {
                 parseEditorialMarkup(question.text)
+            }
+            val formattedQuestionText = remember(cleanQuestionText, savedWords, highlightBg) {
+                annotateSavedWords(
+                    parsed = cleanQuestionText,
+                    savedWords = savedWords,
+                    highlightBg = highlightBg
+                )
+            }
+            val stemModifier = if (onLongPressSentence != null) {
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleExpand,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressSentence(cleanQuestionText.text)
+                        }
+                    )
+                    .testTag("history_q_stem_$questionNumber")
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("history_q_stem_$questionNumber")
             }
             ReedText(
                 text = formattedQuestionText,
@@ -929,17 +968,28 @@ private fun HistoryQuestionCard(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 22.sp
                 ),
-                color = HistoryEditorialColors.Accent
+                color = HistoryEditorialColors.Accent,
+                modifier = stemModifier
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. All 4 answer options (always visible)
+            // 3. All 4 answer options (always visible; long-press to select any exact word/phrase)
             QuestionOptionsReviewList(
                 options = question.options,
                 correctAnswer = question.correctAnswer,
                 selectedOptionIndex = selectedOptionIndex,
-                testTagPrefix = "history_q_${questionNumber}_option"
+                testTagPrefix = "history_q_${questionNumber}_option",
+                savedWords = savedWords,
+                onOptionClick = onToggleExpand,
+                onOptionLongClick = if (onLongPressSentence != null) {
+                    { sentence ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPressSentence(sentence)
+                    }
+                } else {
+                    null
+                }
             )
 
             Spacer(modifier = Modifier.height(10.dp))

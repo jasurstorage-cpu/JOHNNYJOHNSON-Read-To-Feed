@@ -10,8 +10,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,8 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -66,7 +70,9 @@ import com.example.domain.model.Question
 import com.example.domain.model.Vocabulary
 import androidx.compose.ui.text.buildAnnotatedString
 import com.example.ui.common.QuestionOptionsReviewList
-import com.example.ui.common.QuestionWordPickerDialog
+import com.example.ui.common.QuestionSentenceSelectionBar
+import com.example.ui.common.SavedForReviewToast
+import com.example.ui.common.annotateSavedWords
 import com.example.ui.common.parseEditorialMarkup
 import com.example.ui.common.questionTypeLabelRes
 import com.example.ui.common.rememberStudySessionTracker
@@ -108,7 +114,16 @@ fun FinalExplanationScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var isVocabSheetOpen by remember { mutableStateOf(false) }
     var expandedQuestionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var wordPickerQuestion by remember { mutableStateOf<Question?>(null) }
+    var selectionSentence by remember { mutableStateOf<String?>(null) }
+    var savedToastSeq by remember { mutableIntStateOf(0) }
+    var savedToastAlreadyExists by remember { mutableStateOf(false) }
+    var showSavedToast by remember { mutableStateOf(false) }
+    LaunchedEffect(savedToastSeq) {
+        if (savedToastSeq > 0) {
+            kotlinx.coroutines.delay(2_000L)
+            showSavedToast = false
+        }
+    }
     val savedWordSet = remember(uiState.sessionVocabulary) {
         uiState.sessionVocabulary.map { it.word.trim() }.filter { it.isNotEmpty() }.toSet()
     }
@@ -153,7 +168,7 @@ fun FinalExplanationScreen(
     BackHandler {
         studyTracker.onUserInteraction()
         when {
-            wordPickerQuestion != null -> wordPickerQuestion = null
+            selectionSentence != null -> selectionSentence = null
             isVocabSheetOpen -> isVocabSheetOpen = false
             else -> {
                 studyTracker.flush()
@@ -371,9 +386,10 @@ fun FinalExplanationScreen(
                                     expandedQuestionIds + question.id
                                 }
                             },
-                            onSaveWordClick = {
+                            savedWords = savedWordSet,
+                            onLongPressSentence = { sentence ->
                                 studyTracker.onUserInteraction()
-                                wordPickerQuestion = question
+                                selectionSentence = sentence
                             }
                         )
                     }
@@ -538,17 +554,32 @@ fun FinalExplanationScreen(
                     }
                 }
             }
+
+            if (showSavedToast) {
+                SavedForReviewToast(
+                    alreadySaved = savedToastAlreadyExists,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 64.dp),
+                    testTag = "review_saved_for_review_toast"
+                )
+            }
         }
 
-        wordPickerQuestion?.let { activeQuestion ->
-            QuestionWordPickerDialog(
-                question = activeQuestion,
+        selectionSentence?.let { activeSentence ->
+            QuestionSentenceSelectionBar(
+                sentence = activeSentence,
                 savedWords = savedWordSet,
-                onWordClick = { word, contextSentence ->
+                onSave = { selectedSpan, contextSentence ->
                     studyTracker.onUserInteraction()
-                    viewModel.saveWordFromQuestion(word, contextSentence)
+                    val alreadySaved = savedWordSet.contains(selectedSpan.trim())
+                    viewModel.saveWordFromQuestion(selectedSpan, contextSentence)
+                    savedToastAlreadyExists = alreadySaved
+                    showSavedToast = true
+                    savedToastSeq += 1
                 },
-                onDismiss = { wordPickerQuestion = null }
+                onDismiss = { selectionSentence = null }
             )
         }
     }
@@ -625,6 +656,7 @@ private fun SessionSummaryCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExpandableQuestionCard(
     questionNumber: Int,
@@ -633,9 +665,12 @@ private fun ExpandableQuestionCard(
     isCorrect: Boolean,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
-    onSaveWordClick: () -> Unit
+    savedWords: Set<String> = emptySet(),
+    onLongPressSentence: (String) -> Unit = {}
 ) {
     val categoryLabel = stringResource(questionTypeLabelRes(question.type))
+    val haptic = LocalHapticFeedback.current
+    val highlightBg = FinalReviewColors.Accent.copy(alpha = 0.14f)
 
     ReedSurface(
         onClick = onToggleExpand,
@@ -679,50 +714,39 @@ private fun ExpandableQuestionCard(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ReedSurface(
+                    shape = CircleShape,
+                    color = if (isCorrect) FinalReviewColors.Accent else FinalReviewColors.Background,
+                    border = if (isCorrect) null else BorderStroke(1.dp, FinalReviewColors.CardBorder)
                 ) {
-                    ReedSurface(
-                        shape = CircleShape,
-                        color = if (isCorrect) FinalReviewColors.Accent else FinalReviewColors.Background,
-                        border = if (isCorrect) null else BorderStroke(1.dp, FinalReviewColors.CardBorder)
-                    ) {
-                        ReedText(
-                            text = if (isCorrect) {
-                                stringResource(R.string.common_correct_badge)
-                            } else {
-                                stringResource(R.string.common_incorrect_badge)
-                            },
-                            style = ReedTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.3.sp
-                            ),
-                            color = if (isCorrect) FinalReviewColors.OnAccent else FinalReviewColors.SecondaryText,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    ReedIconButton(
-                        onClick = onSaveWordClick,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("review_save_word_btn_$questionNumber")
-                    ) {
-                        ReedIcon(
-                            imageVector = ReedIcons.BookmarkAdd,
-                            contentDescription = stringResource(R.string.question_save_word),
-                            tint = FinalReviewColors.SecondaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    ReedText(
+                        text = if (isCorrect) {
+                            stringResource(R.string.common_correct_badge)
+                        } else {
+                            stringResource(R.string.common_incorrect_badge)
+                        },
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.3.sp
+                        ),
+                        color = if (isCorrect) FinalReviewColors.OnAccent else FinalReviewColors.SecondaryText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. Korean question text
-            val formattedQuestionText = remember(question.text) {
+            // 2. Korean question text (long-press to select any exact word/phrase)
+            val cleanQuestionText = remember(question.text) {
                 parseEditorialMarkup(question.text)
+            }
+            val formattedQuestionText = remember(cleanQuestionText, savedWords, highlightBg) {
+                annotateSavedWords(
+                    parsed = cleanQuestionText,
+                    savedWords = savedWords,
+                    highlightBg = highlightBg
+                )
             }
             ReedText(
                 text = formattedQuestionText,
@@ -730,17 +754,35 @@ private fun ExpandableQuestionCard(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 22.sp
                 ),
-                color = FinalReviewColors.Accent
+                color = FinalReviewColors.Accent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleExpand,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressSentence(cleanQuestionText.text)
+                        }
+                    )
+                    .testTag("review_q_stem_$questionNumber")
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. All 4 answer options (always visible)
+            // 3. All 4 answer options (always visible; long-press to select any exact word/phrase)
             QuestionOptionsReviewList(
                 options = question.options,
                 correctAnswer = question.correctAnswer,
                 selectedOptionIndex = selectedOptionIndex,
-                testTagPrefix = "review_q_${questionNumber}_option"
+                testTagPrefix = "review_q_${questionNumber}_option",
+                savedWords = savedWords,
+                onOptionClick = onToggleExpand,
+                onOptionLongClick = { sentence ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPressSentence(sentence)
+                }
             )
 
             Spacer(modifier = Modifier.height(10.dp))

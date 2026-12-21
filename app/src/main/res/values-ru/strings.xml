@@ -343,11 +343,8 @@
     <string name="article_vocab_export_error">Не удалось сохранить CSV-файл. Попробуйте снова.</string>
     <string name="reader_word_saved_feedback">Сохранено в словарь</string>
     <string name="reader_word_already_saved_feedback">Уже сохранено</string>
-    <string name="question_save_word">Сохранить слово</string>
-    <string name="question_word_picker_title">Слова из вопроса</string>
-    <string name="question_word_picker_question">ВОПРОС</string>
-    <string name="question_word_picker_options">ВАРИАНТЫ</string>
-    <string name="question_word_picker_empty">В этом вопросе не найдено корейских слов.</string>
+    <string name="question_sentence_select_title">Выделите слово или фразу</string>
+    <string name="question_sentence_select_hint">Нажмите или проведите по тексту</string>
     <string name="question_word_saved_for_review">Сохранено к разбору</string>
 
     <!-- Резервная копия -->
