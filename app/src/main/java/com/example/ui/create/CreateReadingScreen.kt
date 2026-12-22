@@ -438,6 +438,62 @@ fun CreateReadingScreen(
                 modifier = Modifier.testTag("offline_pack_helper_text")
             )
 
+            val nextQueued = uiState.nextQueuedReading
+            if (uiState.offlineQueueCount > 0 && nextQueued != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ReedSurface(
+                    onClick = { onGeneratedSuccess(nextQueued.id) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = CreateEditorialColors.CardWhite,
+                    border = BorderStroke(1.dp, CreateEditorialColors.GraphiteBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("create_offline_queue_shortcut")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            ReedText(
+                                text = pluralStringResource(
+                                    R.plurals.home_offline_queue_title,
+                                    uiState.offlineQueueCount,
+                                    uiState.offlineQueueCount
+                                ),
+                                style = ReedTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = CreateEditorialColors.CharcoalBlack,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            ReedText(
+                                text = nextQueued.title.ifBlank { nextQueued.topic },
+                                style = ReedTheme.typography.bodySmall,
+                                color = CreateEditorialColors.MutedGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ReedIcon(
+                            imageVector = ReedIcons.MenuBook,
+                            contentDescription = stringResource(R.string.home_offline_queue_tap_hint),
+                            tint = CreateEditorialColors.CharcoalBlack,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             uiState.batchSummary?.let { summary ->
                 Spacer(modifier = Modifier.height(14.dp))
                 BatchSummaryCard(

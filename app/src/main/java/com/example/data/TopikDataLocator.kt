@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.backup.BackupManager
+import com.example.data.exam.ExamRepository
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.SampleArticleSeeder
 import com.example.data.local.StudyTimeRecorder
@@ -59,6 +60,9 @@ object TopikDataLocator {
 
     @Volatile
     private var adminRepository: AdminRepository? = null
+
+    @Volatile
+    private var examRepository: ExamRepository? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -187,6 +191,13 @@ object TopikDataLocator {
                 authManager = provideLeaderboardAuthManager(appCtx),
                 onLeaderboardMutated = { provideLeaderboardRepository(appCtx).clearCache() }
             ).also { adminRepository = it }
+        }
+    }
+
+    fun provideExamRepository(context: Context): ExamRepository {
+        return examRepository ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            examRepository ?: ExamRepository.fromContext(appCtx).also { examRepository = it }
         }
     }
 }

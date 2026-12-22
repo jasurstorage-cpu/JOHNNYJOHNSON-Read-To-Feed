@@ -1,0 +1,1947 @@
+{
+  "schemaVersion": 2,
+  "examId": "topik2_91_reading",
+  "titleKo": "제91회 TOPIK II 읽기",
+  "timeLimitMinutes": 70,
+  "totalPoints": 100,
+  "groups": [
+    {
+      "groupId": "g_1_2",
+      "rangeLabel": "1~2",
+      "instructionKo": "※ [1~2] (      )에 들어갈 말로 가장 알맞은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_3_4",
+      "rangeLabel": "3~4",
+      "instructionKo": "※ [3~4] 밑줄 친 부분과 의미가 가장 비슷한 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_5_8",
+      "rangeLabel": "5~8",
+      "instructionKo": "※ [5~8] 다음은 무엇에 대한 글인지 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_9_12",
+      "rangeLabel": "9~12",
+      "instructionKo": "※ [9~12] 다음 글 또는 그래프의 내용과 같은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_13_15",
+      "rangeLabel": "13~15",
+      "instructionKo": "※ [13~15] 다음을 순서에 맞게 배열한 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_16_18",
+      "rangeLabel": "16~18",
+      "instructionKo": "※ [16~18] (      )에 들어갈 말로 가장 알맞은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_19_20",
+      "rangeLabel": "19~20",
+      "instructionKo": "※ [19~20] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_21_22",
+      "rangeLabel": "21~22",
+      "instructionKo": "※ [21~22] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_23_24",
+      "rangeLabel": "23~24",
+      "instructionKo": "※ [23~24] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_25_27",
+      "rangeLabel": "25~27",
+      "instructionKo": "※ [25~27] 다음 신문 기사의 제목을 가장 잘 설명한 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_28_31",
+      "rangeLabel": "28~31",
+      "instructionKo": "※ [28~31] (      )에 들어갈 말로 가장 알맞은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_32_34",
+      "rangeLabel": "32~34",
+      "instructionKo": "※ [32~34] 다음을 읽고 글의 내용과 같은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_35_38",
+      "rangeLabel": "35~38",
+      "instructionKo": "※ [35~38] 다음을 읽고 글의 주제로 가장 알맞은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_39_41",
+      "rangeLabel": "39~41",
+      "instructionKo": "※ [39~41] 주어진 문장이 들어갈 곳으로 가장 알맞은 것을 고르십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_42_43",
+      "rangeLabel": "42~43",
+      "instructionKo": "※ [42~43] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_44_45",
+      "rangeLabel": "44~45",
+      "instructionKo": "※ [44~45] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_46_47",
+      "rangeLabel": "46~47",
+      "instructionKo": "※ [46~47] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    },
+    {
+      "groupId": "g_48_50",
+      "rangeLabel": "48~50",
+      "instructionKo": "※ [48~50] 다음을 읽고 물음에 답하십시오. (각 2점)",
+      "pointsPerQuestion": 2
+    }
+  ],
+  "passages": [
+    {
+      "passageId": "p_1",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": false,
+      "text": "나는 오래전에 설악산을 (      ).",
+      "blanks": [
+        {
+          "blankId": "b_1",
+          "token": "(      )",
+          "linkedQuestionNumber": 1
+        }
+      ]
+    },
+    {
+      "passageId": "p_2",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": false,
+      "text": "새집으로 (      ) 가구를 새로 샀다.",
+      "blanks": [
+        {
+          "blankId": "b_2",
+          "token": "(      )",
+          "linkedQuestionNumber": 2
+        }
+      ]
+    },
+    {
+      "passageId": "p_3",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": false,
+      "text": "어려운 이웃을 돕고자 매년 봉사 활동에 참여하고 있다.",
+      "underlines": [
+        {
+          "spanId": "u_3",
+          "text": "돕고자",
+          "linkedQuestionNumber": 3
+        }
+      ]
+    },
+    {
+      "passageId": "p_4",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": false,
+      "text": "지난 3년 동안 영화를 한 편 봤으니 거의 안 본 셈이다.",
+      "underlines": [
+        {
+          "spanId": "u_4",
+          "text": "본 셈이다",
+          "linkedQuestionNumber": 4
+        }
+      ]
+    },
+    {
+      "passageId": "p_5",
+      "displayType": "ad_card",
+      "hasFirstLineIndent": false,
+      "text": "입속 치아 사이사이를 깨끗이!\n부드럽게 잘 닦여요~"
+    },
+    {
+      "passageId": "p_6",
+      "displayType": "ad_card",
+      "hasFirstLineIndent": false,
+      "text": "아이들의 예쁜 꿈과 희망을 키워 주는 곳\n부모의 마음으로 보살핍니다."
+    },
+    {
+      "passageId": "p_7",
+      "displayType": "ad_card",
+      "hasFirstLineIndent": false,
+      "text": "계단으로 다니기! 하루 30분 운동하기!\n우리 몸을 위해 실천하세요."
+    },
+    {
+      "passageId": "p_8",
+      "displayType": "checkbox_rules",
+      "hasFirstLineIndent": false,
+      "blocks": [
+        {
+          "type": "checkbox_item",
+          "text": "공연장 내에서는 사진 촬영을 금지합니다."
+        },
+        {
+          "type": "checkbox_item",
+          "text": "휴대 전화는 전원을 끄거나 진동으로 해 주십시오."
+        }
+      ]
+    },
+    {
+      "passageId": "p_9",
+      "displayType": "notice_card",
+      "hasFirstLineIndent": false,
+      "notice": {
+        "title": "인주시 야경 관광버스 운행 안내",
+        "subtitle": "10월의 아름다운 밤을 즐겨 보세요.",
+        "fields": [
+          {
+            "label": "관광 장소",
+            "value": "인주역 광장 출발 → 인주산 전망대 → 별빛공원",
+            "routeStops": [
+              "인주역 광장 출발",
+              "인주산 전망대",
+              "별빛공원"
+            ]
+          },
+          {
+            "label": "출발 시간",
+            "value": "매일 18:00"
+          },
+          {
+            "label": "이용 요금",
+            "value": "성인 10,000원/학생 5,000원(7세 이하 무료)"
+          },
+          {
+            "label": "예약 방법",
+            "value": "출발 하루 전까지 홈페이지(www.inju-tour.com)에서 신청"
+          }
+        ]
+      }
+    },
+    {
+      "passageId": "p_10",
+      "displayType": "grouped_bar_chart",
+      "hasFirstLineIndent": false,
+      "chart": {
+        "title": "인주시 직장인, 출퇴근 시 이동 수단은?",
+        "subtitle": "<조사 대상 : 직장인 1,000명>",
+        "yAxisUnit": "(%)",
+        "yAxisMax": 40,
+        "yAxisTicks": [
+          0,
+          10,
+          20,
+          30,
+          40
+        ],
+        "series": [
+          "2012",
+          "2022"
+        ],
+        "categories": [
+          {
+            "label": "자가용",
+            "values": [
+              31,
+              39
+            ]
+          },
+          {
+            "label": "버스",
+            "values": [
+              28,
+              21
+            ]
+          },
+          {
+            "label": "지하철",
+            "values": [
+              24,
+              27
+            ]
+          },
+          {
+            "label": "걸어서",
+            "values": [
+              11,
+              5
+            ]
+          },
+          {
+            "label": "기타",
+            "values": [
+              6,
+              8
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "passageId": "p_11",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "인주시가 작년에 이어 올해도 10월 한 달간 ‘찾아가는 자전거 수리 센터’를 운영한다. 평일에는 여러 지역을 직접 방문해 고쳐 주고 주말에는 인주공원에서 수리 서비스를 제공한다. 전문 수리 기사가 자전거를 무료로 고쳐 주고 부품 교체가 필요한 경우에는 저렴한 가격으로 바꿔 준다. 시는 시민들의 자전거 타기 생활화를 위해 이 수리 센터를 운영하는 것이라고 밝혔다."
+    },
+    {
+      "passageId": "p_12",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "피자 가게를 운영하는 김민수 씨의 사연이 잔잔한 감동을 주고 있다. 최근 김 씨는 피자를 배달하러 가다가 오토바이가 빗길에 미끄러지는 사고를 당했다. 다행히 사람이 다치는 피해는 없었지만 피자가 망가져서 배달에 문제가 생겼다. 배달이 늦어지는 것에 대해 김 씨가 고객에게 연락하자 고객은 “천천히 오셔도 돼요. 몸은 괜찮나요?”라며 따뜻한 말부터 전했다고 한다."
+    },
+    {
+      "passageId": "p_13",
+      "displayType": "sentence_order",
+      "hasFirstLineIndent": false,
+      "orderSentences": [
+        {
+          "marker": "(가)",
+          "text": "짧게는 하루, 길게는 한 달 정도 반짝 운영하는 임시 매장이다."
+        },
+        {
+          "marker": "(나)",
+          "text": "사람이 붐비는 장소에서 짧은 기간 동안 운영하는 매장이 유행이다."
+        },
+        {
+          "marker": "(다)",
+          "text": "기업은 이 임시 매장을 이용해 주로 특정 제품을 팔거나 홍보를 한다."
+        },
+        {
+          "marker": "(라)",
+          "text": "또 기업 이미지를 친숙하게 만들기 위해 재미있는 행사를 열기도 한다."
+        }
+      ]
+    },
+    {
+      "passageId": "p_14",
+      "displayType": "sentence_order",
+      "hasFirstLineIndent": false,
+      "orderSentences": [
+        {
+          "marker": "(가)",
+          "text": "그런데 전화를 끊고 뒤늦게 미안한 마음이 들었다."
+        },
+        {
+          "marker": "(나)",
+          "text": "친구는 나의 합격 소식을 듣고 자신의 일처럼 기뻐했다."
+        },
+        {
+          "marker": "(다)",
+          "text": "얼마 전 나는 회사 합격 소식을 듣고 친한 친구에게 전화했다."
+        },
+        {
+          "marker": "(라)",
+          "text": "아직 취업 못 한 친구를 내가 배려하지 못했다는 생각 때문이었다."
+        }
+      ]
+    },
+    {
+      "passageId": "p_15",
+      "displayType": "sentence_order",
+      "hasFirstLineIndent": false,
+      "orderSentences": [
+        {
+          "marker": "(가)",
+          "text": "빵이나 고기를 구울 때 갈색으로 바뀌는 것이 그 예이다."
+        },
+        {
+          "marker": "(나)",
+          "text": "갈색으로 바뀌면서 빵이나 고기의 맛도 더 깊어지고 풍부해진다."
+        },
+        {
+          "marker": "(다)",
+          "text": "식품에 들어 있는 당과 단백질이 열을 만나면 색깔이 바뀌게 된다."
+        },
+        {
+          "marker": "(라)",
+          "text": "만약 열이 너무 가해져서 검게 타게 되면 그런 맛을 낼 수가 없다."
+        }
+      ]
+    },
+    {
+      "passageId": "p_16",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "타조는 멀리서 적이 다가와도 머리를 모래에 파묻고 있다. 그래서 위험이나 위기를 모르는 척 피하는 사람을 타조에 비유하곤 한다. 그런데 사실 타조는 (            ) 위해 이런 행동을 한다. 시각보다 청각이 발달한 타조는 땅에서 울리는 발소리를 듣고 적이 오는지를 파악하려는 것이다.",
+      "blanks": [
+        {
+          "blankId": "b_16",
+          "token": "(            )",
+          "linkedQuestionNumber": 16
+        }
+      ]
+    },
+    {
+      "passageId": "p_17",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "섬유 유연제는 섬유에 막을 씌워 옷감을 부드럽게 하고 향기도 남긴다. 그래서 세탁할 때 유연제를 넣는 사람들이 많다. 그런데 수건처럼 물기를 빠르게 흡수해야 하는 소재에는 유연제를 넣는 것이 좋은 것만은 아니다. 유연제가 만든 막이 오히려 섬유의 (            ) 때문이다.",
+      "blanks": [
+        {
+          "blankId": "b_17",
+          "token": "(            )",
+          "linkedQuestionNumber": 17
+        }
+      ]
+    },
+    {
+      "passageId": "p_18",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "디지털 기기에 대한 의존도가 높아지면서 사람들이 무언가 직접 기억해야 할 일은 줄었다. 그래서 이전보다 (                ) 생각할 수 있다. 그런데 뇌를 사용하는 방식이 이전과 달라졌을 뿐 사용량이 줄어든 것이 아니다. 과거에는 단순히 정보를 기억하는 데 뇌를 썼다면 이제는 과거보다 압도적으로 많아진 정보를 처리하는 데 사용하고 있는 것이다.",
+      "blanks": [
+        {
+          "blankId": "b_18",
+          "token": "(                )",
+          "linkedQuestionNumber": 18
+        }
+      ]
+    },
+    {
+      "passageId": "p_19_20",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "매서운 남극의 겨울, 황제펭귄들은 겹겹이 붙어 서로의 체온으로 추위를 견딘다. 무리 전체가 돌면서 바깥쪽과 안쪽에 있는 펭귄들이 계속 서로의 위치를 바꾼다. 안에서 몸을 데운 펭귄은 밖으로 나가고 밖에서 추위에 떨던 펭귄은 안으로 들어오는 것이다. (      ) 그 움직임은 아주 느리지만 쉬지 않고 이루어져 한 마리의 펭귄이 줄곧 찬바람을 맞고 서 있는 일이 없다. 그렇게 쉼 없이 둥글게 돌면서 펭귄들은 다 함께 살아남는다.",
+      "blanks": [
+        {
+          "blankId": "b_19",
+          "token": "(      )",
+          "linkedQuestionNumber": 19
+        }
+      ]
+    },
+    {
+      "passageId": "p_21_22",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "최근 미술 전시회 수요가 증가하면서 돈벌이에 급급한 전시회가 늘고 있다. 일부 전시 관계자들이 전시 포스터 등 홍보 자료에 복제품 전시임을 밝히지 않고 입장료 수입만을 챙기는 것이다. 전시장을 찾아와서야 이런 사실을 알게 된 관람객들은 불만을 쏟아 내고 있다. 전문가들은 이런 전시 행태가 미술계 발전의 (                ) 수 있다고 우려한다. 전시회에 실망한 사람들이 미술에 대한 관심을 아예 끊을 수 있기 때문이다.",
+      "blanks": [
+        {
+          "blankId": "b_21",
+          "token": "(                )",
+          "linkedQuestionNumber": 21
+        }
+      ]
+    },
+    {
+      "passageId": "p_23_24",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "꽃집을 지나다가 꽃말에 이끌려 금잔화 꽃씨를 샀다. 화분에 심어 사무실의 내 책상 위에 두었더니 어느 날 싹이 텄다. 때맞춰 물도 주며 나는 수시로 들여다보았다. 신기했다. 작고 여린 싹은 눈에 띄게 쑥쑥 자랐다. 그런데 내가 상상한 모습이 아니었다. 도대체 여기서 어떻게 꽃이 핀다는 건지. 무순처럼 길쭉하게 위로만 자라는 것이었다. 하루는 출근해 보니 금잔화가 쓰러져 있었다. 그럼 그렇지. 내가 무슨 식물을 키우나. 그날 나는 화분을 창가로 옮겨 놓았다. 죽을 것 같은 모습을 눈앞에서 보고 싶지 않았다. 그런데 어느 날부턴가 점점 줄기가 굵어지더니 잎도 제법 풍성해지기 시작했다. 어느 날에는 꽃망울도 올라와 있었다. 금잔화에게는 햇빛이 더 많이 필요했었나 보다. 사람도 식물도 사랑하려면 그 대상을 제대로 알아야 하는 건 똑같구나 싶었다. 씩씩하게 꽃피운 금잔화의 꽃말은 ‘반드시 올 행복’이다.",
+      "underlines": [
+        {
+          "spanId": "u_23",
+          "text": "도대체 여기서 어떻게 꽃이 핀다는 건지.",
+          "linkedQuestionNumber": 23
+        }
+      ]
+    },
+    {
+      "passageId": "p_25",
+      "displayType": "headline_box",
+      "hasFirstLineIndent": false,
+      "text": "가수 진영, 3년 만의 콘서트에 구름 관중"
+    },
+    {
+      "passageId": "p_26",
+      "displayType": "headline_box",
+      "hasFirstLineIndent": false,
+      "text": "한국 탁구의 간판 김수미, 올해 국제 대회 금메달 싹쓸이"
+    },
+    {
+      "passageId": "p_27",
+      "displayType": "headline_box",
+      "hasFirstLineIndent": false,
+      "text": "대출 금리 하락세, 부동산 시장 기지개"
+    },
+    {
+      "passageId": "p_28",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "선글라스는 보통 햇빛이 강할 때 눈 건강을 위해 쓴다. 그런데 선글라스의 렌즈는 사용 기한이 있다. 선글라스의 렌즈에는 자외선 차단을 위한 얇은 막이 입혀져 있는데 열에 계속 노출되면 자외선 차단 기능이 점점 떨어지게 된다. 자외선 차단 기능이 약해진 선글라스로는 눈을 보호하기 어려우므로 5년 정도 쓰고 나면 (                ) 것이 좋다.",
+      "blanks": [
+        {
+          "blankId": "b_28",
+          "token": "(                )",
+          "linkedQuestionNumber": 28
+        }
+      ]
+    },
+    {
+      "passageId": "p_29",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "사진에서 구도는 전체적인 분위기를 살리는 중요한 요소이다. 보통 동적인 느낌을 주고 싶을 때는 대각선 구도를 쓰는데 도로나 폭포 등의 풍경 사진 등에 쓰여 생동감을 표현한다. 한편 전통적인 가족사진은 (                ) 위해서 삼각형 구도를 가장 많이 활용한다. 이 구도는 연장자를 중심으로 가족 구성원이 옆이나 뒤에 배치되어 전체적으로 편안하고 균형 잡힌 분위기를 만들어 낸다.",
+      "blanks": [
+        {
+          "blankId": "b_29",
+          "token": "(                )",
+          "linkedQuestionNumber": 29
+        }
+      ]
+    },
+    {
+      "passageId": "p_30",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "풍부한 자원은 경제 성장의 필요조건이지 충분조건은 아니다. 풍부한 천연 자원을 갖추고 있음에도 (                ) 경우도 있다. 풍부한 자원에만 의존해 경제 성장의 중심 산업인 제조업이나 서비스업 등에 투자를 하지 않게 되는 것이다. 반면에 천연자원이 빈약해도 새로운 기술 개발이나 교육을 통해 생산 능력을 높이는 나라도 있다.",
+      "blanks": [
+        {
+          "blankId": "b_30",
+          "token": "(                )",
+          "linkedQuestionNumber": 30
+        }
+      ]
+    },
+    {
+      "passageId": "p_31",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "의사의 모습을 생각하면 우리는 보통 흰색 가운을 떠올리게 된다. 그런데 의사 가운이 처음부터 흰색이었던 것은 아니다. 중세 시대에는 성직자가 의사를 겸하는 경우가 많아 성직자용 검은색 가운을 입고 진료를 했다. 그런데 검은색 옷은 세균으로 오염된 얼룩이 잘 보이지 않았다. 이후 세균 감염의 위험성에 대한 인식이 높아지면서 (                ) 가운의 색이 흰색으로 바뀌었다.",
+      "blanks": [
+        {
+          "blankId": "b_31",
+          "token": "(                )",
+          "linkedQuestionNumber": 31
+        }
+      ]
+    },
+    {
+      "passageId": "p_32",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "당뇨 환자들을 위해 고추 품종인 ‘살리초’가 개발되었다. 고추는 보통 열매를 얻기 위해 재배하지만 살리초는 열매가 없고 잎을 먹는 품종이다. 일반 고추에 비해 혈당을 낮추는 성분이 10배 이상 많이 함유돼 있어 당뇨병, 비만증 등 성인병의 예방과 치료에 이용될 수 있다. 또한 살리초에는 칼슘, 비타민 등 각종 영양 성분이 풍부하다. 병해충에도 강하고 생육 기간도 짧아서 농가의 고소득 작물로 주목받고 있다."
+    },
+    {
+      "passageId": "p_33",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "『임원경제지』는 조선 시대 서유구가 쓴 백과사전이다. 선비가 시골에서 살아가는 데 필요한 지식을 탐색한 것으로 농업, 건축, 의학 등 16개 분야를 정리했다. 서유구는 이 책을 쓸 때 조선의 생활상을 직접 관찰하고 여러 서적들을 참고했으며 거기에 자신의 논평을 첨부했다. 이 과정에서 인용한 책들을 밝혀 놓아 서지학적 가치도 크다. 총 52권의 책을 편찬했는데 개인이 완성했다고 보기 어려울 만큼 방대하고 전문적인 지식이 담겨 있다."
+    },
+    {
+      "passageId": "p_34",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "코알라는 유칼립투스라는 나뭇잎을 먹고 산다. 이 나뭇잎은 독성이 강해서 일반적인 동물들은 먹을 수 없다. 하지만 코알라는 유칼립투스의 독을 해독하는 효소가 있어서 다른 동물들과 경쟁할 필요 없이 유칼립투스 잎을 충분히 먹을 수 있다. 다만 새끼 코알라는 독성을 분해하는 효소가 없어서 유칼립투스 잎 대신 어미의 배설물을 먹는다. 이를 먹다 보면 새끼 코알라의 몸속에도 유칼립투스의 독을 해독하는 효소가 생기게 된다."
+    },
+    {
+      "passageId": "p_35",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "태양계에 존재하는 수많은 소행성에는 천문학적인 가치를 지닌 광물이 있는 것으로 예상된다. 그래서 많은 나라들이 이에 관심을 가지고 있다. 실제로 최근 몇몇 국가에서는 소행성에 있는 광물 시료를 채취하는 데 성공하기도 했다. 하지만 대부분의 나라들에서는 소행성 탐사가 아직 논의 단계에 머무르고 있다. 미래 자원을 확보하기 위해서 적극적으로 소행성 탐사에 대한 투자와 기술 개발에 나설 필요가 있다."
+    },
+    {
+      "passageId": "p_36",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "경기 침체에 빠지면 사람들은 소비보다는 저축을 늘리려고 한다. 그런데 저축이 언제나 긍정적인 것만은 아니다. 소비가 줄면 기업의 매출이 감소해서 생산과 고용이 줄 수밖에 없고 결국 근로자들의 소득도 줄어들게 된다. 그러면 미래가 불확실해진 사람들이 더욱 소비를 줄여 전체 경기가 다시 침체에 빠지는 악순환이 되풀이된다. 개인 차원에서는 저축이 합리적인 행동이지만 경제 전체적으로는 비합리적인 상황을 초래하게 되는 것이다."
+    },
+    {
+      "passageId": "p_37",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "참치 쿼터제는 참치의 무분별한 포획을 막기 위해 어획량을 국가별로 정해 놓은 제도이다. 한국은 참치 어획량이 매우 적게 배정돼 있는데 이는 한국 연안에서는 참치가 거의 잡히지 않았기 때문이다. 최근 수온이 상승함에 따라 한국 연안에 유입되는 참치가 급격히 늘어나고 있지만 쿼터제 때문에 그물에 걸린 참치를 대부분 바다에 버리고 있다. 쿼터제의 필요성은 인정하지만 국가별 개체 수 증감을 반영한 융통성 있는 조정이 필요하다."
+    },
+    {
+      "passageId": "p_38",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "기업들은 기술 혁신을 통해 고객에게 편의와 혜택을 제공하려고 한다. 하지만 아무리 획기적인 혁신이라도 고객에게 낯설고 커다란 행동 변화를 요구한다면 외면당하기 쉽다. 예를 들어 초창기 전기 자동차는 전기로 오래 충전을 해야 하는 것이 낯설고 불편해서 큰 관심을 끌지 못했다. 반대로 전자 칠판과 전자 펜처럼 대단한 혁신은 아니지만 사용하는 방법이 고객에게 익숙하고 간단해서 환영받는 경우도 있다."
+    },
+    {
+      "passageId": "p_39",
+      "displayType": "insert_box",
+      "hasFirstLineIndent": true,
+      "text": "스포츠 경기를 진행할 때 득점이나 반칙 등의 판정은 심판에 의해서 이루어진다. ( ㉠ ) 이렇게 눈에 보이지 않는 곳에서 벌어진 상황에 대해서는 심판도 정확한 판단을 하기 어렵다. ( ㉡ ) 비디오 판독은 이런 스포츠 경기에서 초고속 카메라를 판정의 근거로 사용하는 기술이다. ( ㉢ ) 이처럼 비디오 판독을 활용하면 심판이 판단하기 어려운 부분을 객관적으로 확인할 수 있어 판정에 대한 신뢰도를 높일 수 있다. ( ㉣ )"
+    },
+    {
+      "passageId": "p_40",
+      "displayType": "insert_box",
+      "hasFirstLineIndent": true,
+      "text": "유럽과 아시아, 아프리카 대륙으로 둘러싸인 바다를 지중해라고 한다. ( ㉠ ) 오늘날 지중해 연안은 기후가 온화해서 살기 좋은 곳으로 손꼽힌다. ( ㉡ ) 그런데 지중해는 오래전 사막이었던 적이 있었다. ( ㉢ ) 이 소금 퇴적층은 바닷물이 증발되고 남은 소금이 쌓여 만들어진 것으로 지중해가 이전에는 사막이었음을 보여 준다. ( ㉣ ) 사막이었던 지중해에 이후 큰 홍수가 발생하면서 다시 오늘날과 같은 바다가 되었다."
+    },
+    {
+      "passageId": "p_41",
+      "displayType": "insert_box",
+      "hasFirstLineIndent": true,
+      "text": "최근 역사학자 김경민 씨가 『응답하라, 조선』을 펴냈다. ( ㉠ ) 이 책은 왕과 신하의 소통을 다루고 있어 사람들의 관심을 끈다. ( ㉡ ) 그 소통의 내용 중에서 특히 왕의 노여움을 무릅쓰고 신하가 왕의 잘못을 지적한 상소문을 다룬 부분이 주목받고 있다. ( ㉢ ) 『응답하라, 조선』은 눈치를 살피며 윗사람의 잘못을 모르는 체 넘기곤 하는 현대인들을 깨우는 죽비인 것이다. ( ㉣ )"
+    },
+    {
+      "passageId": "p_42_43",
+      "displayType": "story_blocks",
+      "hasFirstLineIndent": true,
+      "underlines": [
+        {
+          "spanId": "u_42",
+          "text": "손님 초대는 좀 이르지 않아? 집 단장도 덜 되었는데……",
+          "linkedQuestionNumber": 42
+        }
+      ],
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "민욱이 주말에 친구 부부를 초대해도 되느냐고 물었을 때, 미연은 말없이 한참 뜸을 들였다. 그녀는 그날 민욱과 함께 아파트의 발코니 벽을 페인트칠할 계획이었다."
+        },
+        {
+          "type": "excerpt_skip",
+          "text": "(중략)"
+        },
+        {
+          "type": "paragraph",
+          "text": "그들은 육 개월 전에 E시의 아파트를 사서 이사했다. 지은 지 이십 년도 더 된 낡은 아파트였지만, 누구의 도움도 받지 않고 그들 스스로 이룬 일이었다. 미연은 직접 발품을 팔아 수도부터 섀시까지 새로 손을 보았다. 하지만 집수리는 대강 되었다고 해도, 미연이 생각해 둔 대로 인테리어가 완성되려면 아직 부족했다."
+        },
+        {
+          "type": "dialogue",
+          "text": "“손님 초대는 좀 이르지 않아? 집 단장도 덜 되었는데……”",
+          "underlineSpanId": "u_42"
+        },
+        {
+          "type": "dialogue",
+          "text": "“성재가 한국에 왔대.”"
+        },
+        {
+          "type": "paragraph",
+          "text": "민욱이 무거운 목소리로 말했다."
+        },
+        {
+          "type": "excerpt_skip",
+          "text": "(중략)"
+        },
+        {
+          "type": "paragraph",
+          "text": "민욱과 성재는 고등학교 동창이고, 그들을 통해 만난 미연과 연주도 십여 년이 넘는 인연이었다. 꽤나 가까운 사이였지만 성재가 사업 실패로 한국을 떠나면서 연락이 끊겼다. 미연은 자신이 연주의 이름을 오랫동안 잊고 있었다는 사실을 깨달았다. 더 이상 뭐라고 할 말이 없었다."
+        },
+        {
+          "type": "excerpt_skip",
+          "text": "(중략)"
+        },
+        {
+          "type": "paragraph",
+          "text": "토요일 오전에 미연은 두 딸아이를 데리고 마트에 가서 고기와 채소를 샀다. 누군가를 초대해 음식을 대접하는 것이 정말로 오랜만이었다."
+        }
+      ]
+    },
+    {
+      "passageId": "p_44_45",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "‘수로왕 신화’는 왕이 알에서 탄생하는 여느 건국 신화와 유사하다. 고대에 아직 나라가 없던 낙동강 하류에 황금알 여섯 개가 하늘에서 내려왔다. 그중 맨 먼저 알을 깨고 나온 아이를 ‘수로’라 하였고 하늘의 뜻에 따라 수로는 지상의 첫 번째 왕이 되었다. (                ) 다섯 아이 역시 각각 왕이 되었다. 수로왕 신화는 이렇게 한꺼번에 여섯 개 알이 나타나 거기서 태어난 이가 모두 왕이 된다는 점에서 다른 건국 신화와 큰 차이가 있다. 당시 세워진 여섯 나라는 강력한 왕권 국가가 아니었다. 황금알은 하늘로부터 부여받은 절대적 권위를 상징하는데 수로가 알에서 최초로 탄생했다는 부분은 수로왕이 중심이 되어 여섯 나라를 하나의 강력한 국가 ‘가야’로 통합하려 했다는 것을 말해 준다.",
+      "blanks": [
+        {
+          "blankId": "b_44",
+          "token": "(                )",
+          "linkedQuestionNumber": 44
+        }
+      ]
+    },
+    {
+      "passageId": "p_46_47",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "주가 조작이나 공금 횡령 등의 경제 범죄는 사람에게 직접적인 상해를 가하는 흉악 범죄보다 범죄 정도가 낮다고 생각하기 쉽다. 그러나 경제 범죄의 수법이 날이 갈수록 다양해지고 지능화되어 사회에 미치는 충격과 피해가 막심하다. 최근 증권사 직원의 주가 조작으로 고객들이 천억 넘게 손해 본 사건만 해도 그렇다. 이러한 경제 범죄는 개인 손해를 넘어 국가 경제와도 직결될 수 있다. 따라서 이를 가벼이 여겨서는 안 되며 관대하게 처벌해서도 안 된다. 건전한 경제 질서를 확립하기 위해 경제 사범을 엄벌할 필요가 있다. ‘한탕 크게 해 먹고 몸으로 때우면 된다’는 한탕주의가 만연하지 않도록 처벌 수준을 더 높여야 한다. 지금까지 미진했던 부당 이익 환수도 앞으로 잘 이루어져 경제 범죄가 재발되지 않도록 해야 할 것이다."
+    },
+    {
+      "passageId": "p_48_50",
+      "displayType": "plain_text",
+      "hasFirstLineIndent": true,
+      "text": "예술인은 독창적인 문화를 창조하고 고유한 문화를 보존하는 동시에 예술 활동을 업으로 삼아 수익을 내서 생활하는 사람이다. 그런데 많은 예술인이 기본 생활이 불가능한 적은 수입 탓에 예술 활동을 포기한다. 그 결과 예술인이 감소하며 고령화되는 현상이 나타나고 있다. 2011년에는 생활고로 한 작가가 사망하는 사건까지 일어났다. 이 사건이 계기가 되어 2012년부터 예술인의 권리 보호를 위해 ‘예술인 복지법’이 시행되었다. 그러나 이는 예술 현장의 실상에 맞지 않아 많은 예술인이 여전히 (                ). 이런 상황에서 올해 예술 활동을 증명하지 못해 지원을 못 받았던 예술인을 위해 예술인 복지법이 개정되었다. 개정안은 이런 예술인도 일반 직업인과 같이 권리를 보호받을 수 있는 대상임을 명확히 하고 있다. 또 예술인이 불리한 처우를 받지 않도록 세부 조치를 마련하는 등 예술인의 고용 안정을 위한 여러 내용을 담고 있다. 앞으로는 이를 바탕으로 유능한 예술인이 활동을 포기하지 않도록 해야 할 것이다.",
+      "blanks": [
+        {
+          "blankId": "b_49",
+          "token": "(                )",
+          "linkedQuestionNumber": 49
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "number": 1,
+      "groupId": "g_1_2",
+      "passageId": "p_1",
+      "subtype": "grammar_blank",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "등산하고 싶다",
+        "등산해도 된다",
+        "등산할 것 같다",
+        "등산한 적이 있다"
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "desire_tense_mismatch",
+        "permission_tense_mismatch",
+        "conjecture_tense_mismatch",
+        ""
+      ],
+      "explanationEn": "'오래전에' (a long time ago) requires a past experience expression, making '-(으)ㄴ 적이 있다' correct. Options ①–③ express present desire, permission, or conjecture and clash with the past time adverb.",
+      "explanationRu": "Наречие '오래전에' (давно) требует формы прошлого опыта '-(으)ㄴ 적이 있다'. Варианты ①–③ выражают желание, разрешение или предположение и не согласуются с прошлым временем."
+    },
+    {
+      "number": 2,
+      "groupId": "g_1_2",
+      "passageId": "p_2",
+      "subtype": "grammar_blank",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "이사한 지",
+        "이사하거든",
+        "이사하려면",
+        "이사하고 나서"
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "elapsed_time_pattern",
+        "conditional_clause",
+        "intention_condition",
+        ""
+      ],
+      "explanationEn": "'-고 나서' links two sequential actions ('after moving into a new house, I bought new furniture'). '-(으)ㄴ 지' tracks elapsed time, while '-거든' and '-(으)려면' require conditional or imperative endings rather than past '샀다'.",
+      "explanationRu": "Конструкция '-고 나서' обозначает последовательность действий (после переезда купил новую мебель). '-(으)ㄴ 지' указывает на прошедший срок, а '-거든' и '-(으)려면' не сочетаются с прошедшим временем '샀다'."
+    },
+    {
+      "number": 3,
+      "groupId": "g_3_4",
+      "passageId": "p_3",
+      "subtype": "synonym_underline",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "돕기 위해서",
+        "돕는 대신에",
+        "돕기 무섭게",
+        "돕는 바람에"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "substitution_meaning",
+        "immediate_sequence",
+        "negative_cause"
+      ],
+      "explanationEn": "'-고자' expresses purpose or intention ('in order to help'), which matches '-기 위해서'. The distractors mean 'instead of' (②), 'as soon as' (③), and 'because of (negative)' (④).",
+      "explanationRu": "Окончание '-고자' выражает цель (чтобы помочь), что совпадает с '-기 위해서'. Остальные варианты означают «вместо» (②), «едва только» (③) и «из-за (негативная причина)» (④)."
+    },
+    {
+      "number": 4,
+      "groupId": "g_3_4",
+      "passageId": "p_4",
+      "subtype": "synonym_underline",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "본 척했다",
+        "보기 나름이다",
+        "볼 수밖에 없었다",
+        "본 거나 마찬가지이다"
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "pretending_nuance",
+        "depends_on_perspective",
+        "no_choice_nuance",
+        ""
+      ],
+      "explanationEn": "'-(으)ㄴ 셈이다' means 'it is practically/virtually the same as', matching '-(으)ㄴ 거나 마찬가지이다'. The other options mean 'pretended to see' (①), 'depends on how you look at it' (②), and 'had no choice but to see' (③).",
+      "explanationRu": "Выражение '-(으)ㄴ 셈이다' означает «фактически то же самое, что», как и '-(으)ㄴ 거나 마찬가지이다'. Ловушки означают «притворился» (①), «смотря как посмотреть» (②) и «ничего не оставалось, кроме как» (③)."
+    },
+    {
+      "number": 5,
+      "groupId": "g_5_8",
+      "passageId": "p_5",
+      "subtype": "topic_id",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "비누",
+        "칫솔",
+        "안경",
+        "수건"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "soap_wrong_item",
+        "",
+        "glasses_wrong_item",
+        "towel_wrong_item"
+      ],
+      "explanationEn": "'치아 사이사이를 깨끗이' (clean between teeth) and '부드럽게 잘 닦여요' (brushes softly) clearly describe a toothbrush (칫솔). The other items are soap, glasses, and a towel.",
+      "explanationRu": "Фразы «чисто между зубами» и «мягко чистит» прямо указывают на зубную щётку (칫솔). Остальные варианты — мыло, очки и полотенце."
+    },
+    {
+      "number": 6,
+      "groupId": "g_5_8",
+      "passageId": "p_6",
+      "subtype": "topic_id",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "은행",
+        "서점",
+        "유치원",
+        "우체국"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "bank_wrong_place",
+        "bookstore_wrong_place",
+        "",
+        "post_office_wrong_place"
+      ],
+      "explanationEn": "A place that nurtures children's dreams and cares for them like parents ('아이들의 ... 보살핍니다') is a kindergarten (유치원). Bank, bookstore, and post office do not fit childcare.",
+      "explanationRu": "Место, где растят мечты детей и заботятся о них по-родительски, — это детский сад (유치원). Банк, книжный магазин и почта не подходят по смыслу."
+    },
+    {
+      "number": 7,
+      "groupId": "g_5_8",
+      "passageId": "p_7",
+      "subtype": "topic_id",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "건강 관리",
+        "안전 운전",
+        "전화 예절",
+        "절약 습관"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "driving_safety_irrelevant",
+        "phone_etiquette_irrelevant",
+        "saving_habit_irrelevant"
+      ],
+      "explanationEn": "Taking the stairs, exercising 30 minutes a day, and acting for 'our body' all describe health management (건강 관리). The other options are unrelated topics.",
+      "explanationRu": "Ходить по лестнице, заниматься 30 минут в день и заботиться о теле относятся к заботе о здоровье (건강 관리). Остальные темы не связаны с текстом."
+    },
+    {
+      "number": 8,
+      "groupId": "g_5_8",
+      "passageId": "p_8",
+      "subtype": "topic_id",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "관람 규칙",
+        "제품 소개",
+        "사용 방법",
+        "예약 문의"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "product_intro_irrelevant",
+        "usage_instructions_irrelevant",
+        "booking_inquiry_irrelevant"
+      ],
+      "explanationEn": "Prohibiting photography inside a performance hall and turning phones off or to vibrate are viewing/etiquette rules (관람 규칙). It does not introduce a product, explain usage, or ask about reservations.",
+      "explanationRu": "Запрет фотосъёмки в зале и требование перевести телефон в беззвучный режим — это правила посещения/просмотра (관람 규칙). Другие варианты не относятся к правилам поведения в зале."
+    },
+    {
+      "number": 9,
+      "groupId": "g_9_12",
+      "passageId": "p_9",
+      "subtype": "detail_match",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "성인과 학생의 버스 요금이 같다.",
+        "이 버스는 별빛공원에서 출발한다.",
+        "매일 오전에 이 버스를 탈 수 있다.",
+        "이 버스를 타려면 미리 신청해야 한다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "price_mismatch",
+        "departure_point_mismatch",
+        "time_ampm_mismatch",
+        ""
+      ],
+      "explanationEn": "Reservations must be made online by the day before departure ('출발 하루 전까지 ... 신청'), matching ④. Fares differ (①), it departs from 인주역 광장 (②), and it runs at 18:00 in the evening (③).",
+      "explanationRu": "Заявку нужно подать на сайте за день до отправления, что совпадает с ④. Цены различаются (①), отправление от площади Инчжуёк (②), а рейс в 18:00, не утром (③)."
+    },
+    {
+      "number": 10,
+      "groupId": "g_9_12",
+      "passageId": "p_10",
+      "subtype": "detail_match",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "자가용으로 출퇴근한다고 응답한 직장인들의 비율이 줄었다.",
+        "걸어서 출퇴근하는 직장인은 2012년보다 2022년이 더 적었다.",
+        "2022년에는 지하철을 타고 출퇴근하는 직장인이 가장 많았다.",
+        "2012년에 직장인들은 출퇴근할 때 버스를 제일 많이 이용했다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "direction_reversed",
+        "",
+        "wrong_top_category_2022",
+        "wrong_top_category_2012"
+      ],
+      "explanationEn": "Walking dropped from 11% in 2012 to 5% in 2022, so ② is correct. Private cars increased from 31% to 39% (①), and private cars—not subway (③) or bus (④)—ranked first in both years.",
+      "explanationRu": "Доля тех, кто ходит пешком, снизилась с 11% в 2012 году до 5% в 2022 году (② верно). Личный автотранспорт вырос с 31% до 39% (①) и занимал 1-е место в оба года, а не метро (③) или автобус (④)."
+    },
+    {
+      "number": 11,
+      "groupId": "g_9_12",
+      "passageId": "p_11",
+      "subtype": "detail_match",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "이 서비스는 일 년 내내 운영된다.",
+        "올해 처음으로 이 센터가 운영되기 시작했다.",
+        "주말에는 인주공원에서 수리를 받을 수 있다.",
+        "이 수리 센터에서는 무료로 부품을 교체해 준다."
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "duration_mismatch",
+        "first_year_mismatch",
+        "",
+        "free_parts_mismatch"
+      ],
+      "explanationEn": "The passage states repairs are offered at Inju Park on weekends ('주말에는 인주공원에서 수리 서비스를 제공한다'), matching ③. It runs only for one month in October (①), operated last year too (②), and parts cost a low fee rather than being free (④).",
+      "explanationRu": "В тексте прямо сказано, что по выходным ремонт проводят в парке Инчжу (③). Центр работает только месяц в октябре (①), действовал и в прошлом году (②), а детали меняют по низкой цене, не бесплатно (④)."
+    },
+    {
+      "number": 12,
+      "groupId": "g_9_12",
+      "passageId": "p_12",
+      "subtype": "detail_match",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "고객은 주문한 피자를 취소하겠다고 말했다.",
+        "사고가 생겨서 배달 중이던 피자가 망가졌다.",
+        "오토바이가 빗길에 미끄러져서 김 씨가 다쳤다.",
+        "김 씨는 피자를 시킨 고객에게 연락하다 사고가 났다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "customer_reaction_false",
+        "",
+        "injury_fact_reversed",
+        "event_sequence_wrong"
+      ],
+      "explanationEn": "The pizza was ruined in the motorcycle accident ('피자가 망가져서 배달에 문제가 생겼다'), so ② is true. The customer spoke warmly instead of canceling (①), nobody was injured (③), and Kim contacted the customer after the accident (④).",
+      "explanationRu": "Пицца испортилась из-за аварии (② верно). Клиент ответил тепло и не отменял заказ (①), никто не пострадал (③), а позвонил Ким клиенту уже после аварии (④)."
+    },
+    {
+      "number": 13,
+      "groupId": "g_13_15",
+      "passageId": "p_13",
+      "subtype": "sentence_order",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "(가) - (다) - (라) - (나)",
+        "(나) - (가) - (다) - (라)",
+        "(가) - (라) - (나) - (다)",
+        "(나) - (라) - (다) - (가)"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "bad_opening_definition",
+        "",
+        "bad_opening_definition",
+        "premature_addition_marker"
+      ],
+      "explanationEn": "(나) introduces the trend of short-term stores, (가) defines them as '임시 매장', (다) refers back to '이 임시 매장' to explain their use, and (라) adds another use with '또'.",
+      "explanationRu": "(나) вводит тему популярных временных магазинов, (가) даёт определение ('임시 매장'), (다) ссылается на '이 임시 매장', а (라) добавляет ещё одну цель с помощью '또'."
+    },
+    {
+      "number": 14,
+      "groupId": "g_13_15",
+      "passageId": "p_14",
+      "subtype": "sentence_order",
+      "level": "3급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "(나) - (다) - (라) - (가)",
+        "(나) - (라) - (가) - (다)",
+        "(다) - (나) - (가) - (라)",
+        "(다) - (나) - (라) - (가)"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "missing_antecedent_call",
+        "missing_antecedent_call",
+        "",
+        "reason_before_emotion"
+      ],
+      "explanationEn": "(다) sets the scene (calling a close friend with job news), (나) gives the friend's happy reaction, (가) contrasts with feeling sorry after hanging up ('그런데'), and (라) explains why ('때문이었다').",
+      "explanationRu": "(다) описывает звонок другу с новостью о работе, (나) — радостную реакцию друга, (가) вводит контрастное чувство вины ('그런데'), а (라) объясняет его причину ('때문이었다')."
+    },
+    {
+      "number": 15,
+      "groupId": "g_13_15",
+      "passageId": "p_15",
+      "subtype": "sentence_order",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "(가) - (나) - (라) - (다)",
+        "(다) - (가) - (나) - (라)",
+        "(가) - (다) - (라) - (나)",
+        "(다) - (라) - (나) - (가)"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "example_before_concept",
+        "",
+        "example_before_concept",
+        "reference_before_antecedent"
+      ],
+      "explanationEn": "(다) introduces the browning reaction, (가) gives bread/meat turning brown as '그 예', (나) links directly to '갈색으로 바뀌면서' and flavor, and (라) warns about losing '그런 맛' if burnt black.",
+      "explanationRu": "(다) вводит принцип изменения цвета продуктов, (가) приводит пример ('그 예'), (나) развивает мысль про вкус при подрумянивании, а (라) предупреждает о потере такого вкуса ('그런 맛') при подгорании."
+    },
+    {
+      "number": 16,
+      "groupId": "g_16_18",
+      "passageId": "p_16",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "적의 움직임을 알기",
+        "먹이를 빨리 구하기",
+        "머리를 깨끗이 씻기",
+        "다른 타조를 공격하기"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "unmentioned_food",
+        "unmentioned_cleaning",
+        "unmentioned_attack"
+      ],
+      "explanationEn": "The final sentence explains ostriches listen for footsteps through the ground to check if an enemy is approaching ('적이 오는지를 파악하려는 것이다'), matching ①. Food, washing, and attacking other ostriches are not mentioned.",
+      "explanationRu": "Последнее предложение поясняет, что страусы слушают шаги по земле, чтобы понять, приближается ли враг (①). Пища, мытьё головы и нападение на других страусов не упоминаются."
+    },
+    {
+      "number": 17,
+      "groupId": "g_16_18",
+      "passageId": "p_17",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "향기를 없애기",
+        "색깔을 변형시키기",
+        "흡수력을 떨어뜨리기",
+        "촉감을 거칠게 만들기"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "contradicts_scent_fact",
+        "unmentioned_color_change",
+        "",
+        "contradicts_softness_fact"
+      ],
+      "explanationEn": "Fabric softener coats fibers, which hurts materials like towels that must absorb water quickly ('물기를 빠르게 흡수해야 하는 소재'), matching ③. Softeners add scent (①) and softness (④), while color change is unmentioned (②).",
+      "explanationRu": "Кондиционер создаёт плёнку на волокнах, что мешает тканям вроде полотенец быстро впитывать влагу (③). Он придаёт запах (①) и мягкость (④), а изменение цвета не упоминается (②)."
+    },
+    {
+      "number": 18,
+      "groupId": "g_16_18",
+      "passageId": "p_18",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "뇌를 덜 사용한다고",
+        "기억력이 좋아졌다고",
+        "저장해야 할 정보가 많다고",
+        "디지털 기기를 많이 쓴다고"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "opposite_of_context",
+        "stated_later_not_assumption",
+        "already_stated_premise"
+      ],
+      "explanationEn": "The next sentence immediately counters the assumption: '사용량이 줄어든 것이 아니다' (usage has not decreased), confirming ① ('we use our brains less'). Options ②–④ fail to match the contrast introduced by '그런데'.",
+      "explanationRu": "Следующее предложение сразу опровергает это предположение («объём использования не уменьшился»), подтверждая ①. Остальные варианты не образуют нужного контраста с союзом '그런데'."
+    },
+    {
+      "number": 19,
+      "groupId": "g_19_20",
+      "passageId": "p_19_20",
+      "subtype": "conjunction_blank",
+      "level": "4급",
+      "promptKo": "(      )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "혹시",
+        "또는",
+        "비록",
+        "만약"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "uncertainty_adverb",
+        "choice_conjunction",
+        "",
+        "conditional_adverb"
+      ],
+      "explanationEn": "'비록' pairs naturally with '-지만' ('비록 그 움직임은 아주 느리지만' — even though the movement is very slow). '혹시', '또는', and '만약' do not collocate with a concessive '-지만' clause here.",
+      "explanationRu": "'비록' грамматически сочетается с '-지만' («хотя движение очень медленное, но...»). '혹시', '또는' и '만약' не подходят к уступительному обороту."
+    },
+    {
+      "number": 20,
+      "groupId": "g_19_20",
+      "passageId": "p_19_20",
+      "subtype": "main_topic",
+      "level": "4급",
+      "promptKo": "윗글의 주제로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "황제펭귄은 서로 도우면서 추위에 맞서 생존해 왔다.",
+        "황제펭귄은 둥글게 돌면서 날씨에 대한 정보를 알린다.",
+        "황제펭귄은 추위에서 살아남기 위해 움직임이 느려졌다.",
+        "황제펭귄은 무리 생활을 통해 경쟁에서 이기는 법을 배운다."
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "unmentioned_weather_info",
+        "distorted_cause",
+        "contradicts_cooperation"
+      ],
+      "explanationEn": "The passage describes emperor penguins rotating positions in a huddle to share body warmth and survive together ('다 함께 살아남는다'), matching ①. Weather signaling, becoming slower to survive, and competition are false or unmentioned.",
+      "explanationRu": "В тексте описано, как императорские пингвины сменяют друг друга в кругу, делясь теплом, чтобы выжить вместе (①). Сигналы о погоде, замедление движений и конкуренция не соответствуют тексту."
+    },
+    {
+      "number": 21,
+      "groupId": "g_21_22",
+      "passageId": "p_21_22",
+      "subtype": "idiom_blank",
+      "level": "4급",
+      "promptKo": "(      )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "입맛에 맞을",
+        "가슴을 울릴",
+        "발목을 잡을",
+        "손을 맞잡을"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "positive_taste_idiom",
+        "positive_emotion_idiom",
+        "",
+        "positive_cooperation_idiom"
+      ],
+      "explanationEn": "'발목을 잡다' means to hold back or hinder, fitting experts' worry that misleading exhibitions will harm the art world's growth. The other idioms carry positive meanings (suit taste, move deeply, join hands).",
+      "explanationRu": "Идиома '발목을 잡다' означает «тормозить, мешать развитию», что соответствует опасению экспертов. Остальные идиомы имеют положительное значение (прийтись по вкусу, тронуть сердце, взяться за руки)."
+    },
+    {
+      "number": 22,
+      "groupId": "g_21_22",
+      "passageId": "p_21_22",
+      "subtype": "detail_match",
+      "level": "4급",
+      "promptKo": "윗글의 내용과 같은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "복제품 전시회는 입장료를 받지 않는다.",
+        "최근 미술 전시회를 찾는 사람들이 많지 않다.",
+        "전시회에서 복제품을 전시하는 일이 점점 줄고 있다.",
+        "복제품 전시회인지 모르고 전시회를 방문한 관람객들이 있다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "free_entry_contradicted",
+        "demand_fact_reversed",
+        "trend_direction_reversed",
+        ""
+      ],
+      "explanationEn": "Visitors only learn after arriving that the works are replicas ('전시장을 찾아와서야 이런 사실을 알게 된 관람객들'), matching ④. Admission is charged (①), demand is increasing (②), and profit-driven exhibitions are growing (③).",
+      "explanationRu": "Посетители узнают о копиях только придя на выставку (④). Вход платный (①), спрос растёт (②), а число таких выставок увеличивается, а не сокращается (③)."
+    },
+    {
+      "number": 23,
+      "groupId": "g_23_24",
+      "passageId": "p_23_24",
+      "subtype": "emotion",
+      "level": "4급",
+      "promptKo": "밑줄 친 부분에 나타난 ‘나’의 심정으로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "의심스럽다",
+        "고통스럽다",
+        "조심스럽다",
+        "부담스럽다"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "pain_mismatch",
+        "caution_mismatch",
+        "burden_mismatch"
+      ],
+      "explanationEn": "'도대체 여기서 어떻게 꽃이 핀다는 건지.' expresses doubt/skepticism ('의심스럽다') that the thin, tall sprout could ever bloom. Pain, caution, and feeling burdened do not fit this line.",
+      "explanationRu": "Фраза «Как вообще здесь может расцвести цветок?» выражает сомнение ('의심스럽다'). Боль, осторожность и чувство обременения сюда не подходят."
+    },
+    {
+      "number": 24,
+      "groupId": "g_23_24",
+      "passageId": "p_23_24",
+      "subtype": "detail_match",
+      "level": "4급",
+      "promptKo": "윗글의 내용과 같은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "내 책상 위에 둔 금잔화는 금방 말라 죽었다.",
+        "나는 금잔화 화분에 물을 제대로 주지 못했다.",
+        "나는 꽃집에서 금잔화가 피어 있는 화분을 샀다.",
+        "내가 금잔화 화분을 옮긴 곳은 햇볕이 잘 들었다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "plant_survived_not_died",
+        "watering_was_timely",
+        "bought_seeds_not_bloomed_pot",
+        ""
+      ],
+      "explanationEn": "The narrator moved the pot to the window where abundant sunlight came in ('창문으로 들어오는 풍성한 햇볕'), matching ④. The plant thrived and bloomed (①), was watered on time (②), and was bought as seeds (③).",
+      "explanationRu": "Рассказчик переставил горшок к окну, куда попадало много солнечного света (④). Цветок выжил и зацвёл (①), его поливали вовремя (②), а купили его в виде семян (③)."
+    },
+    {
+      "number": 25,
+      "groupId": "g_25_27",
+      "passageId": "p_25",
+      "subtype": "news_headline",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "가수 진영이 3년 만에 콘서트를 열자 수많은 관중이 몰렸다.",
+        "가수 진영이 3년 내에 다시 콘서트를 열기로 관중에게 약속했다.",
+        "가수 진영이 3년간 준비한 콘서트를 열었으나 관중의 호응이 적었다.",
+        "가수 진영이 3년 만에 하는 콘서트에 많은 관중을 모으려고 홍보했다."
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "future_promise_distortion",
+        "opposite_crowd_size",
+        "promotion_not_stated"
+      ],
+      "explanationEn": "'3년 만의 콘서트' means the first concert in 3 years, and '구름 관중' (cloud-like crowd) means huge crowds gathered, matching ①. The other options misread the idiom or timeframe.",
+      "explanationRu": "'3년 만의 콘서트' — первый концерт за 3 года, а '구름 관중' (толпа как облако) означает огромное число зрителей (①). Остальные варианты искажают идиому или срок."
+    },
+    {
+      "number": 26,
+      "groupId": "g_25_27",
+      "passageId": "p_26",
+      "subtype": "news_headline",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "올해 국제 탁구 대회에서 한국 대표 김수미의 금메달 가능성이 높아졌다.",
+        "한국 탁구계가 김수미를 내세워 올해 국제 대회의 금메달을 노리고 있다.",
+        "한국의 대표 탁구 선수 김수미가 올해 국제 대회에서 모두 금메달을 땄다.",
+        "한국 탁구 선수 김수미가 올해 국제 대회에서 금메달을 따고자 훈련 중이다."
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "mere_possibility_wrong",
+        "aiming_not_won",
+        "",
+        "training_not_won"
+      ],
+      "explanationEn": "'간판' means leading/star player and '금메달 싹쓸이' means sweeping all the gold medals, which is a completed result matching ③. Options ①, ②, and ④ treat it as merely potential or in progress.",
+      "explanationRu": "'간판' — ведущий спортсмен, а '금메달 싹쓸이' означает, что он забрал все золотые медали (③). Варианты ①, ② и ④ ошибочно подают это как прогноз или подготовку."
+    },
+    {
+      "number": 27,
+      "groupId": "g_25_27",
+      "passageId": "p_27",
+      "subtype": "news_headline",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "대출 금리가 떨어지면서 부동산 시장이 살아나기 시작했다.",
+        "부동산 시장에 대한 규제가 대출 금리 하락에 영향을 미쳤다.",
+        "대출 금리가 하락했지만 부동산 시장의 거래는 줄어들고 있다.",
+        "부동산 시장을 활성화하려고 대출 금리 안정화 대책이 논의되고 있다."
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "unmentioned_regulation",
+        "opposite_market_trend",
+        "policy_not_stated"
+      ],
+      "explanationEn": "'대출 금리 하락세' (falling loan interest rates) plus '기지개' (stretching/reviving after dormancy) means the real estate market is starting to recover, matching ①. Regulation, declining transactions, and policy talks are absent.",
+      "explanationRu": "'대출 금리 하락세' (снижение ставок по кредитам) и '기지개' (пробуждение/оживление) означают, что рынок недвижимости начинает оживать (①). Регулирование, спад сделок и меры политики не указаны."
+    },
+    {
+      "number": 28,
+      "groupId": "g_28_31",
+      "passageId": "p_28",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "렌즈를 바꿔 주는",
+        "렌즈를 꼼꼼히 잘 닦는",
+        "렌즈의 색을 어둡게 하는",
+        "렌즈의 얇은 막을 벗겨 내는"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "cleaning_not_uv_fix",
+        "darkening_unmentioned",
+        "removes_uv_coating"
+      ],
+      "explanationEn": "Since UV-blocking lenses degrade with heat and have a lifespan ('사용 기한이 있다'), you should replace the lenses after about 5 years (①). Cleaning, darkening, or stripping the protective coating does not restore UV protection.",
+      "explanationRu": "Поскольку линзы имеют срок службы и теряют защиту от УФ-лучей под действием тепла, через 5 лет их стоит заменить (①). Чистка, затемнение или снятие защитной плёнки не решают проблему."
+    },
+    {
+      "number": 29,
+      "groupId": "g_28_31",
+      "passageId": "p_29",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "동적인 효과를 살리기",
+        "안정적인 느낌을 주기",
+        "풍경을 중앙에 배치하기",
+        "긴장된 분위기를 연출하기"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "belongs_to_diagonal_comp",
+        "",
+        "unmentioned_landscape",
+        "opposite_of_comfortable"
+      ],
+      "explanationEn": "The triangular composition creates a comfortable, balanced mood ('편안하고 균형 잡힌 분위기'), matching ② ('giving a stable feeling'). Option ① describes diagonal composition, while ③ and ④ contradict the text.",
+      "explanationRu": "Треугольная композиция создаёт спокойную и сбалансированную атмосферу, что соответствует ощущению стабильности (②). Вариант ① относится к диагональной композиции, а ③ и ④ противоречат тексту."
+    },
+    {
+      "number": 30,
+      "groupId": "g_28_31",
+      "passageId": "p_30",
+      "subtype": "content_blank",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "제조업에 의존하려는",
+        "자원을 생산하지 못하는",
+        "경제 발전을 이루지 못하는",
+        "기술 개발에 무리하게 투자하는"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "contradicts_no_investment",
+        "contradicts_abundant_resources",
+        "",
+        "contradicts_resource_reliance"
+      ],
+      "explanationEn": "Abundant resources are a necessary but not sufficient condition for growth, so some resource-rich countries still fail to achieve economic development (③). They underinvest in manufacturing/services rather than relying on them (①) or overinvesting in tech (④).",
+      "explanationRu": "Богатые ресурсы — необходимое, но не достаточное условие роста, поэтому некоторые страны всё равно не достигают экономического развития (③). Они мало инвестируют в производство и услуги, а не полагаются на них (①)."
+    },
+    {
+      "number": 31,
+      "groupId": "g_28_31",
+      "passageId": "p_31",
+      "subtype": "content_blank",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "염색하기 편하게",
+        "환자와 구분이 되도록",
+        "오염이 쉽게 눈에 띄도록",
+        "밝은 이미지를 줄 수 있게"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "dyeing_unmentioned",
+        "distinction_unmentioned",
+        "",
+        "bright_image_unmentioned"
+      ],
+      "explanationEn": "The prior sentence notes black robes hid stains contaminated with germs ('오염된 얼룩이 잘 보이지 않았다'), so awareness of infection risks led to white coats so contamination is easily visible (③). Options ①, ②, and ④ are unmentioned.",
+      "explanationRu": "На чёрной одежде были плохо видны загрязнения с микробами, поэтому с ростом осведомлённости об инфекциях халаты стали белыми, чтобы загрязнения были легко заметны (③). Остальные варианты не упоминаются."
+    },
+    {
+      "number": 32,
+      "groupId": "g_32_34",
+      "passageId": "p_32",
+      "subtype": "detail_match",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "살리초는 해충에 취약하다는 단점이 있다.",
+        "살리초의 열매는 크고 영양 성분이 풍부하다.",
+        "살리초는 생육 기간이 길어 관심을 받지 못하고 있다.",
+        "살리초의 잎에는 혈당을 떨어뜨리는 성분이 들어 있다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "pest_resistance_reversed",
+        "no_fruit_exists",
+        "growth_period_reversed",
+        ""
+      ],
+      "explanationEn": "Salicho has no fruit—its leaves are eaten—and contains over 10× more blood-sugar-lowering compounds than regular peppers, matching ④. It is resistant to pests (①), has no fruit (②), and has a short growth period attracting attention (③).",
+      "explanationRu": "У саличо нет плодов (едят листья), и он содержит в 10 раз больше веществ, снижающих сахар в крови (④). Он устойчив к вредителям (①), не имеет плодов (②) и быстро растёт (③)."
+    },
+    {
+      "number": 33,
+      "groupId": "g_32_34",
+      "passageId": "p_33",
+      "subtype": "detail_match",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "이 책은 각 분야의 전문가가 모여 만든 책이다.",
+        "서유구는 집필하면서 참고한 문헌을 이 책에 기록해 놓았다.",
+        "서유구는 객관적인 책을 쓰기 위해 자신의 의견은 배제했다.",
+        "이 책은 내용이 특정 분야에 한정되어 서지학적 가치는 크지 않다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "single_author_contradicted",
+        "",
+        "commentary_was_included",
+        "scope_and_value_reversed"
+      ],
+      "explanationEn": "Seo Yugu recorded the books he cited during compilation ('인용한 책들을 밝혀 놓아'), matching ②. He completed it individually (①), added his own commentary (③), and covered 16 broad fields with high bibliographic value (④).",
+      "explanationRu": "Со Югу указал процитированные книги (②). Он написал труд один (①), добавил свои комментарии (③) и охватил 16 областей, обеспечив высокую библиографическую ценность (④)."
+    },
+    {
+      "number": 34,
+      "groupId": "g_32_34",
+      "passageId": "p_34",
+      "subtype": "detail_match",
+      "level": "4급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "다양한 동물들이 유칼립투스 잎을 차지하기 위해 경쟁한다.",
+        "어미 코알라는 유칼립투스의 독성을 분해하는 효소를 가지고 있다.",
+        "코알라는 태어난 직후부터 많은 양의 유칼립투스 나뭇잎을 먹는다.",
+        "새끼 코알라는 유칼립투스의 독성 때문에 어미의 배설물을 먹지 않는다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "no_competition_stated",
+        "",
+        "joey_cannot_eat_leaves",
+        "joey_does_eat_droppings"
+      ],
+      "explanationEn": "Adult koalas possess an enzyme that detoxifies eucalyptus ('독을 해독하는 효소가 있어서'), matching ②. Other animals cannot compete for the leaves (①), and joeys eat their mother's droppings instead of leaves at first (③, ④).",
+      "explanationRu": "У взрослых коал есть фермент, расщепляющий токсин эвкалипта (②). Другие животные за эти листья не конкурируют (①), а детёныши сначала едят помёт матери вместо листьев (③, ④)."
+    },
+    {
+      "number": 35,
+      "groupId": "g_35_38",
+      "passageId": "p_35",
+      "subtype": "main_topic",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "태양계에는 아직 발견되지 않은 소행성이 많이 존재한다.",
+        "소행성에서 자원을 가져오는 것은 실현 가능성이 희박하다.",
+        "소행성 탐사를 성공시키기 위해 국제 협력을 확대해야 한다.",
+        "미래 자원 확보를 위해 소행성 탐사에 대한 노력을 기울여야 한다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "undiscovered_unmentioned",
+        "contradicts_recent_success",
+        "international_coop_unmentioned",
+        ""
+      ],
+      "explanationEn": "The closing sentence directly states the main point: we need active investment and tech development in asteroid exploration to secure future resources (④). Discovery counts (①) and international cooperation (③) aren't mentioned, and sampling has already succeeded (②).",
+      "explanationRu": "Заключительное предложение прямо формулирует главную мысль: нужно активно инвестировать и развивать технологии исследования астероидов для будущих ресурсов (④). Остальные варианты искажают факты или не упоминаются."
+    },
+    {
+      "number": 36,
+      "groupId": "g_35_38",
+      "passageId": "p_36",
+      "subtype": "main_topic",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "불경기에는 비합리적인 소비로 인해 근로자들의 저축이 줄어든다.",
+        "경기가 침체하면 개인의 소득이 줄어들지 않도록 투자를 늘려야 한다.",
+        "경제 상황을 고려해서 생산과 고용을 적절히 조절하는 것이 중요하다.",
+        "경기 침체 시에는 저축이 국가 경제 전체에 부정적 영향을 줄 수 있다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "saving_increases_not_drops",
+        "investment_advice_unmentioned",
+        "production_control_unmentioned",
+        ""
+      ],
+      "explanationEn": "The passage illustrates the paradox of thrift: saving is rational individually during a downturn, yet it lowers consumption, sales, and jobs, hurting the overall economy (④). Options ①–③ contradict or stray from the argument.",
+      "explanationRu": "Текст описывает «парадокс бережливости»: в рецессию сбережения рациональны для отдельного человека, но вредят всей экономике, снижая спрос и занятость (④). Варианты ①–③ противоречат или уходят от темы."
+    },
+    {
+      "number": 37,
+      "groupId": "g_35_38",
+      "passageId": "p_37",
+      "subtype": "main_topic",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "국가별 상황에 따라 참치 쿼터제를 현실에 맞게 수정해야 한다.",
+        "참치의 무분별한 포획을 방지하기 위해 쿼터제를 도입해야 한다.",
+        "수온 상승으로부터 참치를 보호하기 위한 대책을 마련해야 한다.",
+        "참치의 유입량을 늘리기 위한 실질적인 연구가 이루어져야 한다."
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "quota_already_exists",
+        "protection_from_heat_unmentioned",
+        "increasing_inflow_unmentioned"
+      ],
+      "explanationEn": "The author accepts the quota system's necessity but calls for flexible adjustments reflecting each country's changing tuna populations (①). The quota already exists (②), and options ③–④ are off-topic.",
+      "explanationRu": "Автор признаёт нужность квот, но призывает гибко их корректировать с учётом изменения численности тунца в каждой стране (①). Квоты уже действуют (②), а ③–④ не соответствуют теме."
+    },
+    {
+      "number": 38,
+      "groupId": "g_35_38",
+      "passageId": "p_38",
+      "subtype": "main_topic",
+      "level": "5급",
+      "promptKo": null,
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "고객들의 무리한 요구 때문에 기술 혁신에 어려움을 겪게 된다.",
+        "혁신적인 기업은 고객들에게 신기술의 사용 방법을 잘 설명해 준다.",
+        "기술 혁신에 실패한 기업은 자연스럽게 고객들의 외면을 받게 된다.",
+        "기술 혁신은 고객이 쉽게 받아들일 수 있을 때 성공할 가능성이 높다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "unreasonable_demands_false",
+        "explaining_usage_unmentioned",
+        "reverses_cause_effect",
+        ""
+      ],
+      "explanationEn": "Contrasting early EVs (unfamiliar, inconvenient) with electronic whiteboards/pens (familiar, simple), the text argues innovation succeeds when customers can adopt it easily (④). Options ①–③ misstate the cause or introduce unmentioned ideas.",
+      "explanationRu": "Сравнивая ранние электромобили (непривычные) и электронные доски (простые и знакомые), автор показывает, что инновации успешнее, когда клиенты легко их принимают (④). Варианты ①–③ искажают смысл."
+    },
+    {
+      "number": 39,
+      "groupId": "g_39_41",
+      "passageId": "p_39",
+      "subtype": "sentence_insertion",
+      "level": "5급",
+      "promptKo": null,
+      "givenSentenceKo": "그런데 심판이 아무리 위치 선정을 잘해도 필연적으로 선수의 몸에 가려서 볼 수 없는 사각지대가 생긴다.",
+      "showGivenLabel": false,
+      "insertMarkers": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "after_consequence",
+        "breaks_video_review_link",
+        "after_conclusion"
+      ],
+      "explanationEn": "'이렇게 눈에 보이지 않는 곳' immediately after ㉠ refers directly back to the blind spot ('사각지대') introduced in the given sentence. Placing it at ㉡–㉣ separates the demonstrative phrase from its referent.",
+      "explanationRu": "Фраза «такое невидимое место» сразу после ㉠ прямо отсылает к «слепой зоне» ('사각지대') из данного предложения. Позиции ㉡–㉣ разрывают эту связку."
+    },
+    {
+      "number": 40,
+      "groupId": "g_39_41",
+      "passageId": "p_40",
+      "subtype": "sentence_insertion",
+      "level": "5급",
+      "promptKo": null,
+      "givenSentenceKo": "그 증거로 지중해 전역에서 발견되고 있는 소금 퇴적층을 들 수 있다.",
+      "showGivenLabel": false,
+      "insertMarkers": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "before_desert_claim",
+        "before_desert_claim",
+        "",
+        "after_explanation"
+      ],
+      "explanationEn": "'이 소금 퇴적층' after ㉢ requires the prior mention of '소금 퇴적층' in the given sentence, which also backs up the claim that the Mediterranean was once a desert. Positions ㉠, ㉡, and ㉣ break that chain.",
+      "explanationRu": "Указание «этот солевой слой» после ㉢ требует предварительного упоминания '소금 퇴적층' в данном предложении, которое также служит доказательством, что Средиземное море было пустыней."
+    },
+    {
+      "number": 41,
+      "groupId": "g_39_41",
+      "passageId": "p_41",
+      "subtype": "sentence_insertion",
+      "level": "5급",
+      "promptKo": null,
+      "givenSentenceKo": "이런 상소문들을 저자는 왕을 향한 깨우침의 죽비 소리로 비유하고 있다.",
+      "showGivenLabel": false,
+      "insertMarkers": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "optionsLayout": "ROW_1X4",
+      "options": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "before_memorials_mention",
+        "before_memorials_mention",
+        "",
+        "after_conclusion"
+      ],
+      "explanationEn": "The sentence before ㉢ introduces the memorials to the king ('상소문'), and the sentence after ㉢ extends the bamboo stick ('죽비') metaphor introduced by the given sentence. Only ㉢ links both sides.",
+      "explanationRu": "Предложение перед ㉢ вводит тему прошений царю ('상소문'), а предложение после ㉢ продолжает метафору бамбуковой палки ('죽비') из данного предложения. Подходит только ㉢."
+    },
+    {
+      "number": 42,
+      "groupId": "g_42_43",
+      "passageId": "p_42_43",
+      "subtype": "emotion",
+      "level": "5급",
+      "promptKo": "밑줄 친 부분에 나타난 ‘미연’의 심정으로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "후련하다",
+        "불만스럽다",
+        "허전하다",
+        "자랑스럽다"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "relief_mismatch",
+        "",
+        "emptiness_mismatch",
+        "pride_mismatch"
+      ],
+      "explanationEn": "Miyeon objects to inviting guests before the apartment renovation is finished ('집 단장도 덜 되었는데……'), showing dissatisfaction/reluctance ('불만스럽다'). Relief, emptiness, and pride do not fit her tone.",
+      "explanationRu": "Миён недовольна идеей приглашать гостей, пока ремонт ещё не завершён ('불만스럽다'). Облегчение, опустошённость и гордость не соответствуют её реплике."
+    },
+    {
+      "number": 43,
+      "groupId": "g_42_43",
+      "passageId": "p_42_43",
+      "subtype": "detail_match",
+      "level": "5급",
+      "promptKo": "윗글의 내용으로 알 수 있는 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "미연은 민욱과 성재를 통해 연주를 알게 되었다.",
+        "민욱은 주변 도움을 받아 E시의 새 아파트를 샀다.",
+        "미연은 육 개월 전에 산 아파트로 이사 갈 계획이다.",
+        "민욱은 인테리어를 완성한 후에 마트에 장을 보러 갔다."
+      ],
+      "correctIndex": 0,
+      "answerVerified": true,
+      "distractorTags": [
+        "",
+        "bought_without_help_old_apt",
+        "already_moved_in",
+        "miyeon_went_before_finishing"
+      ],
+      "explanationEn": "Miyeon and Yeonju met through Minuk and Seongjae ('그들을 통해 만난 미연과 연주'), matching ①. They bought an old apartment with no help (②), already moved in six months ago (③), and Miyeon—not Minuk—shopped before finishing the interior (④).",
+      "explanationRu": "Миён и Ёнджу познакомились через Минука и Сончжэ (①). Старую квартиру купили без чужой помощи (②), уже переехали полгода назад (③), а в магазин ходила Миён до окончания ремонта (④)."
+    },
+    {
+      "number": 44,
+      "groupId": "g_44_45",
+      "passageId": "p_44_45",
+      "subtype": "content_blank",
+      "level": "5급",
+      "promptKo": "(      )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "알을 가지고 내려온",
+        "기존의 왕을 물리치고",
+        "수로에 이어 알에서 태어난",
+        "탄생을 축하하며 몹시 기뻐하던"
+      ],
+      "correctIndex": 2,
+      "answerVerified": true,
+      "distractorTags": [
+        "wrong_role_with_eggs",
+        "no_existing_king_stated",
+        "",
+        "unmentioned_celebration"
+      ],
+      "explanationEn": "Six golden eggs descended from heaven; Suro hatched first, and the five children born from the eggs after Suro ('수로에 이어 알에서 태어난') each became kings too (③). There were no prior kings (②), and ① and ④ distort the myth.",
+      "explanationRu": "С неба спустились шесть золотых яиц: первым вышел Суро, а затем родившиеся после него из яиц пятеро детей тоже стали правителями (③). Прежних царей не было (②), а ① и ④ искажают миф."
+    },
+    {
+      "number": 45,
+      "groupId": "g_44_45",
+      "passageId": "p_44_45",
+      "subtype": "main_topic",
+      "level": "5급",
+      "promptKo": "윗글의 주제로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "이 신화는 전형적인 건국 신화의 특성을 지니고 있다.",
+        "이 신화는 낙동강 일대의 유용한 지리적 정보를 담고 있다.",
+        "이 신화는 고대의 문학 작품으로서 훌륭한 가치를 지니고 있다.",
+        "이 신화는 강력한 왕권 국가를 이루려고 한 통합 의식을 반영한다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "ignores_key_difference",
+        "geography_not_focus",
+        "literary_value_unmentioned",
+        ""
+      ],
+      "explanationEn": "The closing sentence explains the myth reflects King Suro's intent to unite the six states into one powerful kingdom, Gaya (④). The passage emphasizes how it differs from typical myths (①), not geography (②) or literary value (③).",
+      "explanationRu": "Заключительная мысль текста: миф отражает стремление к объединению шести государств в одно сильное царство Кая (④). Текст подчёркивает отличие от обычных мифов (①), а не географию или литературную ценность."
+    },
+    {
+      "number": 46,
+      "groupId": "g_46_47",
+      "passageId": "p_46_47",
+      "subtype": "attitude",
+      "level": "6급",
+      "promptKo": "윗글에 나타난 필자의 태도로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "경제 범죄가 사회에 미치는 영향을 부정하고 있다.",
+        "경제 사범에 대한 처벌을 강화하도록 촉구하고 있다.",
+        "경제 사범의 처벌로 생길 결과에 대해 우려하고 있다.",
+        "경제 범죄의 다양한 수법을 객관적으로 분석하고 있다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "denies_severe_impact",
+        "",
+        "opposite_of_calling_strict_punishment",
+        "not_neutral_analysis"
+      ],
+      "explanationEn": "The author explicitly argues economic offenders must be severely punished and penalties raised ('처벌 수준을 더 높여야 한다'), matching ②. It stresses severe impact (①), demands stronger penalties rather than worrying about them (③), and takes a prescriptive stance rather than a neutral one (④).",
+      "explanationRu": "Автор прямо призывает строже наказывать экономических преступников и повысить уровень наказаний (②). Остальные варианты противоречат позиции автора."
+    },
+    {
+      "number": 47,
+      "groupId": "g_46_47",
+      "passageId": "p_46_47",
+      "subtype": "detail_match",
+      "level": "6급",
+      "promptKo": "윗글의 내용과 같은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "경제 범죄로 생긴 부당 이익을 문제없이 잘 환수해 왔다.",
+        "공금을 불법으로 가로채는 범죄는 경제 범죄에 포함된다.",
+        "개인이 저지른 주가 조작 범죄는 국가 경제와 큰 관련이 없다.",
+        "경제 범죄 수법이 교묘해졌지만 사회에 미치는 충격은 크지 않다."
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "recovery_was_insufficient",
+        "",
+        "directly_linked_to_economy",
+        "impact_is_severe"
+      ],
+      "explanationEn": "The opening sentence explicitly classifies embezzlement of public funds ('공금 횡령') as an economic crime, matching ②. Asset recovery has been inadequate (①), stock manipulation affects the national economy (③), and social impact is massive (④).",
+      "explanationRu": "В первом предложении растрата общественных средств ('공금 횡령') прямо отнесена к экономическим преступлениям (②). Возврат незаконной выгоды был слабым (①), а ущерб обществу и экономике огромен (③, ④)."
+    },
+    {
+      "number": 48,
+      "groupId": "g_48_50",
+      "passageId": "p_48_50",
+      "subtype": "purpose",
+      "level": "6급",
+      "promptKo": "윗글을 쓴 목적으로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "예술인의 자질에 대해 분석하려고",
+        "예술 발전의 어려움을 토로하려고",
+        "예술 작품의 창작 활동을 설명하려고",
+        "예술인 생활 보장의 필요성을 강조하려고"
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "qualifications_unmentioned",
+        "too_narrow_and_vague",
+        "creation_process_unmentioned",
+        ""
+      ],
+      "explanationEn": "The passage traces artists abandoning their work from low income, the limits of the 2012 Artist Welfare Act, and its revision to protect their livelihoods so talented artists do not quit (④). Options ①–③ miss the welfare-policy focus.",
+      "explanationRu": "Текст описывает бедственное положение художников, ограничения закона 2012 года и поправки к нему, подчёркивая необходимость защиты условий их жизни (④). Остальные варианты уходят от темы."
+    },
+    {
+      "number": 49,
+      "groupId": "g_48_50",
+      "passageId": "p_48_50",
+      "subtype": "content_blank",
+      "level": "6급",
+      "promptKo": "(      )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "optionsLayout": "GRID_2X2",
+      "options": [
+        "안전을 중요시해야 한다",
+        "생계의 어려움을 겪고 있다",
+        "한 번에 큰돈을 모을 수 있다",
+        "창작에 관한 기밀을 지켜야 한다"
+      ],
+      "correctIndex": 1,
+      "answerVerified": true,
+      "distractorTags": [
+        "safety_irrelevant",
+        "",
+        "contradicts_low_income",
+        "secrecy_irrelevant"
+      ],
+      "explanationEn": "Because the 2012 law did not match field realities, many artists still suffer livelihood hardships ('생계의 어려움을 겪고 있다'), matching ② and linking to the death from poverty and lack of support mentioned before and after.",
+      "explanationRu": "Поскольку закон 2012 года не соответствовал реальности, многие деятели искусства по-прежнему испытывают трудности с заработком и средствами к существованию (②)."
+    },
+    {
+      "number": 50,
+      "groupId": "g_48_50",
+      "passageId": "p_48_50",
+      "subtype": "detail_match",
+      "level": "6급",
+      "promptKo": "윗글의 내용과 같은 것을 고르십시오.",
+      "optionsLayout": "VERTICAL_LIST",
+      "options": [
+        "예술인 복지법은 한 번 신설된 후 개정된 적이 없다.",
+        "전국에서 예술 분야에 종사하는 사람들 수가 늘고 있다.",
+        "올해부터 예술인은 활동을 반드시 증명해야 지원을 받을 수 있다.",
+        "2012년의 예술인 복지법은 현장의 실상을 반영하는 데 한계가 있었다."
+      ],
+      "correctIndex": 3,
+      "answerVerified": true,
+      "distractorTags": [
+        "was_revised_this_year",
+        "artist_count_decreasing",
+        "revision_helps_unproven_artists",
+        ""
+      ],
+      "explanationEn": "The passage states the 2012 law did not fit the realities of the art scene ('예술 현장의 실상에 맞지 않아'), matching ④. It was revised this year (①), artist numbers are declining (②), and the revision specifically covers artists who could not prove their activities (③).",
+      "explanationRu": "В тексте указано, что закон 2012 года не соответствовал реальной ситуации в сфере искусства (④). В этом году его пересмотрели (①), число художников снижается (②), а поправки защищают и тех, кто не мог подтвердить деятельность (③)."
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.remote.client.GeminiHttpException
 import com.example.data.remote.client.MissingApiKeyException
 import com.example.domain.model.OfflinePackTopics
+import com.example.domain.model.ReadingSummary
 import com.example.domain.model.TopikLevel
 import com.example.domain.repository.ReadingRepository
 import kotlinx.coroutines.CancellationException
@@ -42,6 +43,7 @@ data class CreateReadingUiState(
     val selectedLevel: TopikLevel = TopikLevel.LEVEL_4,
     val selectedPackSize: Int = 1,
     val offlineQueueCount: Int = 0,
+    val nextQueuedReading: ReadingSummary? = null,
     val maxQueueSize: Int = ReadingRepository.MAX_OFFLINE_QUEUE_SIZE,
     val isGenerating: Boolean = false,
     val batchCurrentIndex: Int = 0,
@@ -119,6 +121,12 @@ class CreateReadingViewModel(
                         selectedPackSize = nextPackSize
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            readingRepository.getUnreadQueuedReadings(limit = 1).collect { list ->
+                _uiState.update { it.copy(nextQueuedReading = list.firstOrNull()) }
             }
         }
     }

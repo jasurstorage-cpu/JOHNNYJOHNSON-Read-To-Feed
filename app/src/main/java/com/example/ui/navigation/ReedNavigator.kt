@@ -26,6 +26,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
 import com.example.Routes
+import com.example.domain.model.ExamMode
 import com.example.domain.model.ReadingSummary
 import com.example.ui.theme.EditorialEaseOut
 import com.example.ui.theme.ModalEnterDuration
@@ -262,6 +263,22 @@ class ReedNavigator(
         navigateSingleTop(Routes.historyDetail(articleId))
     }
 
+    fun openExamSession(examId: String, mode: ExamMode, restart: Boolean) {
+        navigateSingleTop(Routes.examSession(examId, mode.name, restart))
+    }
+
+    fun openExamResults(examId: String, attemptId: String, replaceCurrent: Boolean = false) {
+        val route = Routes.examResults(examId, attemptId)
+        if (replaceCurrent) {
+            navController.navigate(route) {
+                popUpTo(Routes.HOME) { inclusive = false }
+                launchSingleTop = true
+            }
+        } else {
+            navigateSingleTop(route)
+        }
+    }
+
     private fun navigateFromHome(route: String) {
         navigateSingleTop(route) {
             popUpTo(Routes.HOME)
@@ -297,6 +314,15 @@ class ReedNavigator(
             )
             Routes.HISTORY_DETAIL -> Routes.historyDetail(entry.arguments?.getString("articleId").orEmpty())
             Routes.LEADERBOARD_PROFILE -> Routes.leaderboardProfile(entry.arguments?.getString("uid").orEmpty())
+            Routes.EXAM_SESSION -> Routes.examSession(
+                examId = entry.arguments?.getString("examId").orEmpty(),
+                mode = entry.arguments?.getString("mode").orEmpty(),
+                restart = entry.arguments?.getBoolean("restart") ?: false
+            )
+            Routes.EXAM_RESULTS -> Routes.examResults(
+                examId = entry.arguments?.getString("examId").orEmpty(),
+                attemptId = entry.arguments?.getString("attemptId").orEmpty()
+            )
             else -> entry.destination.route
         }
     }

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "exams": [
+    {
+      "examId": "topik2_91_reading",
+      "fileName": "topik2_91_reading.json",
+      "titleKo": "제91회 TOPIK II 읽기",
+      "subtitleEn": "91st Official Past Paper · Reading",
+      "subtitleRu": "91-й официальный вариант · Чтение",
+      "questionCount": 50,
+      "timeLimitMinutes": 70,
+      "totalPoints": 100,
+      "verified": true
+    }
+  ]
+}

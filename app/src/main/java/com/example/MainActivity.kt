@@ -134,6 +134,8 @@ object Routes {
     const val LEADERBOARD_PROFILE = "leaderboard_profile_screen/{uid}"
     const val LEADERBOARD_PROFILE_SELF_UID = "me"
     const val ADMIN_PANEL = "admin_panel_screen"
+    const val EXAM_SESSION = "exam_session/{examId}?mode={mode}&restart={restart}"
+    const val EXAM_RESULTS = "exam_results/{examId}?attemptId={attemptId}"
 
     fun reader(readingId: String) = "reader_screen/${Uri.encode(readingId.ifBlank { "unknown" })}"
     fun sessionReview(readingId: String) = "session_review/${Uri.encode(readingId.ifBlank { "unknown" })}"
@@ -142,6 +144,10 @@ object Routes {
     fun historyDetail(articleId: String) = "history_detail/${Uri.encode(articleId.ifBlank { "unknown" })}"
     fun leaderboardProfile(uid: String = LEADERBOARD_PROFILE_SELF_UID) =
         "leaderboard_profile_screen/${Uri.encode(uid.ifBlank { LEADERBOARD_PROFILE_SELF_UID })}"
+    fun examSession(examId: String, mode: String, restart: Boolean) =
+        "exam_session/${Uri.encode(examId)}?mode=${Uri.encode(mode)}&restart=$restart"
+    fun examResults(examId: String, attemptId: String) =
+        "exam_results/${Uri.encode(examId)}?attemptId=${Uri.encode(attemptId)}"
 }
 
 class MainActivity : ComponentActivity() {
@@ -162,6 +168,7 @@ class MainActivity : ComponentActivity() {
         val backupManager = TopikDataLocator.provideBackupManager(applicationContext)
         val adminRepository = TopikDataLocator.provideAdminRepository(applicationContext)
         val leaderboardRepository = TopikDataLocator.provideLeaderboardRepository(applicationContext)
+        val examRepository = TopikDataLocator.provideExamRepository(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
         }
@@ -338,6 +345,12 @@ class MainActivity : ComponentActivity() {
                                     factory = LeaderboardViewModel.Factory(applicationContext)
                                 )
                                 val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
+                                val examManifest by examRepository.manifestFlow.collectAsStateWithLifecycle()
+                                val examPersistenceState by examRepository.persistenceState.collectAsStateWithLifecycle()
+                                LaunchedEffect(examRepository) {
+                                    examRepository.loadManifest()
+                                    examRepository.ensurePersistenceLoaded()
+                                }
                                 val onReadingClick = remember(navigator) {
                                     { reading: com.example.domain.model.ReadingSummary ->
                                         navigator.openArticleSmart(reading)
@@ -356,7 +369,15 @@ class MainActivity : ComponentActivity() {
                                     onOpenQueuedArticle = navigator::openReader,
                                     isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
                                     isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
-                                    onLeaderboardSignInClick = leaderboardViewModel::signIn
+                                    onLeaderboardSignInClick = leaderboardViewModel::signIn,
+                                    examManifest = examManifest,
+                                    examPersistenceState = examPersistenceState,
+                                    onStartExam = { examId, mode, restart ->
+                                        navigator.openExamSession(examId, mode, restart)
+                                    },
+                                    onOpenExamAttempt = { examId, attemptId ->
+                                        navigator.openExamResults(examId, attemptId, replaceCurrent = false)
+                                    }
                                 )
                             }
 
@@ -755,6 +776,77 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = navigator::popBackStack
                             )
                         }
+
+                        composable(
+                            route = Routes.EXAM_SESSION,
+                            arguments = listOf(
+                                navArgument("examId") { type = NavType.StringType },
+                                navArgument("mode") {
+                                    type = NavType.StringType
+                                    defaultValue = com.example.domain.model.ExamMode.TIMED_EXAM.name
+                                },
+                                navArgument("restart") {
+                                    type = NavType.BoolType
+                                    defaultValue = false
+                                }
+                            )
+                        ) { backStackEntry ->
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
+                                val examId = backStackEntry.arguments?.getString("examId").orEmpty()
+                                val mode = com.example.domain.model.ExamMode.fromRouteValue(
+                                    backStackEntry.arguments?.getString("mode")
+                                )
+                                val restart = backStackEntry.arguments?.getBoolean("restart") ?: false
+                                val sessionVm: com.example.ui.exam.ExamSessionViewModel = viewModel(
+                                    key = "exam_${examId}_${mode.name}_$restart",
+                                    factory = com.example.ui.exam.ExamSessionViewModel.Factory(
+                                        examId = examId,
+                                        requestedMode = mode,
+                                        restartSession = restart,
+                                        examRepository = examRepository
+                                    )
+                                )
+                                com.example.ui.exam.ExamSessionScreen(
+                                    viewModel = sessionVm,
+                                    onExitToHome = navigator::popBackStack,
+                                    onExamSubmitted = { attempt ->
+                                        navigator.openExamResults(
+                                            examId = attempt.examId,
+                                            attemptId = attempt.attemptId,
+                                            replaceCurrent = true
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        composable(
+                            route = Routes.EXAM_RESULTS,
+                            arguments = listOf(
+                                navArgument("examId") { type = NavType.StringType },
+                                navArgument("attemptId") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { backStackEntry ->
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
+                                val examId = backStackEntry.arguments?.getString("examId").orEmpty()
+                                val attemptId = backStackEntry.arguments?.getString("attemptId").orEmpty()
+                                val resultsVm: com.example.ui.exam.ExamResultsViewModel = viewModel(
+                                    key = "exam_results_${examId}_$attemptId",
+                                    factory = com.example.ui.exam.ExamResultsViewModel.Factory(
+                                        examId = examId,
+                                        attemptId = attemptId,
+                                        examRepository = examRepository
+                                    )
+                                )
+                                com.example.ui.exam.ExamResultsScreen(
+                                    viewModel = resultsVm,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            }
+                        }
                             }
 
                             if (
@@ -799,12 +891,16 @@ private fun WinterSnowOverlay(navController: androidx.navigation.NavHostControll
             currentRoute == Routes.LEADERBOARD ||
             currentRoute == Routes.LEADERBOARD_PROFILE ||
             currentRoute == Routes.ADMIN_PANEL ||
+            currentRoute == Routes.EXAM_SESSION ||
+            currentRoute == Routes.EXAM_RESULTS ||
             currentRoute.startsWith("reader_screen/") ||
             currentRoute.startsWith("session_review/") ||
             currentRoute.startsWith("history_detail/") ||
             currentRoute.startsWith("article_vocabulary/") ||
             currentRoute.startsWith("cookie_jar") ||
-            currentRoute.startsWith("leaderboard_profile_screen/")
+            currentRoute.startsWith("leaderboard_profile_screen/") ||
+            currentRoute.startsWith("exam_session/") ||
+            currentRoute.startsWith("exam_results/")
         )
     if (!isSnowSuppressedRoute) {
         WinterSnowLayer(modifier = Modifier.fillMaxSize())

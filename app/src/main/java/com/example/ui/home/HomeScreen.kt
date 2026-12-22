@@ -120,6 +120,12 @@ import com.example.ui.common.articleActionText
 import com.example.ui.common.formatArticleStudyTime
 import com.example.ui.leaderboard.LeaderboardOnboardingModalOverlay
 import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.domain.model.ExamManifestEntry
+import com.example.domain.model.ExamMode
+import com.example.domain.model.ExamPersistenceState
+import com.example.ui.exam.ArchivalExamCard
+import com.example.ui.exam.ExamModeSheetOverlay
 import com.example.data.remote.firebase.GlobalAnnouncementConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.ui.theme.CrispCreamBackground
@@ -169,6 +175,12 @@ private object WarmEditorialColors {
     val BorderStrong: Color @Composable get() = ReedTheme.colors.borderStrong
 }
 
+private enum class HomeSheetTab {
+    HISTORY,
+    TESTS
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -183,14 +195,36 @@ fun HomeScreen(
     onOpenQueuedArticle: (String) -> Unit = {},
     isLeaderboardSignedIn: Boolean = false,
     isLeaderboardAuthInProgress: Boolean = false,
-    onLeaderboardSignInClick: (Context) -> Unit = {}
+    onLeaderboardSignInClick: (Context) -> Unit = {},
+    examManifest: List<ExamManifestEntry> = emptyList(),
+    examPersistenceState: ExamPersistenceState = ExamPersistenceState(),
+    onStartExam: (examId: String, mode: ExamMode, restart: Boolean) -> Unit = { _, _, _ -> },
+    onOpenExamAttempt: (examId: String, attemptId: String) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     var isMenuExpanded by remember { mutableStateOf(false) }
+    var activeTabName by rememberSaveable { mutableStateOf(HomeSheetTab.HISTORY.name) }
+    val activeTab = remember(activeTabName) {
+        runCatching { HomeSheetTab.valueOf(activeTabName) }.getOrDefault(HomeSheetTab.HISTORY)
+    }
+    var selectedExamId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedExamEntry = remember(selectedExamId, examManifest) {
+        selectedExamId?.let { id -> examManifest.firstOrNull { it.examId == id } }
+    }
+    val hasExamDot = remember(examManifest, examPersistenceState) {
+        examManifest.isNotEmpty() && (
+            examPersistenceState.draftsByExamId.isNotEmpty() ||
+                examManifest.any { examPersistenceState.attemptsByExamId[it.examId].isNullOrEmpty() }
+            )
+    }
 
-    BackHandler(enabled = isMenuExpanded) {
+    BackHandler(enabled = selectedExamEntry != null) {
+        selectedExamId = null
+    }
+
+    BackHandler(enabled = isMenuExpanded && selectedExamEntry == null) {
         isMenuExpanded = false
     }
 
@@ -357,9 +391,14 @@ fun HomeScreen(
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
-                        onOpenQueuedArticle = onOpenQueuedArticle,
                         onHistoryClick = onHistoryClick,
-                        onLoadMore = viewModel::loadNextPage
+                        onLoadMore = viewModel::loadNextPage,
+                        activeTab = activeTab,
+                        hasExamDot = hasExamDot,
+                        onTabSelected = { activeTabName = it.name },
+                        examManifest = examManifest,
+                        examPersistenceState = examPersistenceState,
+                        onExamCardClick = { selectedExamId = it.examId }
                     )
                 } else {
                     SplitEditorialHomeLayout(
@@ -378,9 +417,14 @@ fun HomeScreen(
                         onDaySelected = viewModel::selectDate,
                         onClearDateFilter = viewModel::clearDateFilter,
                         onReadingClick = onReadingClick,
-                        onOpenQueuedArticle = onOpenQueuedArticle,
                         onHistoryClick = onHistoryClick,
-                        onLoadMore = viewModel::loadNextPage
+                        onLoadMore = viewModel::loadNextPage,
+                        activeTab = activeTab,
+                        hasExamDot = hasExamDot,
+                        onTabSelected = { activeTabName = it.name },
+                        examManifest = examManifest,
+                        examPersistenceState = examPersistenceState,
+                        onExamCardClick = { selectedExamId = it.examId }
                     )
                 }
             }
@@ -443,6 +487,30 @@ fun HomeScreen(
                 onDismiss = viewModel::markLeaderboardPromptSeen
             )
         }
+
+        if (selectedExamEntry != null) {
+            ExamModeSheetOverlay(
+                entry = selectedExamEntry,
+                draft = examPersistenceState.draftsByExamId[selectedExamEntry.examId],
+                attempts = examPersistenceState.attemptsFor(selectedExamEntry.examId),
+                onStartTimedExam = { restart ->
+                    val id = selectedExamEntry.examId
+                    selectedExamId = null
+                    onStartExam(id, ExamMode.TIMED_EXAM, restart)
+                },
+                onStartFreeReview = { restart ->
+                    val id = selectedExamEntry.examId
+                    selectedExamId = null
+                    onStartExam(id, ExamMode.FREE_REVIEW, restart)
+                },
+                onOpenAttempt = { attempt ->
+                    val id = selectedExamEntry.examId
+                    selectedExamId = null
+                    onOpenExamAttempt(id, attempt.attemptId)
+                },
+                onDismiss = { selectedExamId = null }
+            )
+        }
     }
 }
 
@@ -463,9 +531,14 @@ private fun SplitEditorialHomeLayout(
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
-    onOpenQueuedArticle: (String) -> Unit,
     onHistoryClick: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    activeTab: HomeSheetTab,
+    hasExamDot: Boolean,
+    onTabSelected: (HomeSheetTab) -> Unit,
+    examManifest: List<ExamManifestEntry>,
+    examPersistenceState: ExamPersistenceState,
+    onExamCardClick: (ExamManifestEntry) -> Unit
 ) {
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
@@ -508,7 +581,6 @@ private fun SplitEditorialHomeLayout(
             onDismissAnnouncement = onDismissAnnouncement,
             onDismissUpdatePrompt = onDismissUpdatePrompt,
             onClaimNewYearReward = onClaimNewYearReward,
-            onOpenQueuedArticle = onOpenQueuedArticle,
             onDaySelected = onDaySelected,
             modifier = Modifier.statusBarsPadding()
         )
@@ -529,6 +601,9 @@ private fun SplitEditorialHomeLayout(
 
             Column(modifier = Modifier.fillMaxSize()) {
                 HistorySheetHeader(
+                    activeTab = activeTab,
+                    hasExamDot = hasExamDot,
+                    onTabSelected = onTabSelected,
                     selectedDate = state.selectedDate,
                     showViewAll = readings.isNotEmpty(),
                     isCompact = false,
@@ -536,7 +611,47 @@ private fun SplitEditorialHomeLayout(
                     onClearDateFilter = onClearDateFilter
                 )
 
-                if (readings.isEmpty()) {
+                if (activeTab == HomeSheetTab.TESTS) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 4.dp,
+                            bottom = 104.dp + navBarBottomPadding
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (examManifest.isEmpty()) {
+                            item(key = "exams_empty") {
+                                ReedText(
+                                    text = stringResource(R.string.exam_list_empty),
+                                    style = ReedTheme.typography.bodyMedium,
+                                    color = WarmEditorialColors.MutedSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 36.dp)
+                                )
+                            }
+                        } else {
+                            items(
+                                items = examManifest,
+                                key = { it.examId },
+                                contentType = { "exam_card" }
+                            ) { entry ->
+                                ArchivalExamCard(
+                                    entry = entry,
+                                    draft = examPersistenceState.draftsByExamId[entry.examId],
+                                    bestAttempt = examPersistenceState.bestAttempt(entry.examId),
+                                    onClick = { onExamCardClick(entry) }
+                                )
+                            }
+                        }
+                    }
+                } else if (readings.isEmpty()) {
                     EmptyHistoryPlaceholder(
                         selectedDate = state.selectedDate,
                         onClearDateFilter = onClearDateFilter,
@@ -588,9 +703,14 @@ private fun CompactHomeLayout(
     onDaySelected: (Long) -> Unit,
     onClearDateFilter: () -> Unit,
     onReadingClick: (ReadingSummary) -> Unit,
-    onOpenQueuedArticle: (String) -> Unit,
     onHistoryClick: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    activeTab: HomeSheetTab,
+    hasExamDot: Boolean,
+    onTabSelected: (HomeSheetTab) -> Unit,
+    examManifest: List<ExamManifestEntry>,
+    examPersistenceState: ExamPersistenceState,
+    onExamCardClick: (ExamManifestEntry) -> Unit
 ) {
     val navBarBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
@@ -646,7 +766,6 @@ private fun CompactHomeLayout(
                 onDismissAnnouncement = onDismissAnnouncement,
                 onDismissUpdatePrompt = onDismissUpdatePrompt,
                 onClaimNewYearReward = onClaimNewYearReward,
-                onOpenQueuedArticle = onOpenQueuedArticle,
                 onDaySelected = onDaySelected
             )
         }
@@ -658,6 +777,9 @@ private fun CompactHomeLayout(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 HistorySheetHeader(
+                    activeTab = activeTab,
+                    hasExamDot = hasExamDot,
+                    onTabSelected = onTabSelected,
                     selectedDate = state.selectedDate,
                     showViewAll = readings.isNotEmpty(),
                     isCompact = true,
@@ -667,7 +789,46 @@ private fun CompactHomeLayout(
             }
         }
 
-        if (readings.isEmpty()) {
+        if (activeTab == HomeSheetTab.TESTS) {
+            if (examManifest.isEmpty()) {
+                item(key = "compact_exams_empty") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(WarmEditorialColors.SheetIvory)
+                            .padding(vertical = 32.dp)
+                    ) {
+                        ReedText(
+                            text = stringResource(R.string.exam_list_empty),
+                            style = ReedTheme.typography.bodyMedium,
+                            color = WarmEditorialColors.MutedSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = examManifest,
+                    key = { it.examId },
+                    contentType = { "exam_card" }
+                ) { entry ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(WarmEditorialColors.SheetIvory)
+                            .padding(horizontal = 20.dp, vertical = 6.dp)
+                    ) {
+                        ArchivalExamCard(
+                            entry = entry,
+                            draft = examPersistenceState.draftsByExamId[entry.examId],
+                            bestAttempt = examPersistenceState.bestAttempt(entry.examId),
+                            onClick = { onExamCardClick(entry) }
+                        )
+                    }
+                }
+            }
+        } else if (readings.isEmpty()) {
             item(key = "compact_empty", contentType = "empty_state") {
                 Box(
                     modifier = Modifier
@@ -703,26 +864,6 @@ private fun CompactHomeLayout(
                 }
             }
         }
-
-        val nextQueued = state.nextQueuedReading
-        if (state.unreadQueueCount > 0 && nextQueued != null) {
-            item(key = "compact_offline_queue", contentType = "offline_queue_card") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(WarmEditorialColors.SheetIvory)
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                ) {
-                    HomeOfflineQueueCard(
-                        queuedCount = state.unreadQueueCount,
-                        nextReading = nextQueued,
-                        isCompact = true,
-                        onClick = { onOpenQueuedArticle(nextQueued.id) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
     }
     }
 }
@@ -741,7 +882,6 @@ private fun ParchmentHeaderSection(
     onDismissAnnouncement: (GlobalAnnouncementConfig) -> Unit,
     onDismissUpdatePrompt: (UpdatePromptConfig) -> Unit,
     onClaimNewYearReward: () -> Unit,
-    onOpenQueuedArticle: (String) -> Unit,
     onDaySelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -836,163 +976,6 @@ private fun ParchmentHeaderSection(
             )
         }
 
-        val nextQueued = state.nextQueuedReading
-        if (!isCompact && state.unreadQueueCount > 0 && nextQueued != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            HomeOfflineQueueCard(
-                queuedCount = state.unreadQueueCount,
-                nextReading = nextQueued,
-                isCompact = false,
-                onClick = { onOpenQueuedArticle(nextQueued.id) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            )
-        }
-        }
-    }
-}
-
-@Composable
-private fun HomeOfflineQueueCard(
-    queuedCount: Int,
-    nextReading: ReadingSummary,
-    isCompact: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = ReedTheme.colors
-    ReedSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.borderStrong),
-        pressScale = 0.975f,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("home_offline_queue_card")
-    ) {
-        if (isCompact) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                ReedText(
-                    text = pluralStringResource(
-                        R.plurals.home_offline_queue_title,
-                        queuedCount,
-                        queuedCount
-                    ),
-                    style = ReedTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("home_offline_queue_title")
-                )
-                ReedSurface(
-                    shape = CircleShape,
-                    color = colors.accentDark
-                ) {
-                    ReedText(
-                        text = nextReading.level.displayName,
-                        style = ReedTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp
-                        ),
-                        color = colors.onAccentDark,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                ReedText(
-                    text = nextReading.title.ifBlank { nextReading.topic },
-                    style = ReedTheme.typography.bodySmall,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_offline_queue_next_title")
-                )
-                ReedIcon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.home_offline_queue_tap_hint),
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 11.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ReedText(
-                            text = pluralStringResource(
-                                R.plurals.home_offline_queue_title,
-                                queuedCount,
-                                queuedCount
-                            ),
-                            style = ReedTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("home_offline_queue_title")
-                        )
-                        ReedSurface(
-                            shape = CircleShape,
-                            color = colors.accentDark
-                        ) {
-                            ReedText(
-                                text = nextReading.level.displayName,
-                                style = ReedTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp
-                                ),
-                                color = colors.onAccentDark,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    ReedText(
-                        text = nextReading.title.ifBlank { nextReading.topic },
-                        style = ReedTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("home_offline_queue_next_title")
-                    )
-                }
-
-                ReedIcon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.home_offline_queue_tap_hint),
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
         }
     }
 }
@@ -1939,6 +1922,9 @@ private fun WeeklyStampsIndicator(
 
 @Composable
 private fun HistorySheetHeader(
+    activeTab: HomeSheetTab,
+    hasExamDot: Boolean,
+    onTabSelected: (HomeSheetTab) -> Unit,
     selectedDate: Long?,
     showViewAll: Boolean,
     isCompact: Boolean,
@@ -1948,6 +1934,7 @@ private fun HistorySheetHeader(
     val locale = LocalConfiguration.current.locales.let {
         if (it.isEmpty) Locale.getDefault() else it[0]
     }
+    val goldAccent = Color(0xFFC89D54)
 
     Row(
         modifier = Modifier
@@ -1955,51 +1942,99 @@ private fun HistorySheetHeader(
             .padding(
                 start = 24.dp,
                 end = 16.dp,
-                top = if (isCompact) 14.dp else 20.dp,
+                top = if (isCompact) 10.dp else 14.dp,
                 bottom = if (isCompact) 6.dp else 10.dp
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ReedText(
-            text = stringResource(R.string.home_history_title),
-            style = ReedTheme.typography.headlineMedium.copy(
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                lineHeightStyle = LineHeightStyle(
-                    alignment = LineHeightStyle.Alignment.Center,
-                    trim = LineHeightStyle.Trim.Both
-                )
-            ),
-            color = WarmEditorialColors.TextOnSheet,
-            modifier = Modifier.testTag("home_history_heading")
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SheetTabItem(
+                label = stringResource(R.string.home_history_title),
+                selected = activeTab == HomeSheetTab.HISTORY,
+                showGoldDot = false,
+                goldColor = goldAccent,
+                onClick = { onTabSelected(HomeSheetTab.HISTORY) },
+                testTag = "home_tab_history"
+            )
+            SheetTabItem(
+                label = stringResource(R.string.home_tests_tab_title),
+                selected = activeTab == HomeSheetTab.TESTS,
+                showGoldDot = hasExamDot,
+                goldColor = goldAccent,
+                onClick = { onTabSelected(HomeSheetTab.TESTS) },
+                testTag = "home_tab_tests"
+            )
+        }
 
-        if (selectedDate != null) {
-            val formattedDate = remember(selectedDate, locale) {
-                DateFormatUtil.formatShortEpochDay(selectedDate, locale)
-            }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .reedMinTouchTarget()
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClearDateFilter)
-                    .testTag("home_clear_date_filter_btn")
-            ) {
+        if (activeTab == HomeSheetTab.HISTORY) {
+            if (selectedDate != null) {
+                val formattedDate = remember(selectedDate, locale) {
+                    DateFormatUtil.formatShortEpochDay(selectedDate, locale)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .reedMinTouchTarget()
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onClearDateFilter)
+                        .testTag("home_clear_date_filter_btn")
+                ) {
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = WarmEditorialColors.CardWhite,
+                        border = BorderStroke(1.dp, WarmEditorialColors.BorderStrong)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            ReedText(
+                                text = formattedDate,
+                                style = ReedTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    lineHeightStyle = LineHeightStyle(
+                                        alignment = LineHeightStyle.Alignment.Center,
+                                        trim = LineHeightStyle.Trim.Both
+                                    )
+                                ),
+                                color = WarmEditorialColors.TextOnSheet,
+                                maxLines = 1
+                            )
+                            ReedIcon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.home_clear_date_filter),
+                                tint = WarmEditorialColors.MutedSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (showViewAll) {
                 ReedSurface(
+                    onClick = onHistoryClick,
                     shape = CircleShape,
-                    color = WarmEditorialColors.CardWhite,
-                    border = BorderStroke(1.dp, WarmEditorialColors.BorderStrong)
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .reedMinTouchTarget()
+                        .testTag("home_history_all_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         ReedText(
-                            text = formattedDate,
+                            text = stringResource(R.string.home_view_all),
                             style = ReedTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -2008,56 +2043,78 @@ private fun HistorySheetHeader(
                                     trim = LineHeightStyle.Trim.Both
                                 )
                             ),
-                            color = WarmEditorialColors.TextOnSheet,
+                            color = WarmEditorialColors.MutedSecondary,
                             maxLines = 1
                         )
                         ReedIcon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.home_clear_date_filter),
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = stringResource(R.string.home_history_title),
                             tint = WarmEditorialColors.MutedSecondary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
                 }
             }
-        } else if (showViewAll) {
-            ReedSurface(
-                onClick = onHistoryClick,
-                shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .reedMinTouchTarget()
-                    .testTag("home_history_all_btn")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+        }
+    }
+}
+
+@Composable
+private fun SheetTabItem(
+    label: String,
+    selected: Boolean,
+    showGoldDot: Boolean,
+    goldColor: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Column(
+        horizontalAlignment = Alignment.Start,
+        modifier = Modifier
+            .reedMinTouchTarget()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .padding(vertical = 4.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ReedText(
+                text = label,
+                style = ReedTheme.typography.headlineMedium.copy(
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    ),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) WarmEditorialColors.TextOnSheet else WarmEditorialColors.MutedSecondary,
+                maxLines = 1
+            )
+            if (showGoldDot) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    ReedText(
-                        text = stringResource(R.string.home_view_all),
-                        style = ReedTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            lineHeightStyle = LineHeightStyle(
-                                alignment = LineHeightStyle.Alignment.Center,
-                                trim = LineHeightStyle.Trim.Both
-                            )
-                        ),
-                        color = WarmEditorialColors.MutedSecondary,
-                        maxLines = 1
-                    )
-                    ReedIcon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = stringResource(R.string.home_history_title),
-                        tint = WarmEditorialColors.MutedSecondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                        .padding(top = 3.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(goldColor)
+                )
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 36.dp else 0.dp)
+                .height(2.dp)
+                .background(if (selected) goldColor else Color.Transparent)
+        )
     }
 }
 
