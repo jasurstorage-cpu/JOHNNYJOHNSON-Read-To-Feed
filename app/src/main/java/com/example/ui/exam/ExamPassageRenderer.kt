@@ -4,7 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,16 +33,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
@@ -57,7 +61,6 @@ import com.example.ui.theme.ReedIcons
 import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
-import com.example.ui.theme.reedMinTouchTarget
 
 @Composable
 fun ExamPassageCard(
@@ -314,7 +317,6 @@ private fun InsertSlipCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InsertPassageBody(
     text: String,
@@ -327,71 +329,60 @@ private fun InsertPassageBody(
     val segments = remember(text, markers) {
         splitByInsertMarkers(text, markers)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val annotated = remember(text, hasFirstLineIndent, markers, selectedOptionIndex, palette) {
-            buildAnnotatedString {
-                if (hasFirstLineIndent) append("\u3000")
-                segments.forEach { seg ->
-                    if (seg.markerIndex != null) {
-                        val isSelected = selectedOptionIndex == seg.markerIndex
-                        withStyle(
-                            SpanStyle(
-                                color = if (isSelected) palette.onGold else palette.gold,
-                                background = if (isSelected) palette.gold else palette.selectedTint,
-                                fontWeight = FontWeight.Bold
-                            )
-                        ) {
-                            append(" (${seg.text}) ")
-                        }
-                    } else {
-                        append(seg.text)
-                    }
-                }
-            }
-        }
-        ReedText(
-            text = annotated,
-            style = examBodyStyle(),
-            color = palette.ink,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (markers.isNotEmpty()) {
-            ReedDivider(color = palette.border, thickness = 1.dp)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                markers.forEachIndexed { idx, marker ->
-                    val isSelected = selectedOptionIndex == idx
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .reedMinTouchTarget()
-                            .clip(CircleShape)
-                            .background(if (isSelected) palette.gold else palette.selectedTint)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) palette.gold else palette.borderStrong,
-                                shape = CircleShape
-                            )
-                            .clickable(role = Role.Button) { onMarkerClick(idx) }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                            .testTag("exam_insert_marker_pill_$idx")
-                    ) {
-                        ReedText(
-                            text = "( $marker )",
-                            style = ReedTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
-                            ),
-                            color = if (isSelected) palette.onGold else palette.ink
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val annotated = remember(text, hasFirstLineIndent, markers, selectedOptionIndex, palette) {
+        buildAnnotatedString {
+            if (hasFirstLineIndent) append("\u3000")
+            segments.forEach { seg ->
+                val mIdx = seg.markerIndex
+                if (mIdx != null) {
+                    val isSelected = selectedOptionIndex == mIdx
+                    pushStringAnnotation(tag = INSERT_MARKER_TAG, annotation = mIdx.toString())
+                    withStyle(
+                        SpanStyle(
+                            color = if (isSelected) palette.onGold else palette.gold,
+                            background = if (isSelected) palette.gold else palette.selectedTint,
+                            fontWeight = FontWeight.Bold
                         )
+                    ) {
+                        append(" (${seg.text}) ")
                     }
+                    pop()
+                } else {
+                    append(seg.text)
                 }
             }
         }
     }
+    ReedText(
+        text = annotated,
+        style = examBodyStyle(),
+        color = palette.ink,
+        onTextLayout = { textLayoutResult = it },
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(annotated, onMarkerClick) {
+                detectTapGestures { tapOffset ->
+                    val layout = textLayoutResult ?: return@detectTapGestures
+                    val charOffset = layout.getOffsetForPosition(tapOffset)
+                    val annotation = annotated
+                        .getStringAnnotations(tag = INSERT_MARKER_TAG, start = charOffset, end = charOffset)
+                        .firstOrNull()
+                        ?: annotated
+                            .getStringAnnotations(
+                                tag = INSERT_MARKER_TAG,
+                                start = (charOffset - 1).coerceAtLeast(0),
+                                end = (charOffset + 1).coerceAtMost(annotated.length)
+                            )
+                            .firstOrNull()
+                    val markerIdx = annotation?.item?.toIntOrNull()
+                    if (markerIdx != null) {
+                        onMarkerClick(markerIdx)
+                    }
+                }
+            }
+            .testTag("exam_insert_passage_text")
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -818,8 +809,11 @@ private fun StoryBlocksBody(
 private fun examBodyStyle(): TextStyle = ReedTheme.typography.bodyLarge.copy(
     fontSize = 15.5.sp,
     lineHeight = 26.sp,
-    letterSpacing = (-0.1).sp
+    letterSpacing = (-0.1).sp,
+    lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
 )
+
+private const val INSERT_MARKER_TAG = "insert_marker"
 
 private data class InsertSegment(
     val text: String,

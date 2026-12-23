@@ -689,7 +689,9 @@ class LeaderboardRepository(
 
         internal fun documentToEntry(
             doc: DocumentSnapshot,
-            expectedStudyWeekId: String? = null
+            expectedStudyWeekId: String? = null,
+            nowMillis: Long = System.currentTimeMillis(),
+            timeZone: TimeZone = TimeZone.getDefault()
         ): LeaderboardEntry? {
             if (!doc.exists()) return null
             val docUid = doc.getString("uid")?.trim().takeUnless { it.isNullOrEmpty() } ?: doc.id
@@ -713,12 +715,22 @@ class LeaderboardRepository(
                 rawWeeklyCookies
             }
             val totalCookies = ((doc.get("totalCookies") as? Number)?.toInt() ?: 0).coerceAtLeast(0)
-            val streakDays = ((doc.get("streakDays") as? Number)?.toInt() ?: 0).coerceAtLeast(0)
+            val rawStreakDays = ((doc.get("streakDays") as? Number)?.toInt() ?: 0).coerceAtLeast(0)
             val bunnyStage = ((doc.get("bunnyStage") as? Number)?.toInt() ?: 1).coerceIn(1, 5)
             val updatedAt = when (val raw = doc.get("updatedAt")) {
                 is Number -> raw.toLong().coerceAtLeast(0L)
                 is Timestamp -> raw.toDate().time.coerceAtLeast(0L)
                 else -> 0L
+            }
+            val streakDays = if (
+                rawStreakDays > 0 &&
+                updatedAt > 0L &&
+                LocalDayUtil.studyDayEpochDay(updatedAt, timeZone) <
+                LocalDayUtil.studyDayEpochDay(nowMillis, timeZone) - 1L
+            ) {
+                0
+            } else {
+                rawStreakDays
             }
 
             return LeaderboardEntry(

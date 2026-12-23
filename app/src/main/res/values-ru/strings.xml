@@ -755,4 +755,14 @@
     <string name="exam_subtype_attitude">Позиция автора</string>
     <string name="exam_subtype_purpose">Цель текста</string>
     <string name="exam_subtype_other">Чтение</string>
+    <string name="home_menu_queue">Очередь</string>
+    <string name="cookie_jar_stage_preview">Просмотр</string>
+    <string name="exam_omr_flagged">Флажок</string>
+    <string name="exam_booklet_subtitle">읽기 · Чтение</string>
+    <string name="exam_booklet_action_continue">Продолжить →</string>
+    <string name="exam_booklet_action_start">Начать →</string>
+    <string name="exam_booklet_action_review">Разбор →</string>
+    <string name="exam_placeholder_title">제83회</string>
+    <string name="exam_placeholder_subtitle">읽기 · Скоро</string>
+    <string name="exam_placeholder_pill">Архив</string>
 </resources>

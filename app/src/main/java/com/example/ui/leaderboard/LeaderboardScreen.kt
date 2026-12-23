@@ -209,9 +209,17 @@ fun LeaderboardScreen(
     val currentUid = uiState.currentUser?.uid
     val selectedTab = uiState.selectedTab
 
-    val rowModels = remember(entries, selectedTab, currentUid, appLanguage, resources) {
+    val ownStreakDays = uiState.localSummary.currentStreakDays.coerceAtLeast(0)
+    val rowModels = remember(entries, selectedTab, currentUid, ownStreakDays, appLanguage, resources) {
+        val syncedEntries = if (currentUid != null) {
+            entries.map { entry ->
+                if (entry.uid == currentUid) entry.copy(streakDays = ownStreakDays) else entry
+            }
+        } else {
+            entries
+        }
         buildLeaderboardRowModels(
-            entries = entries,
+            entries = syncedEntries,
             selectedTab = selectedTab,
             currentUid = currentUid,
             resources = resources
@@ -219,10 +227,10 @@ fun LeaderboardScreen(
     }
 
     val ownOutsideEntry = if (currentUid != null && board.ownRank == null) board.ownEntry else null
-    val ownOutsideRow = remember(ownOutsideEntry, selectedTab, appLanguage, resources) {
+    val ownOutsideRow = remember(ownOutsideEntry, selectedTab, ownStreakDays, appLanguage, resources) {
         ownOutsideEntry?.let { entry ->
             buildOutsideTop30RowModel(
-                entry = entry,
+                entry = entry.copy(streakDays = ownStreakDays),
                 selectedTab = selectedTab,
                 resources = resources
             )

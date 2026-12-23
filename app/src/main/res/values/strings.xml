@@ -713,4 +713,14 @@
     <string name="exam_subtype_attitude">Author attitude</string>
     <string name="exam_subtype_purpose">Writing purpose</string>
     <string name="exam_subtype_other">Reading</string>
+    <string name="home_menu_queue">Queue</string>
+    <string name="cookie_jar_stage_preview">Preview</string>
+    <string name="exam_omr_flagged">Flagged</string>
+    <string name="exam_booklet_subtitle">읽기 · Reading</string>
+    <string name="exam_booklet_action_continue">Continue →</string>
+    <string name="exam_booklet_action_start">Start →</string>
+    <string name="exam_booklet_action_review">Review →</string>
+    <string name="exam_placeholder_title">제83회</string>
+    <string name="exam_placeholder_subtitle">읽기 · Soon</string>
+    <string name="exam_placeholder_pill">Soon</string>
 </resources>

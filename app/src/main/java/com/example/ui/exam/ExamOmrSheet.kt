@@ -127,17 +127,18 @@ fun ExamOmrSheetOverlay(
                 }
             }
 
-            // Legend row
+            // Legend row (Answered, Current, Unanswered, Flagged)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OmrLegendItem(color = palette.gold, outlined = false, label = stringResource(R.string.exam_omr_answered), palette = palette)
                 OmrLegendItem(color = Color.Transparent, outlined = true, label = stringResource(R.string.exam_omr_current), palette = palette)
                 OmrLegendItem(color = palette.card, outlined = false, label = stringResource(R.string.exam_omr_unanswered), palette = palette)
+                OmrLegendFlaggedItem(label = stringResource(R.string.exam_omr_flagged), palette = palette)
             }
 
             ReedDivider(color = palette.border, thickness = 1.dp)
@@ -268,7 +269,42 @@ private fun OmrLegendItem(
         ReedText(
             text = label,
             style = ReedTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = palette.muted
+            color = palette.muted,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun OmrLegendFlaggedItem(
+    label: String,
+    palette: ExamPalette
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(palette.card)
+                .border(1.dp, palette.borderStrong, RoundedCornerShape(3.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(1.5.dp)
+                    .size(4.5.dp)
+                    .clip(CircleShape)
+                    .background(palette.gold)
+            )
+        }
+        ReedText(
+            text = label,
+            style = ReedTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = palette.muted,
+            maxLines = 1
         )
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -124,7 +126,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.domain.model.ExamManifestEntry
 import com.example.domain.model.ExamMode
 import com.example.domain.model.ExamPersistenceState
-import com.example.ui.exam.ArchivalExamCard
+import com.example.ui.exam.ExamBookletGridRow
 import com.example.ui.exam.ExamModeSheetOverlay
 import com.example.data.remote.firebase.GlobalAnnouncementConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
@@ -213,12 +215,11 @@ fun HomeScreen(
     val selectedExamEntry = remember(selectedExamId, examManifest) {
         selectedExamId?.let { id -> examManifest.firstOrNull { it.examId == id } }
     }
-    val hasExamDot = remember(examManifest, examPersistenceState) {
-        examManifest.isNotEmpty() && (
-            examPersistenceState.draftsByExamId.isNotEmpty() ||
-                examManifest.any { examPersistenceState.attemptsByExamId[it.examId].isNullOrEmpty() }
-            )
+    var lastSelectedExamEntry by remember { mutableStateOf<ExamManifestEntry?>(null) }
+    if (selectedExamEntry != null && selectedExamEntry != lastSelectedExamEntry) {
+        lastSelectedExamEntry = selectedExamEntry
     }
+    val hasExamDot = false
 
     BackHandler(enabled = selectedExamEntry != null) {
         selectedExamId = null
@@ -445,10 +446,20 @@ fun HomeScreen(
         BottomRightFloatingMenu(
             expanded = isMenuExpanded,
             reducedMotion = reducedMotion,
+            unreadQueueCount = successState?.unreadQueueCount ?: 0,
             onToggle = { isMenuExpanded = !isMenuExpanded },
             onCreateClick = {
                 isMenuExpanded = false
                 onCreateClick()
+            },
+            onQueueClick = {
+                isMenuExpanded = false
+                val nextId = successState?.nextQueuedReading?.id
+                if (nextId != null) {
+                    onOpenQueuedArticle(nextId)
+                } else {
+                    onCreateClick()
+                }
             },
             onSavedClick = {
                 isMenuExpanded = false
@@ -488,28 +499,35 @@ fun HomeScreen(
             )
         }
 
-        if (selectedExamEntry != null) {
-            ExamModeSheetOverlay(
-                entry = selectedExamEntry,
-                draft = examPersistenceState.draftsByExamId[selectedExamEntry.examId],
-                attempts = examPersistenceState.attemptsFor(selectedExamEntry.examId),
-                onStartTimedExam = { restart ->
-                    val id = selectedExamEntry.examId
-                    selectedExamId = null
-                    onStartExam(id, ExamMode.TIMED_EXAM, restart)
-                },
-                onStartFreeReview = { restart ->
-                    val id = selectedExamEntry.examId
-                    selectedExamId = null
-                    onStartExam(id, ExamMode.FREE_REVIEW, restart)
-                },
-                onOpenAttempt = { attempt ->
-                    val id = selectedExamEntry.examId
-                    selectedExamId = null
-                    onOpenExamAttempt(id, attempt.attemptId)
-                },
-                onDismiss = { selectedExamId = null }
-            )
+        AnimatedVisibility(
+            visible = selectedExamEntry != null,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 12 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 12 }
+        ) {
+            val sheetEntry = selectedExamEntry ?: lastSelectedExamEntry
+            if (sheetEntry != null) {
+                ExamModeSheetOverlay(
+                    entry = sheetEntry,
+                    draft = examPersistenceState.draftsByExamId[sheetEntry.examId],
+                    attempts = examPersistenceState.attemptsFor(sheetEntry.examId),
+                    onStartTimedExam = { restart ->
+                        val id = sheetEntry.examId
+                        selectedExamId = null
+                        onStartExam(id, ExamMode.TIMED_EXAM, restart)
+                    },
+                    onStartFreeReview = { restart ->
+                        val id = sheetEntry.examId
+                        selectedExamId = null
+                        onStartExam(id, ExamMode.FREE_REVIEW, restart)
+                    },
+                    onOpenAttempt = { attempt ->
+                        val id = sheetEntry.examId
+                        selectedExamId = null
+                        onOpenExamAttempt(id, attempt.attemptId)
+                    },
+                    onDismiss = { selectedExamId = null }
+                )
+            }
         }
     }
 }
@@ -637,16 +655,15 @@ private fun SplitEditorialHomeLayout(
                                 )
                             }
                         } else {
-                            items(
-                                items = examManifest,
-                                key = { it.examId },
-                                contentType = { "exam_card" }
-                            ) { entry ->
-                                ArchivalExamCard(
-                                    entry = entry,
-                                    draft = examPersistenceState.draftsByExamId[entry.examId],
-                                    bestAttempt = examPersistenceState.bestAttempt(entry.examId),
-                                    onClick = { onExamCardClick(entry) }
+                            item(
+                                key = "exams_booklet_grid",
+                                contentType = "exam_grid"
+                            ) {
+                                ExamBookletGridRow(
+                                    entries = examManifest,
+                                    draftsByExamId = examPersistenceState.draftsByExamId,
+                                    bestAttemptFor = examPersistenceState::bestAttempt,
+                                    onExamClick = onExamCardClick
                                 )
                             }
                         }
@@ -808,22 +825,21 @@ private fun CompactHomeLayout(
                     }
                 }
             } else {
-                items(
-                    items = examManifest,
-                    key = { it.examId },
-                    contentType = { "exam_card" }
-                ) { entry ->
+                item(
+                    key = "compact_exams_booklet_grid",
+                    contentType = "exam_grid"
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(WarmEditorialColors.SheetIvory)
                             .padding(horizontal = 20.dp, vertical = 6.dp)
                     ) {
-                        ArchivalExamCard(
-                            entry = entry,
-                            draft = examPersistenceState.draftsByExamId[entry.examId],
-                            bestAttempt = examPersistenceState.bestAttempt(entry.examId),
-                            onClick = { onExamCardClick(entry) }
+                        ExamBookletGridRow(
+                            entries = examManifest,
+                            draftsByExamId = examPersistenceState.draftsByExamId,
+                            bestAttemptFor = examPersistenceState::bestAttempt,
+                            onExamClick = onExamCardClick
                         )
                     }
                 }
@@ -1934,7 +1950,7 @@ private fun HistorySheetHeader(
     val locale = LocalConfiguration.current.locales.let {
         if (it.isEmpty) Locale.getDefault() else it[0]
     }
-    val goldAccent = Color(0xFFC89D54)
+    val tabIndicatorColor = if (ReedTheme.colors.isDark) Color(0xFFE8E0CC) else Color(0xFF2B2118)
 
     Row(
         modifier = Modifier
@@ -1956,15 +1972,15 @@ private fun HistorySheetHeader(
                 label = stringResource(R.string.home_history_title),
                 selected = activeTab == HomeSheetTab.HISTORY,
                 showGoldDot = false,
-                goldColor = goldAccent,
+                goldColor = tabIndicatorColor,
                 onClick = { onTabSelected(HomeSheetTab.HISTORY) },
                 testTag = "home_tab_history"
             )
             SheetTabItem(
                 label = stringResource(R.string.home_tests_tab_title),
                 selected = activeTab == HomeSheetTab.TESTS,
-                showGoldDot = hasExamDot,
-                goldColor = goldAccent,
+                showGoldDot = false,
+                goldColor = tabIndicatorColor,
                 onClick = { onTabSelected(HomeSheetTab.TESTS) },
                 testTag = "home_tab_tests"
             )
@@ -2368,8 +2384,10 @@ private fun EmptyHistoryPlaceholder(
 private fun BottomRightFloatingMenu(
     expanded: Boolean,
     reducedMotion: Boolean,
+    unreadQueueCount: Int,
     onToggle: () -> Unit,
     onCreateClick: () -> Unit,
+    onQueueClick: () -> Unit,
     onSavedClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -2388,7 +2406,9 @@ private fun BottomRightFloatingMenu(
     ) {
         if (expanded) {
             FloatingMenuOptionsColumn(
+                unreadQueueCount = unreadQueueCount,
                 onCreateClick = onCreateClick,
+                onQueueClick = onQueueClick,
                 onSavedClick = onSavedClick,
                 onHistoryClick = onHistoryClick,
                 onSettingsClick = onSettingsClick
@@ -2438,7 +2458,9 @@ private fun BottomRightFloatingMenu(
 
 @Composable
 private fun FloatingMenuOptionsColumn(
+    unreadQueueCount: Int,
     onCreateClick: () -> Unit,
+    onQueueClick: () -> Unit,
     onSavedClick: () -> Unit,
     onHistoryClick: () -> Unit,
     onSettingsClick: () -> Unit
@@ -2451,8 +2473,16 @@ private fun FloatingMenuOptionsColumn(
             label = stringResource(R.string.home_menu_create),
             icon = Icons.Default.Edit,
             onClick = onCreateClick,
-            staggerIndex = 3,
+            staggerIndex = 4,
             testTag = "menu_option_create"
+        )
+        FloatingMenuOption(
+            label = stringResource(R.string.home_menu_queue),
+            icon = ReedIcons.Schedule,
+            onClick = onQueueClick,
+            badgeCount = unreadQueueCount,
+            staggerIndex = 3,
+            testTag = "menu_option_queue"
         )
         FloatingMenuOption(
             label = stringResource(R.string.home_menu_saved),
@@ -2496,6 +2526,7 @@ private fun FloatingMenuOption(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    badgeCount: Int = 0,
     showFestiveAccent: Boolean = false,
     staggerIndex: Int = 0,
     testTag: String
@@ -2542,6 +2573,26 @@ private fun FloatingMenuOption(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (badgeCount > 0) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(WarmEditorialColors.InkBlack)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .testTag("${testTag}_badge")
+                ) {
+                    ReedText(
+                        text = badgeCount.toString(),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = WarmEditorialColors.OnInkBlack,
+                        maxLines = 1
+                    )
+                }
+            }
             ReedText(
                 text = label,
                 style = ReedTheme.typography.labelLarge.copy(

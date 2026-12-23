@@ -1,6 +1,14 @@
 package com.example.ui.exam
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +21,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,7 +167,11 @@ fun ExamSessionScreen(
                     }
                 )
 
-                if (state.showOmrSheet) {
+                AnimatedVisibility(
+                    visible = state.showOmrSheet,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 12 },
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 12 }
+                ) {
                     ExamOmrSheetOverlay(
                         totalQuestions = state.exam.questions.size,
                         currentIndex = state.currentIndex,
@@ -170,7 +184,11 @@ fun ExamSessionScreen(
                     )
                 }
 
-                if (state.showExitDialog) {
+                AnimatedVisibility(
+                    visible = state.showExitDialog,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 20 },
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 20 }
+                ) {
                     ExamExitConfirmDialog(
                         palette = palette,
                         onSaveAndExit = {
@@ -208,7 +226,6 @@ private fun ExamSessionContent(
     val selectedOption = state.answers[question.number]
     val isFlagged = state.flaggedQuestions.contains(question.number)
     val isFreeReview = state.mode == ExamMode.FREE_REVIEW
-    val showReviewFeedback = isFreeReview && selectedOption != null
     val isLowTime = state.mode == ExamMode.TIMED_EXAM && state.remainingSeconds < 600
     val shortTitle = remember(state.exam.titleKo) {
         state.exam.titleKo.replace("TOPIK II ", "")
@@ -371,7 +388,7 @@ private fun ExamSessionContent(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -415,7 +432,8 @@ private fun ExamSessionContent(
                         text = instruction,
                         style = ReedTheme.typography.bodySmall.copy(
                             fontSize = 13.sp,
-                            lineHeight = 19.sp
+                            lineHeight = 19.sp,
+                            lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
                         ),
                         color = palette.muted
                     )
@@ -434,46 +452,57 @@ private fun ExamSessionContent(
                     }
                 }
 
-                // Question-specific Korean prompt (for paired/triple passages)
-                if (!question.promptKo.isNullOrBlank()) {
-                    ReedText(
-                        text = "${question.number}. ${question.promptKo}",
-                        style = ReedTheme.typography.titleSmall.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = palette.ink,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
+                // Subtle 120ms crossfade for question prompt, options, and explanation
+                AnimatedContent(
+                    targetState = question,
+                    transitionSpec = {
+                        fadeIn(tween(120)) togetherWith fadeOut(tween(120))
+                    },
+                    label = "exam_question_crossfade"
+                ) { targetQuestion ->
+                    val targetSelected = state.answers[targetQuestion.number]
+                    val targetShowFeedback = isFreeReview && targetSelected != null
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (!targetQuestion.promptKo.isNullOrBlank()) {
+                            ReedText(
+                                text = "${targetQuestion.number}. ${targetQuestion.promptKo}",
+                                style = ReedTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
+                                ),
+                                color = palette.ink,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
 
-                // Answer options honoring optionsLayout
-                ExamOptionsSection(
-                    question = question,
-                    selectedIndex = selectedOption,
-                    showFeedback = showReviewFeedback,
-                    palette = palette,
-                    onSelectOption = { idx -> onSelectAnswer(question.number, idx) }
-                )
+                        ExamOptionsSection(
+                            question = targetQuestion,
+                            selectedIndex = targetSelected,
+                            showFeedback = targetShowFeedback,
+                            palette = palette,
+                            onSelectOption = { idx -> onSelectAnswer(targetQuestion.number, idx) }
+                        )
 
-                // Instant explanation in Free Review mode
-                if (showReviewFeedback) {
-                    val isCorrect = selectedOption == question.correctIndex
-                    val explanation = if (isRussian) {
-                        question.explanationRu.ifBlank { question.explanationEn }
-                    } else {
-                        question.explanationEn.ifBlank { question.explanationRu }
+                        if (targetShowFeedback) {
+                            val isCorrect = targetSelected == targetQuestion.correctIndex
+                            val explanation = if (isRussian) {
+                                targetQuestion.explanationRu.ifBlank { targetQuestion.explanationEn }
+                            } else {
+                                targetQuestion.explanationEn.ifBlank { targetQuestion.explanationRu }
+                            }
+                            ExamExplanationCard(
+                                isCorrect = isCorrect,
+                                correctBadge = examCircledNumber(targetQuestion.correctIndex),
+                                explanation = explanation,
+                                palette = palette
+                            )
+                        }
                     }
-                    ExamExplanationCard(
-                        isCorrect = isCorrect,
-                        correctBadge = examCircledNumber(question.correctIndex),
-                        explanation = explanation,
-                        palette = palette
-                    )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(28.dp))
             }
         }
 
@@ -509,8 +538,10 @@ private fun ExamSessionContent(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 16.dp)
                         ) {
                             ReedIcon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -532,12 +563,12 @@ private fun ExamSessionContent(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .reedMinTouchTarget()
+                            .height(48.dp)
                             .clip(CircleShape)
                             .background(palette.card)
                             .border(1.dp, palette.border, CircleShape)
                             .clickable(role = Role.Button, onClick = onOpenOmr)
-                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp)
                             .testTag("exam_dock_omr_pill")
                     ) {
                         ReedText(
@@ -562,7 +593,7 @@ private fun ExamSessionContent(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                         ) {
                             ReedText(
                                 text = if (isLast) {
@@ -816,7 +847,8 @@ private fun ExamOptionCard(
                     style = ReedTheme.typography.bodyMedium.copy(
                         fontSize = 14.5.sp,
                         lineHeight = 21.sp,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
                     ),
                     color = palette.ink,
                     modifier = Modifier.weight(1f)

@@ -2,7 +2,6 @@ package com.example.ui.cookies
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -106,9 +105,9 @@ fun BunnysCookieJarScreen(
         viewModel.refreshStaleStats()
     }
 
-    var hasSettledEntry by remember { mutableStateOf(reducedMotion) }
     var hasInitializedRing by remember { mutableStateOf(false) }
     var displayedStageIndex by remember { mutableIntStateOf(summary.stage.index) }
+    var previewStageIndex by remember { mutableStateOf<Int?>(null) }
     var ringTargetProgress by remember {
         mutableFloatStateOf(if (reducedMotion) summary.stageProgress.coerceIn(0f, 1f) else 0f)
     }
@@ -140,7 +139,6 @@ fun BunnysCookieJarScreen(
                         displayedStageIndex = initialStageIndex
                         hasInitializedRing = true
                         if (reducedMotion) {
-                            hasSettledEntry = true
                             ringSnapInstant = true
                             ringTargetProgress = initialProgress
                             delay(16L)
@@ -149,7 +147,6 @@ fun BunnysCookieJarScreen(
                             ringSnapInstant = true
                             ringTargetProgress = 0f
                             delay(120L)
-                            hasSettledEntry = true
                             ringSnapInstant = false
                             ringTargetProgress = latestSummary.stageProgress.coerceIn(0f, 1f)
                         }
@@ -198,25 +195,8 @@ fun BunnysCookieJarScreen(
         label = "cookie_jar_hero_ring"
     )
 
-    val animatedTotalCookies by animateIntAsState(
-        targetValue = if (hasSettledEntry || reducedMotion) summary.totalCookies else 0,
-        animationSpec = if (reducedMotion) {
-            snap()
-        } else {
-            tween(durationMillis = 1200, easing = FastOutSmoothEasing)
-        },
-        label = "cookie_jar_total_cookies"
-    )
-
-    val animatedArticlesRead by animateIntAsState(
-        targetValue = if (hasSettledEntry || reducedMotion) summary.articlesReadCount else 0,
-        animationSpec = if (reducedMotion) {
-            snap()
-        } else {
-            tween(durationMillis = 1200, easing = FastOutSmoothEasing)
-        },
-        label = "cookie_jar_articles_read"
-    )
+    val displayedTotalCookies = summary.totalCookies
+    val displayedArticlesRead = summary.articlesReadCount
 
     BackHandler(onBack = onBackClick)
 
@@ -259,8 +239,9 @@ fun BunnysCookieJarScreen(
                     .padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val displayedStage = remember(displayedStageIndex, summary.stage) {
-                    RabbitGrowthStage.entries.firstOrNull { it.index == displayedStageIndex }
+                val effectiveStageIndex = previewStageIndex ?: displayedStageIndex
+                val displayedStage = remember(effectiveStageIndex, summary.stage) {
+                    RabbitGrowthStage.entries.firstOrNull { it.index == effectiveStageIndex }
                         ?: summary.stage
                 }
                 CookieJarHeroSection(
@@ -311,14 +292,22 @@ fun BunnysCookieJarScreen(
                 CookieJarStatsGrid(
                     summary = summary,
                     language = language,
-                    displayedTotalCookies = animatedTotalCookies,
-                    displayedArticlesRead = animatedArticlesRead
+                    displayedTotalCookies = displayedTotalCookies,
+                    displayedArticlesRead = displayedArticlesRead
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 StageLadderSection(
-                    activeStage = displayedStage
+                    realActiveStage = summary.stage,
+                    previewStageIndex = previewStageIndex,
+                    onStageClick = { stage ->
+                        previewStageIndex = if (stage.index == summary.stage.index || stage.index == previewStageIndex) {
+                            null
+                        } else {
+                            stage.index
+                        }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -697,7 +686,9 @@ private fun StatTile(
 
 @Composable
 private fun StageLadderSection(
-    activeStage: RabbitGrowthStage
+    realActiveStage: RabbitGrowthStage,
+    previewStageIndex: Int?,
+    onStageClick: (RabbitGrowthStage) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -717,21 +708,23 @@ private fun StageLadderSection(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             RabbitGrowthStage.entries.forEach { stage ->
-                val isCompleted = stage.index < activeStage.index
-                val isActive = stage.index == activeStage.index
+                val isCompleted = stage.index < realActiveStage.index
+                val isRealActive = stage.index == realActiveStage.index
+                val isPreviewing = previewStageIndex == stage.index && !isRealActive
                 val thresholdText = stageThresholdText(stage)
                 val border = when {
-                    isActive -> BorderStroke(1.5.dp, ReedTheme.colors.accentDark)
+                    isRealActive || isPreviewing -> BorderStroke(1.5.dp, ReedTheme.colors.accentDark)
                     isCompleted -> BorderStroke(1.dp, ReedTheme.colors.cardBorder)
                     else -> BorderStroke(1.dp, ReedTheme.colors.borderSubtle)
                 }
                 val surfaceColor = when {
-                    isActive -> ReedTheme.colors.surfaceSoft
+                    isRealActive || isPreviewing -> ReedTheme.colors.surfaceSoft
                     isCompleted -> ReedTheme.colors.surface
                     else -> ReedTheme.colors.background
                 }
 
                 ReedSurface(
+                    onClick = { onStageClick(stage) },
                     shape = RoundedCornerShape(14.dp),
                     color = surfaceColor,
                     border = border,
@@ -756,7 +749,8 @@ private fun StageLadderSection(
                                     .size(26.dp)
                                     .background(
                                         color = when {
-                                            isActive || isCompleted -> ReedTheme.colors.accentDark
+                                            isRealActive || isCompleted -> ReedTheme.colors.accentDark
+                                            isPreviewing -> ReedTheme.colors.surface
                                             else -> ReedTheme.colors.surface
                                         },
                                         shape = CircleShape
@@ -775,7 +769,7 @@ private fun StageLadderSection(
                                         style = ReedTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = if (isActive) {
+                                        color = if (isRealActive) {
                                             ReedTheme.colors.onAccentDark
                                         } else {
                                             ReedTheme.colors.textSecondary
@@ -790,9 +784,9 @@ private fun StageLadderSection(
                                 ReedText(
                                     text = stringResource(stageNameRes(stage)),
                                     style = ReedTheme.typography.titleSmall.copy(
-                                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
+                                        fontWeight = if (isRealActive || isPreviewing) FontWeight.Bold else FontWeight.SemiBold
                                     ),
-                                    color = if (isActive || isCompleted) {
+                                    color = if (isRealActive || isPreviewing || isCompleted) {
                                         ReedTheme.colors.textPrimary
                                     } else {
                                         ReedTheme.colors.textSecondary
@@ -810,11 +804,11 @@ private fun StageLadderSection(
                             }
                         }
 
-                        if (isActive || isCompleted) {
+                        if (isRealActive || isPreviewing || isCompleted) {
                             Spacer(modifier = Modifier.width(10.dp))
                         }
 
-                        if (isActive) {
+                        if (isRealActive) {
                             ReedSurface(
                                 shape = CircleShape,
                                 color = ReedTheme.colors.accentDark
@@ -825,6 +819,21 @@ private fun StageLadderSection(
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = ReedTheme.colors.onAccentDark,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else if (isPreviewing) {
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = ReedTheme.colors.surface,
+                                border = BorderStroke(1.dp, ReedTheme.colors.accentDark)
+                            ) {
+                                ReedText(
+                                    text = stringResource(R.string.cookie_jar_stage_preview),
+                                    style = ReedTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = ReedTheme.colors.textPrimary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
