@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -137,7 +136,28 @@ fun SettingsScreen(
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
     }
     var showPermissionDeniedHint by remember { mutableStateOf(false) }
-    var showTimePickerDialog by remember { mutableStateOf(false) }
+    var timePickerMode by remember { mutableStateOf<Int?>(null) } // 0 = start, 1 = end
+    var triedRuntimePromptFromButton by remember { mutableStateOf(false) }
+
+    val openSystemNotificationSettings: () -> Unit = {
+        val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            detailsIntent
+        }
+        runCatching {
+            context.startActivity(notificationIntent)
+        }.onFailure {
+            runCatching { context.startActivity(detailsIntent) }
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -166,13 +186,17 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        hasNotificationPermission = granted
-        if (granted) {
+        hasNotificationPermission = granted && NotificationHelper.areSystemNotificationsEnabled(context)
+        if (hasNotificationPermission) {
             showPermissionDeniedHint = false
+            triedRuntimePromptFromButton = false
             viewModel.setNotificationsEnabled(true)
         } else {
             showPermissionDeniedHint = true
-            viewModel.setNotificationsEnabled(false)
+            if (triedRuntimePromptFromButton) {
+                triedRuntimePromptFromButton = false
+                openSystemNotificationSettings()
+            }
         }
     }
 
@@ -181,6 +205,7 @@ fun SettingsScreen(
         hasNotificationPermission = grantedNow
         if (grantedNow) {
             showPermissionDeniedHint = false
+            viewModel.syncReminders()
         }
     }
 
@@ -191,11 +216,12 @@ fun SettingsScreen(
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !NotificationHelper.hasRuntimeNotificationPermission(context)
         ) {
+            triedRuntimePromptFromButton = false
+            viewModel.markNotificationPermissionRequested()
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else if (!NotificationHelper.areSystemNotificationsEnabled(context)) {
             hasNotificationPermission = false
             showPermissionDeniedHint = true
-            viewModel.setNotificationsEnabled(false)
         } else {
             hasNotificationPermission = true
             showPermissionDeniedHint = false
@@ -206,12 +232,12 @@ fun SettingsScreen(
     val is24HourFormat = DateFormat.is24HourFormat(context)
     val amFallback = stringResource(R.string.settings_time_am)
     val pmFallback = stringResource(R.string.settings_time_pm)
-    val formattedReminderTime = remember(reminderPrefs.hour, reminderPrefs.minute, appLanguage, is24HourFormat, amFallback, pmFallback) {
+    val formatClock: (Int, Int) -> String = { hour24Raw, minuteRaw ->
+        val hour24 = hour24Raw.coerceIn(0, 23)
+        val minute = minuteRaw.coerceIn(0, 59)
         if (is24HourFormat) {
-            String.format(Locale.US, "%02d:%02d", reminderPrefs.hour.coerceIn(0, 23), reminderPrefs.minute.coerceIn(0, 59))
+            String.format(Locale.US, "%02d:%02d", hour24, minute)
         } else {
-            val hour24 = reminderPrefs.hour.coerceIn(0, 23)
-            val minute = reminderPrefs.minute.coerceIn(0, 59)
             val displayHour = when (val h = hour24 % 12) {
                 0 -> 12
                 else -> h
@@ -221,6 +247,13 @@ fun SettingsScreen(
             String.format(Locale.US, "%d:%02d %s", displayHour, minute, suffix)
         }
     }
+    val formattedStartTime = remember(reminderPrefs.windowStartHour, reminderPrefs.windowStartMinute, appLanguage, is24HourFormat, amFallback, pmFallback) {
+        formatClock(reminderPrefs.windowStartHour, reminderPrefs.windowStartMinute)
+    }
+    val formattedEndTime = remember(reminderPrefs.windowEndHour, reminderPrefs.windowEndMinute, appLanguage, is24HourFormat, amFallback, pmFallback) {
+        formatClock(reminderPrefs.windowEndHour, reminderPrefs.windowEndMinute)
+    }
+    val formattedWindowRange = "$formattedStartTime – $formattedEndTime"
 
     BackHandler {
         if (backupUiState.pendingRestorePayload != null) {
@@ -810,23 +843,16 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         val reminderStatusText = when {
-                            !reminderPrefs.enabled && !showPermissionDeniedHint ->
+                            !reminderPrefs.enabled ->
                                 stringResource(R.string.settings_daily_reminders_off)
                             !hasNotificationPermission ->
                                 stringResource(R.string.settings_daily_reminders_permission_required)
-                            reminderPrefs.isPausedDueToInactivity ->
-                                stringResource(R.string.settings_daily_reminders_paused)
-                            reminderPrefs.ignoredCount > 0 -> {
-                                val intervalDays = ReminderPolicy.currentIntervalDays(reminderPrefs.ignoredCount)
-                                pluralStringResource(
-                                    R.plurals.settings_daily_reminders_backoff,
-                                    intervalDays,
-                                    intervalDays,
-                                    formattedReminderTime
-                                )
-                            }
                             else ->
-                                stringResource(R.string.settings_daily_reminders_active, formattedReminderTime)
+                                stringResource(
+                                    R.string.settings_daily_reminders_active,
+                                    ReminderPolicy.normalizeFrequency(reminderPrefs.frequencyPerDay),
+                                    formattedWindowRange
+                                )
                         }
                         ReedText(
                             text = reminderStatusText,
@@ -837,7 +863,7 @@ fun SettingsScreen(
                     }
 
                     ReedSwitch(
-                        checked = reminderPrefs.enabled && hasNotificationPermission,
+                        checked = reminderPrefs.enabled,
                         onCheckedChange = toggleNotifications,
                         checkedThumbColor = ReedTheme.colors.onAccentDark,
                         checkedTrackColor = ReedTheme.colors.accentDark,
@@ -849,7 +875,7 @@ fun SettingsScreen(
                     )
                 }
 
-                if (showPermissionDeniedHint || (reminderPrefs.enabled && !hasNotificationPermission)) {
+                if (!hasNotificationPermission || showPermissionDeniedHint) {
                     ReedDivider(
                         color = ReedTheme.colors.cardBorder,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -864,24 +890,17 @@ fun SettingsScreen(
                             style = ReedTheme.typography.bodySmall,
                             color = ReedTheme.colors.textSecondary
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         ReedTextButton(
                             onClick = {
-                                val detailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !NotificationHelper.hasRuntimeNotificationPermission(context)
+                                ) {
+                                    triedRuntimePromptFromButton = true
+                                    viewModel.markNotificationPermissionRequested()
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
-                                    detailsIntent
-                                }
-                                runCatching {
-                                    context.startActivity(notificationIntent)
-                                }.onFailure {
-                                    runCatching { context.startActivity(detailsIntent) }
+                                    openSystemNotificationSettings()
                                 }
                             },
                             modifier = Modifier
@@ -904,63 +923,191 @@ fun SettingsScreen(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                Row(
+                // Frequency selector row: 1 / 3 / 5 / 7 per day
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .reedMinTouchTarget()
-                        .clickable { showTimePickerDialog = true }
                         .padding(horizontal = 16.dp, vertical = 14.dp)
-                        .testTag("notification_time_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ReedIcon(
-                            imageVector = ReedIcons.Schedule,
-                            contentDescription = null,
-                            tint = ReedTheme.colors.textSecondary,
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .size(20.dp)
+                        ReedText(
+                            text = stringResource(R.string.settings_reminder_frequency_title),
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = ReedTheme.colors.textPrimary
                         )
-                        Column {
-                            ReedText(
-                                text = stringResource(R.string.settings_reminder_time_title),
-                                style = ReedTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
+                        ReedText(
+                            text = stringResource(R.string.settings_reminder_frequency_unit),
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val activeFreq = ReminderPolicy.normalizeFrequency(reminderPrefs.frequencyPerDay)
+                        ReminderPolicy.ALLOWED_FREQUENCIES.forEach { freq ->
+                            val selected = activeFreq == freq
+                            ReedSurface(
+                                onClick = { viewModel.setReminderFrequency(freq) },
+                                shape = CircleShape,
+                                color = if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.background,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.cardBorder
                                 ),
-                                color = ReedTheme.colors.textPrimary
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reminder_frequency_pill_$freq")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp)
+                                ) {
+                                    ReedText(
+                                        text = freq.toString(),
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = if (selected) {
+                                            ReedTheme.colors.onAccentDark
+                                        } else {
+                                            ReedTheme.colors.textPrimary
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ReedDivider(
+                    color = ReedTheme.colors.cardBorder,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                // Active window row: 09:30 – 21:30
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { timePickerMode = 0 }
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .testTag("notification_time_row")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ReedIcon(
+                                imageVector = ReedIcons.Schedule,
+                                contentDescription = null,
+                                tint = ReedTheme.colors.textSecondary,
+                                modifier = Modifier
+                                    .padding(end = 12.dp)
+                                    .size(20.dp)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Column {
+                                ReedText(
+                                    text = stringResource(R.string.settings_reminder_window_title),
+                                    style = ReedTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = ReedTheme.colors.textPrimary
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                ReedText(
+                                    text = stringResource(R.string.settings_reminder_window_subtitle),
+                                    style = ReedTheme.typography.bodySmall,
+                                    color = ReedTheme.colors.textSecondary
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ReedSurface(
+                                onClick = { timePickerMode = 0 },
+                                shape = CircleShape,
+                                color = ReedTheme.colors.background,
+                                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notification_window_start_btn")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    ReedText(
+                                        text = formattedStartTime,
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = ReedTheme.colors.textPrimary,
+                                        modifier = Modifier.testTag("notification_time_value")
+                                    )
+                                }
+                            }
                             ReedText(
-                                text = stringResource(R.string.settings_reminder_time_subtitle),
-                                style = ReedTheme.typography.bodySmall,
+                                text = "–",
+                                style = ReedTheme.typography.bodyMedium,
                                 color = ReedTheme.colors.textSecondary
                             )
+                            ReedSurface(
+                                onClick = { timePickerMode = 1 },
+                                shape = CircleShape,
+                                color = ReedTheme.colors.background,
+                                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notification_window_end_btn")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    ReedText(
+                                        text = formattedEndTime,
+                                        style = ReedTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = ReedTheme.colors.textPrimary
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    ReedSurface(
-                        shape = CircleShape,
-                        color = ReedTheme.colors.background,
-                        border = BorderStroke(1.dp, ReedTheme.colors.cardBorder)
-                    ) {
-                        ReedText(
-                            text = formattedReminderTime,
-                            style = ReedTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = ReedTheme.colors.textPrimary,
-                            modifier = Modifier
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .testTag("notification_time_value")
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ReedText(
+                        text = stringResource(R.string.settings_reminder_autostop_note),
+                        style = ReedTheme.typography.bodySmall,
+                        color = ReedTheme.colors.textSecondary,
+                        modifier = Modifier.testTag("reminder_autostop_note")
+                    )
                 }
             }
 
@@ -1278,20 +1425,24 @@ fun SettingsScreen(
     }
     }
 
-    if (showTimePickerDialog) {
+    val activePickerMode = timePickerMode
+    if (activePickerMode != null) {
+        val isStartPicker = activePickerMode == 0
+        val initialHour = if (isStartPicker) reminderPrefs.windowStartHour else reminderPrefs.windowEndHour
+        val initialMinute = if (isStartPicker) reminderPrefs.windowStartMinute else reminderPrefs.windowEndMinute
         val is24Hour = DateFormat.is24HourFormat(context)
-        var selectedHour by remember(reminderPrefs.hour) {
-            mutableIntStateOf(reminderPrefs.hour.coerceIn(0, 23))
+        var selectedHour by remember(activePickerMode, initialHour) {
+            mutableIntStateOf(initialHour.coerceIn(0, 23))
         }
-        var selectedMinute by remember(reminderPrefs.minute) {
-            mutableIntStateOf(reminderPrefs.minute.coerceIn(0, 59))
+        var selectedMinute by remember(activePickerMode, initialMinute) {
+            mutableIntStateOf(initialMinute.coerceIn(0, 59))
         }
         val amPmLabels = remember(appLanguage) {
             DateFormatSymbols.getInstance(Locale.forLanguageTag(appLanguage.tag)).amPmStrings
         }
 
         Dialog(
-            onDismissRequest = { showTimePickerDialog = false },
+            onDismissRequest = { timePickerMode = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             ReedSurface(
@@ -1309,7 +1460,13 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     ReedText(
-                        text = stringResource(R.string.settings_time_picker_title),
+                        text = stringResource(
+                            if (isStartPicker) {
+                                R.string.settings_reminder_start_picker_title
+                            } else {
+                                R.string.settings_reminder_end_picker_title
+                            }
+                        ),
                         style = ReedTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -1407,7 +1564,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.End
                     ) {
                         ReedTextButton(
-                            onClick = { showTimePickerDialog = false },
+                            onClick = { timePickerMode = null },
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .reedMinTouchTarget()
@@ -1424,8 +1581,22 @@ fun SettingsScreen(
 
                         ReedTextButton(
                             onClick = {
-                                viewModel.setReminderTime(selectedHour, selectedMinute)
-                                showTimePickerDialog = false
+                                if (isStartPicker) {
+                                    viewModel.setReminderActiveWindow(
+                                        startHour = selectedHour,
+                                        startMinute = selectedMinute,
+                                        endHour = reminderPrefs.windowEndHour,
+                                        endMinute = reminderPrefs.windowEndMinute
+                                    )
+                                } else {
+                                    viewModel.setReminderActiveWindow(
+                                        startHour = reminderPrefs.windowStartHour,
+                                        startMinute = reminderPrefs.windowStartMinute,
+                                        endHour = selectedHour,
+                                        endMinute = selectedMinute
+                                    )
+                                }
+                                timePickerMode = null
                             },
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             modifier = Modifier

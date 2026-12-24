@@ -123,10 +123,10 @@
     <string name="settings_language_title">Язык приложения</string>
     <string name="settings_language_subtitle">Выберите язык интерфейса</string>
     <string name="settings_notifications_section">УВЕДОМЛЕНИЯ</string>
-    <string name="settings_daily_reminders_title">Ежедневные уведомления</string>
+    <string name="settings_daily_reminders_title">Ежедневные напоминания</string>
     <string name="settings_daily_reminders_off">Выкл · Напоминания отключены</string>
     <string name="settings_daily_reminders_permission_required">Требуется разрешение на уведомления</string>
-    <string name="settings_daily_reminders_active">Вкл · Ежедневно в %1$s</string>
+    <string name="settings_daily_reminders_active">Вкл · %1$d раз(а) в день (%2$s)</string>
     <plurals name="settings_daily_reminders_backoff">
         <item quantity="one">Реже из-за пропусков · Раз в %1$d день в %2$s</item>
         <item quantity="few">Реже из-за пропусков · Раз в %1$d дня в %2$s</item>
@@ -134,10 +134,17 @@
         <item quantity="other">Реже из-за пропусков · Раз в %1$d дн. в %2$s</item>
     </plurals>
     <string name="settings_daily_reminders_paused">На паузе из-за неактивности · Начните читать, чтобы возобновить</string>
+    <string name="settings_reminder_frequency_title">Частота</string>
+    <string name="settings_reminder_frequency_unit">в день</string>
+    <string name="settings_reminder_window_title">Активное окно</string>
+    <string name="settings_reminder_window_subtitle">Равномерно в течение дня</string>
+    <string name="settings_reminder_start_picker_title">Начало окна</string>
+    <string name="settings_reminder_end_picker_title">Конец окна</string>
+    <string name="settings_reminder_autostop_note">Автоматически замолкают после 5 мин чтения сегодня</string>
     <string name="settings_reminder_time_title">Время напоминания</string>
     <string name="settings_reminder_time_subtitle">Выберите удобное время для напоминания</string>
-    <string name="settings_permission_denied_hint">Уведомления запрещены в настройках системы. Разрешите их, чтобы получать напоминания.</string>
-    <string name="settings_open_app_settings">Разрешить в настройках</string>
+    <string name="settings_permission_denied_hint">Уведомления сейчас отключены. Разрешите их, чтобы получать напоминания о чтении.</string>
+    <string name="settings_open_app_settings">Разрешить уведомления</string>
     <string name="settings_time_picker_title">Выберите время</string>
     <string name="settings_time_picker_confirm">Сохранить</string>
     <string name="settings_time_picker_cancel">Отмена</string>
@@ -177,6 +184,13 @@
     <string name="notif_body_soft_checkin">Продолжаете учить корейский? Даже 5 минут чтения имеют значение.</string>
     <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">Мы пока перестанем напоминать. Возвращайтесь, когда будете готовы.</string>
+    <string name="notif_body_rotate_1">Пять минут чтения на корейском сохранят серию. Откройте статью прямо сейчас.</string>
+    <string name="notif_body_rotate_2">Без пропусков сегодня — один короткий текст TOPIK быстрее ленты новостей.</string>
+    <string name="notif_body_rotate_3">Дневные 5 минут ещё не закрыты. Зайдите на пару абзацев и поставьте галочку.</string>
+    <string name="notif_body_rotate_4">Регулярность важнее рывков. Почитайте 5 минут, и напоминания замолкнут до завтра.</string>
+    <string name="notif_body_rotate_5">Короткая сессия сейчас удержит весь недельный ритм. Не откладывайте на ночь.</string>
+    <string name="notif_body_rotate_6">Никаких подвигов — всего 5 минут внимательного чтения закроют план на сегодня.</string>
+    <string name="notif_body_rotate_7">Сегодня вы ещё не читали. Уделите корейскому 5 честных минут, пока день не прошёл.</string>
 
     <!-- Создание текста -->
     <string name="create_title">История или рассказ?</string>

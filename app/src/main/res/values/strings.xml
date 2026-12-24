@@ -115,19 +115,26 @@
     <string name="settings_language_title">Language</string>
     <string name="settings_language_subtitle">Select interface language</string>
     <string name="settings_notifications_section">NOTIFICATIONS</string>
-    <string name="settings_daily_reminders_title">Daily Notifications</string>
+    <string name="settings_daily_reminders_title">Daily Reminders</string>
     <string name="settings_daily_reminders_off">Off · No reading reminders scheduled</string>
     <string name="settings_daily_reminders_permission_required">Notification permission required</string>
-    <string name="settings_daily_reminders_active">Active · Daily at %1$s</string>
+    <string name="settings_daily_reminders_active">Active · %1$d× daily (%2$s)</string>
     <plurals name="settings_daily_reminders_backoff">
         <item quantity="one">Reduced frequency · Every %1$d day at %2$s</item>
         <item quantity="other">Reduced frequency · Every %1$d days at %2$s</item>
     </plurals>
     <string name="settings_daily_reminders_paused">Paused after inactivity · Start reading to resume</string>
+    <string name="settings_reminder_frequency_title">Frequency</string>
+    <string name="settings_reminder_frequency_unit">per day</string>
+    <string name="settings_reminder_window_title">Active window</string>
+    <string name="settings_reminder_window_subtitle">Evenly spaced reminders</string>
+    <string name="settings_reminder_start_picker_title">Window start time</string>
+    <string name="settings_reminder_end_picker_title">Window end time</string>
+    <string name="settings_reminder_autostop_note">Auto-silences after 5 min of reading today</string>
     <string name="settings_reminder_time_title">Preferred Time</string>
     <string name="settings_reminder_time_subtitle">Choose when to receive your reading prompt</string>
-    <string name="settings_permission_denied_hint">Notifications are blocked in system settings. Allow them to receive daily reminders.</string>
-    <string name="settings_open_app_settings">Allow in Settings</string>
+    <string name="settings_permission_denied_hint">Notifications are currently disabled. Allow them to receive daily reading reminders.</string>
+    <string name="settings_open_app_settings">Allow notifications</string>
     <string name="settings_time_picker_title">Select reminder time</string>
     <string name="settings_time_picker_confirm">Save</string>
     <string name="settings_time_picker_cancel">Cancel</string>
@@ -167,6 +174,13 @@
     <string name="notif_body_soft_checkin">Still building your Korean habit? Even 5 minutes of reading counts.</string>
     <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">We’ll stop reminding you for now. Come back whenever you’re ready.</string>
+    <string name="notif_body_rotate_1">Five focused minutes of Korean today keeps your streak alive. Start now.</string>
+    <string name="notif_body_rotate_2">Don’t skip today — one short TOPIK passage takes less time than scrolling.</string>
+    <string name="notif_body_rotate_3">Your daily 5 minutes are still waiting. Open an article and knock it out.</string>
+    <string name="notif_body_rotate_4">Consistency beats cramming. Read for 5 minutes today and we’ll stay quiet.</string>
+    <string name="notif_body_rotate_5">A quick Korean reading session now protects your momentum for the whole week.</string>
+    <string name="notif_body_rotate_6">No excuses needed — just 5 minutes with one passage gets today’s goal done.</string>
+    <string name="notif_body_rotate_7">Still haven’t read today. Give Korean 5 honest minutes before the day slips by.</string>
 
     <!-- Create Reading -->
     <string name="create_title">Story or history?</string>

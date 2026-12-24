@@ -228,6 +228,14 @@ class ApiKeyDataStore(private val context: Context) {
     private val notificationsEnabledPref = booleanPreferencesKey("notifications_enabled")
     private val reminderHourPref = intPreferencesKey("reminder_hour")
     private val reminderMinutePref = intPreferencesKey("reminder_minute")
+    private val reminderFrequencyPref = intPreferencesKey("reminder_frequency_per_day")
+    private val reminderWindowStartHourPref = intPreferencesKey("reminder_window_start_hour")
+    private val reminderWindowStartMinutePref = intPreferencesKey("reminder_window_start_minute")
+    private val reminderWindowEndHourPref = intPreferencesKey("reminder_window_end_hour")
+    private val reminderWindowEndMinutePref = intPreferencesKey("reminder_window_end_minute")
+    private val reminderPermissionRequestedPref = booleanPreferencesKey("reminder_permission_requested")
+    private val reminderMessageCursorPref = intPreferencesKey("reminder_message_cursor")
+    private val reminderLastCompletedStudyDayPref = stringPreferencesKey("reminder_last_completed_study_day")
     private val reminderIgnoredCountPref = intPreferencesKey("reminder_ignored_count")
     private val reminderPausedPref = booleanPreferencesKey("reminder_paused")
     private val lastReadingActivityAtPref = longPreferencesKey("last_reading_activity_at")
@@ -652,6 +660,14 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[notificationsEnabledPref] = updated.enabled
             prefs[reminderHourPref] = updated.hour.coerceIn(0, 23)
             prefs[reminderMinutePref] = updated.minute.coerceIn(0, 59)
+            prefs[reminderFrequencyPref] = ReminderPolicy.normalizeFrequency(updated.frequencyPerDay)
+            prefs[reminderWindowStartHourPref] = updated.windowStartHour.coerceIn(0, 23)
+            prefs[reminderWindowStartMinutePref] = updated.windowStartMinute.coerceIn(0, 59)
+            prefs[reminderWindowEndHourPref] = updated.windowEndHour.coerceIn(0, 23)
+            prefs[reminderWindowEndMinutePref] = updated.windowEndMinute.coerceIn(0, 59)
+            prefs[reminderPermissionRequestedPref] = updated.hasRequestedPermission
+            prefs[reminderMessageCursorPref] = updated.messageCursor.coerceAtLeast(0)
+            prefs[reminderLastCompletedStudyDayPref] = updated.lastCompletedStudyDay
             prefs[reminderIgnoredCountPref] = updated.ignoredCount.coerceAtLeast(0)
             prefs[reminderPausedPref] = updated.isPausedDueToInactivity
             prefs[lastReadingActivityAtPref] = updated.lastReadingActivityAt
@@ -688,6 +704,11 @@ class ApiKeyDataStore(private val context: Context) {
             notificationsEnabled = reminder.enabled,
             reminderHour = reminder.hour,
             reminderMinute = reminder.minute,
+            reminderFrequencyPerDay = reminder.frequencyPerDay,
+            reminderWindowStartHour = reminder.windowStartHour,
+            reminderWindowStartMinute = reminder.windowStartMinute,
+            reminderWindowEndHour = reminder.windowEndHour,
+            reminderWindowEndMinute = reminder.windowEndMinute,
             reminderIgnoredCount = reminder.ignoredCount,
             reminderPaused = reminder.isPausedDueToInactivity,
             lastReadingActivityAt = reminder.lastReadingActivityAt,
@@ -731,6 +752,11 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[notificationsEnabledPref] = snapshot.notificationsEnabled
             prefs[reminderHourPref] = snapshot.reminderHour.coerceIn(0, 23)
             prefs[reminderMinutePref] = snapshot.reminderMinute.coerceIn(0, 59)
+            prefs[reminderFrequencyPref] = ReminderPolicy.normalizeFrequency(snapshot.reminderFrequencyPerDay)
+            prefs[reminderWindowStartHourPref] = snapshot.reminderWindowStartHour.coerceIn(0, 23)
+            prefs[reminderWindowStartMinutePref] = snapshot.reminderWindowStartMinute.coerceIn(0, 59)
+            prefs[reminderWindowEndHourPref] = snapshot.reminderWindowEndHour.coerceIn(0, 23)
+            prefs[reminderWindowEndMinutePref] = snapshot.reminderWindowEndMinute.coerceIn(0, 59)
             prefs[reminderIgnoredCountPref] = snapshot.reminderIgnoredCount.coerceAtLeast(0)
             prefs[reminderPausedPref] = snapshot.reminderPaused
             prefs[lastReadingActivityAtPref] = snapshot.lastReadingActivityAt.coerceAtLeast(0L)
@@ -756,9 +782,19 @@ class ApiKeyDataStore(private val context: Context) {
 
     private fun extractReminderPreferences(prefs: Preferences): ReminderPreferences {
         return ReminderPreferences(
-            enabled = prefs[notificationsEnabledPref] ?: false,
+            enabled = prefs[notificationsEnabledPref] ?: ReminderPolicy.DEFAULT_ENABLED,
             hour = (prefs[reminderHourPref] ?: ReminderPolicy.DEFAULT_HOUR).coerceIn(0, 23),
             minute = (prefs[reminderMinutePref] ?: ReminderPolicy.DEFAULT_MINUTE).coerceIn(0, 59),
+            frequencyPerDay = ReminderPolicy.normalizeFrequency(
+                prefs[reminderFrequencyPref] ?: ReminderPolicy.DEFAULT_FREQUENCY
+            ),
+            windowStartHour = (prefs[reminderWindowStartHourPref] ?: ReminderPolicy.DEFAULT_WINDOW_START_HOUR).coerceIn(0, 23),
+            windowStartMinute = (prefs[reminderWindowStartMinutePref] ?: ReminderPolicy.DEFAULT_WINDOW_START_MINUTE).coerceIn(0, 59),
+            windowEndHour = (prefs[reminderWindowEndHourPref] ?: ReminderPolicy.DEFAULT_WINDOW_END_HOUR).coerceIn(0, 23),
+            windowEndMinute = (prefs[reminderWindowEndMinutePref] ?: ReminderPolicy.DEFAULT_WINDOW_END_MINUTE).coerceIn(0, 59),
+            hasRequestedPermission = prefs[reminderPermissionRequestedPref] ?: false,
+            messageCursor = (prefs[reminderMessageCursorPref] ?: 0).coerceAtLeast(0),
+            lastCompletedStudyDay = prefs[reminderLastCompletedStudyDayPref].orEmpty(),
             ignoredCount = (prefs[reminderIgnoredCountPref] ?: 0).coerceAtLeast(0),
             isPausedDueToInactivity = prefs[reminderPausedPref] ?: false,
             lastReadingActivityAt = prefs[lastReadingActivityAtPref] ?: 0L,

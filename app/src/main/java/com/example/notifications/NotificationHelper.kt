@@ -20,6 +20,17 @@ import java.util.Locale
 object NotificationHelper {
     const val CHANNEL_ID = "daily_reading_reminders"
     const val NOTIFICATION_ID = 1001
+    const val EXTRA_OPEN_HOME = "com.example.notifications.EXTRA_OPEN_HOME"
+
+    private val ROTATING_BODY_RES: List<Int> = listOf(
+        R.string.notif_body_rotate_1,
+        R.string.notif_body_rotate_2,
+        R.string.notif_body_rotate_3,
+        R.string.notif_body_rotate_4,
+        R.string.notif_body_rotate_5,
+        R.string.notif_body_rotate_6,
+        R.string.notif_body_rotate_7
+    )
 
     fun hasRuntimeNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -67,16 +78,26 @@ object NotificationHelper {
         manager.createNotificationChannel(channel)
     }
 
+    fun showRotatingReminderNotification(
+        context: Context,
+        language: AppLanguage,
+        messageIndex: Int
+    ): Boolean {
+        val safeIndex = ((messageIndex % ROTATING_BODY_RES.size) + ROTATING_BODY_RES.size) %
+            ROTATING_BODY_RES.size
+        return postSingleBanner(
+            context = context,
+            language = language,
+            titleRes = R.string.notif_title_friendly,
+            bodyRes = ROTATING_BODY_RES[safeIndex]
+        )
+    }
+
     fun showReminderNotification(
         context: Context,
         language: AppLanguage,
         tier: ReminderMessageTier
     ): Boolean {
-        if (!hasNotificationPermission(context)) return false
-
-        ensureNotificationChannel(context, language)
-        val localized = localizedContext(context, language)
-
         val (titleRes, bodyRes) = when (tier) {
             ReminderMessageTier.FRIENDLY_START ->
                 R.string.notif_title_friendly to R.string.notif_body_friendly_start
@@ -87,12 +108,25 @@ object NotificationHelper {
             ReminderMessageTier.FINAL_PAUSE ->
                 R.string.notif_title_paused to R.string.notif_body_final_pause
         }
+        return postSingleBanner(context, language, titleRes, bodyRes)
+    }
 
+    private fun postSingleBanner(
+        context: Context,
+        language: AppLanguage,
+        titleRes: Int,
+        bodyRes: Int
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+
+        ensureNotificationChannel(context, language)
+        val localized = localizedContext(context, language)
         val title = localized.getString(titleRes)
         val body = localized.getString(bodyRes)
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_HOME, true)
         }
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -112,6 +146,7 @@ object NotificationHelper {
             .build()
 
         return runCatching {
+            // Reuses the same NOTIFICATION_ID so new reminders replace instead of stacking.
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
             true
         }.getOrDefault(false)

@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -8,14 +9,17 @@ import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
@@ -152,12 +156,16 @@ object Routes {
 
 class MainActivity : ComponentActivity() {
     private val pendingWidgetDestination = MutableStateFlow<String?>(null)
+    private val pendingOpenHomeFromNotification = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
+            if (intent?.getBooleanExtra(com.example.notifications.NotificationHelper.EXTRA_OPEN_HOME, false) == true) {
+                pendingOpenHomeFromNotification.value = true
+            }
         }
         val readingRepository = TopikDataLocator.provideReadingRepository(applicationContext)
         val vocabularyRepository = TopikDataLocator.provideVocabularyRepository(applicationContext)
@@ -253,6 +261,14 @@ class MainActivity : ComponentActivity() {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
                         val queuedWidgetDestination by pendingWidgetDestination.collectAsStateWithLifecycle()
+                        val openHomeRequested by pendingOpenHomeFromNotification.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(onboardingGateState, openHomeRequested) {
+                            if (openHomeRequested && onboardingGateState == OnboardingGateState.COMPLETED) {
+                                navController.popBackStack(Routes.HOME, inclusive = false)
+                                pendingOpenHomeFromNotification.value = false
+                            }
+                        }
 
                         LaunchedEffect(onboardingGateState, queuedWidgetDestination, startDestination) {
                             val target = queuedWidgetDestination ?: return@LaunchedEffect
@@ -350,6 +366,29 @@ class MainActivity : ComponentActivity() {
                                 LaunchedEffect(examRepository) {
                                     examRepository.loadManifest()
                                     examRepository.ensurePersistenceLoaded()
+                                }
+                                val reminderPrefs by settingsViewModel.reminderPreferencesOrNull.collectAsStateWithLifecycle()
+                                val homeContext = LocalContext.current
+                                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                                    contract = ActivityResultContracts.RequestPermission()
+                                ) { granted ->
+                                    if (granted) {
+                                        settingsViewModel.syncReminders()
+                                    }
+                                }
+                                LaunchedEffect(
+                                    reminderPrefs?.enabled,
+                                    reminderPrefs?.hasRequestedPermission
+                                ) {
+                                    val loaded = reminderPrefs ?: return@LaunchedEffect
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        loaded.enabled &&
+                                        !loaded.hasRequestedPermission &&
+                                        !com.example.notifications.NotificationHelper.hasRuntimeNotificationPermission(homeContext)
+                                    ) {
+                                        settingsViewModel.markNotificationPermissionRequested()
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                 }
                                 val onReadingClick = remember(navigator) {
                                     { reading: com.example.domain.model.ReadingSummary ->
@@ -810,6 +849,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel = sessionVm,
                                     onExitToHome = navigator::popBackStack,
                                     onExamSubmitted = { attempt ->
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            reminderScheduler.markCompletedForToday()
+                                        }
                                         navigator.openExamResults(
                                             examId = attempt.examId,
                                             attemptId = attempt.attemptId,
@@ -869,11 +911,17 @@ class MainActivity : ComponentActivity() {
         ReadToFeedWidgetContract.destinationFromIntent(intent)?.let { destination ->
             pendingWidgetDestination.value = destination
         }
+        if (intent.getBooleanExtra(com.example.notifications.NotificationHelper.EXTRA_OPEN_HOME, false)) {
+            pendingOpenHomeFromNotification.value = true
+        }
     }
 
     override fun onStart() {
         super.onStart()
         ReadToFeedWidgetUpdater.refreshAllAsync(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            TopikDataLocator.provideReminderScheduler(applicationContext).syncScheduleAfterSystemEvent()
+        }
     }
 }
 

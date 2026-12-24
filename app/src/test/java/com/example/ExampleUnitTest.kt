@@ -611,6 +611,84 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun `ReminderPolicy distributes 1 3 5 7 reminders evenly inside 09_30 to 21_30 window`() {
+        assertEquals(
+            listOf(15 * 60 + 30),
+            com.example.notifications.ReminderPolicy.computeDailySlotMinutes(1, 9, 30, 21, 30)
+        )
+        assertEquals(
+            listOf(9 * 60 + 30, 15 * 60 + 30, 21 * 60 + 30),
+            com.example.notifications.ReminderPolicy.computeDailySlotMinutes(3, 9, 30, 21, 30)
+        )
+        assertEquals(
+            listOf(9 * 60 + 30, 12 * 60 + 30, 15 * 60 + 30, 18 * 60 + 30, 21 * 60 + 30),
+            com.example.notifications.ReminderPolicy.computeDailySlotMinutes(5, 9, 30, 21, 30)
+        )
+        assertEquals(
+            listOf(
+                9 * 60 + 30,
+                11 * 60 + 30,
+                13 * 60 + 30,
+                15 * 60 + 30,
+                17 * 60 + 30,
+                19 * 60 + 30,
+                21 * 60 + 30
+            ),
+            com.example.notifications.ReminderPolicy.computeDailySlotMinutes(7, 9, 30, 21, 30)
+        )
+    }
+
+    @Test
+    fun `ReminderPolicy auto-stops silently after 5 minutes of reading and rotates 7 messages`() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val nowAt1230 = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.MARCH, 10, 12, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val prefs = com.example.notifications.ReminderPreferences(
+            enabled = true,
+            frequencyPerDay = 5,
+            windowStartHour = 9,
+            windowStartMinute = 30,
+            windowEndHour = 21,
+            windowEndMinute = 30,
+            messageCursor = 6
+        )
+
+        // Under 5 minutes -> sends message 6, wraps cursor to 0, reschedules ONLY slot 1 for tomorrow.
+        val sendResult = com.example.notifications.ReminderPolicy.evaluateSlotAlarm(
+            current = prefs,
+            slotIndex = 1,
+            todayStudySeconds = 299L,
+            nowMillis = nowAt1230,
+            timeZone = utc
+        )
+        assertTrue(sendResult is com.example.notifications.SlotEvaluationResult.SendAndRescheduleSlot)
+        val sent = sendResult as com.example.notifications.SlotEvaluationResult.SendAndRescheduleSlot
+        assertEquals(6, sent.messageIndex)
+        assertEquals(0, sent.updatedState.messageCursor)
+        assertEquals(nowAt1230 + 24L * 60 * 60 * 1000, sent.nextSlotTriggerAtMillis)
+
+        // At 5 minutes (300s) -> skips silently and pushes all 5 slots strictly to tomorrow.
+        val skipResult = com.example.notifications.ReminderPolicy.evaluateSlotAlarm(
+            current = sent.updatedState,
+            slotIndex = 2,
+            todayStudySeconds = 300L,
+            nowMillis = nowAt1230 + 3L * 60 * 60 * 1000,
+            timeZone = utc
+        )
+        assertTrue(skipResult is com.example.notifications.SlotEvaluationResult.SkipAndRescheduleTomorrow)
+        val skipped = skipResult as com.example.notifications.SlotEvaluationResult.SkipAndRescheduleTomorrow
+        assertEquals(5, skipped.tomorrowSlots.size)
+        val expectedTomorrowStart = java.util.Calendar.getInstance(utc).apply {
+            set(2026, java.util.Calendar.MARCH, 11, 9, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        assertEquals(expectedTomorrowStart, skipped.tomorrowSlots.first().triggerAtMillis)
+    }
+
+    @Test
     fun `typographyForLanguage returns Cyrillic font families and balanced spacing for Russian`() {
         val en = com.example.ui.theme.typographyForLanguage(com.example.data.local.AppLanguage.ENGLISH)
         val ru = com.example.ui.theme.typographyForLanguage(com.example.data.local.AppLanguage.RUSSIAN)

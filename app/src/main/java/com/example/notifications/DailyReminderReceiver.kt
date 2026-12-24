@@ -15,15 +15,17 @@ class DailyReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         val appContext = context.applicationContext
         val scheduler = TopikDataLocator.provideReminderScheduler(appContext)
+        val slotIndex = intent.getIntExtra(EXTRA_SLOT_INDEX, 0)
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 when (action) {
-                    ACTION_DAILY_REMINDER -> scheduler.handleAlarmFired()
+                    ACTION_DAILY_REMINDER -> scheduler.handleSlotAlarmFired(slotIndex)
                     Intent.ACTION_BOOT_COMPLETED,
                     Intent.ACTION_MY_PACKAGE_REPLACED,
                     Intent.ACTION_TIME_CHANGED,
-                    Intent.ACTION_TIMEZONE_CHANGED -> scheduler.syncScheduleAfterSystemEvent()
+                    Intent.ACTION_TIMEZONE_CHANGED,
+                    Intent.ACTION_DATE_CHANGED -> scheduler.syncScheduleAfterSystemEvent()
                 }
             } finally {
                 pendingResult.finish()
@@ -33,5 +35,6 @@ class DailyReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_DAILY_REMINDER = "com.example.notifications.ACTION_DAILY_REMINDER"
+        const val EXTRA_SLOT_INDEX = "com.example.notifications.EXTRA_SLOT_INDEX"
     }
 }

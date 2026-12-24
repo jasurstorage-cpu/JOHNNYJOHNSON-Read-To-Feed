@@ -7,49 +7,141 @@ import android.content.Intent
 import android.os.Build
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
+import com.example.data.local.dao.StudyStatsDao
+import com.example.ui.common.LocalDayUtil
+import java.util.TimeZone
 
 class ReminderScheduler(
     private val context: Context,
-    private val dataStore: ApiKeyDataStore
+    private val dataStore: ApiKeyDataStore,
+    private val studyStatsDao: StudyStatsDao? = null
 ) {
     private val appContext = context.applicationContext
 
     suspend fun setEnabled(enabled: Boolean) {
         val now = System.currentTimeMillis()
         val updated = dataStore.updateReminderPreferences { current ->
-            ReminderPolicy.onNotificationsEnabled(current, enabled, now)
+            current.copy(
+                enabled = enabled,
+                ignoredCount = 0,
+                isPausedDueToInactivity = false,
+                nextScheduledTriggerAt = 0L
+            )
         }
-        if (updated.enabled && updated.nextScheduledTriggerAt > 0L) {
+        if (updated.enabled && NotificationHelper.hasNotificationPermission(appContext)) {
             NotificationHelper.ensureNotificationChannel(appContext, dataStore.getLanguage())
-            scheduleAlarm(updated.nextScheduledTriggerAt)
+            val completedToday = isDailyTargetCompletedToday(updated, now)
+            scheduleAllSlots(updated, now, completedToday)
         } else {
-            cancelAlarm()
-            NotificationHelper.cancelActiveNotification(appContext)
+            cancelAllAlarms()
+            if (!updated.enabled) {
+                NotificationHelper.cancelActiveNotification(appContext)
+            }
         }
     }
 
-    suspend fun setPreferredTime(hour: Int, minute: Int) {
+    suspend fun setFrequency(frequency: Int) {
+        val safeFrequency = ReminderPolicy.normalizeFrequency(frequency)
         val now = System.currentTimeMillis()
         val updated = dataStore.updateReminderPreferences { current ->
-            ReminderPolicy.onPreferredTimeChanged(current, hour, minute, now)
+            current.copy(frequencyPerDay = safeFrequency)
         }
-        if (updated.enabled && !updated.isPausedDueToInactivity && updated.nextScheduledTriggerAt > 0L) {
-            scheduleAlarm(updated.nextScheduledTriggerAt)
+        if (updated.enabled && NotificationHelper.hasNotificationPermission(appContext)) {
+            val completedToday = isDailyTargetCompletedToday(updated, now)
+            scheduleAllSlots(updated, now, completedToday)
         } else {
-            cancelAlarm()
+            cancelAllAlarms()
         }
     }
 
+    suspend fun setActiveWindow(
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int
+    ) {
+        val (safeStart, safeEnd) = ReminderPolicy.normalizeWindow(
+            startHour = startHour,
+            startMinute = startMinute,
+            endHour = endHour,
+            endMinute = endMinute
+        )
+        val now = System.currentTimeMillis()
+        val updated = dataStore.updateReminderPreferences { current ->
+            current.copy(
+                windowStartHour = safeStart / 60,
+                windowStartMinute = safeStart % 60,
+                windowEndHour = safeEnd / 60,
+                windowEndMinute = safeEnd % 60
+            )
+        }
+        if (updated.enabled && NotificationHelper.hasNotificationPermission(appContext)) {
+            val completedToday = isDailyTargetCompletedToday(updated, now)
+            scheduleAllSlots(updated, now, completedToday)
+        } else {
+            cancelAllAlarms()
+        }
+    }
+
+    suspend fun markPermissionRequested() {
+        dataStore.updateReminderPreferences { current ->
+            if (current.hasRequestedPermission) current else current.copy(hasRequestedPermission = true)
+        }
+    }
+
+    /**
+     * Kept for callers that open the reader. Does NOT suppress today's reminders until
+     * the user reaches 5 minutes of reading time or completes a reading/exam session.
+     */
     suspend fun recordReadingActivity() {
         val now = System.currentTimeMillis()
         val updated = dataStore.updateReminderPreferences { current ->
-            ReminderPolicy.onReadingActivityRecorded(current, now)
+            current.copy(
+                ignoredCount = 0,
+                isPausedDueToInactivity = false,
+                lastReadingActivityAt = maxOf(current.lastReadingActivityAt, now)
+            )
+        }
+        checkAndAutoStopIfThresholdReached(now, updated)
+    }
+
+    /**
+     * Checks today's reading duration under the 04:00 AM study-day rule.
+     * As soon as today's reading reaches >= 5 minutes (300s), cancels remaining alarms for today.
+     */
+    suspend fun checkAndAutoStopIfThresholdReached(
+        nowMillis: Long = System.currentTimeMillis(),
+        knownPrefs: ReminderPreferences? = null
+    ) {
+        val todayKey = LocalDayUtil.studyDayDateString(nowMillis)
+        val prefs = knownPrefs ?: dataStore.getReminderPreferences()
+        if (prefs.lastCompletedStudyDay == todayKey) return
+
+        val todaySeconds = getTodayStudySeconds(nowMillis)
+        if (todaySeconds >= ReminderPolicy.DAILY_AUTO_STOP_SECONDS) {
+            markCompletedForToday(nowMillis)
+        }
+    }
+
+    /**
+     * Immediately silences active banner and remaining reminder alarms for today's study day,
+     * and reschedules all slots strictly for tomorrow.
+     */
+    suspend fun markCompletedForToday(nowMillis: Long = System.currentTimeMillis()) {
+        val todayKey = LocalDayUtil.studyDayDateString(nowMillis)
+        val updated = dataStore.updateReminderPreferences { current ->
+            current.copy(
+                ignoredCount = 0,
+                isPausedDueToInactivity = false,
+                lastCompletedStudyDay = todayKey,
+                lastReadingActivityAt = maxOf(current.lastReadingActivityAt, nowMillis)
+            )
         }
         NotificationHelper.cancelActiveNotification(appContext)
-        if (updated.enabled && updated.nextScheduledTriggerAt > 0L) {
-            scheduleAlarm(updated.nextScheduledTriggerAt)
+        if (updated.enabled && NotificationHelper.hasNotificationPermission(appContext)) {
+            scheduleAllSlots(updated, nowMillis, completedToday = true)
         } else {
-            cancelAlarm()
+            cancelAllAlarms()
         }
     }
 
@@ -58,76 +150,128 @@ class ReminderScheduler(
     }
 
     suspend fun syncScheduleAfterSystemEvent() {
-        if (!NotificationHelper.hasNotificationPermission(appContext)) {
-            cancelAlarm()
-            dataStore.updateReminderPreferences { prefs ->
-                prefs.copy(enabled = false, nextScheduledTriggerAt = 0L)
-            }
+        NotificationHelper.ensureNotificationChannel(appContext, dataStore.getLanguage())
+        val current = dataStore.getReminderPreferences()
+        if (!current.enabled || !NotificationHelper.hasNotificationPermission(appContext)) {
+            cancelAllAlarms()
             return
         }
         val now = System.currentTimeMillis()
-        val current = dataStore.getReminderPreferences()
-        val triggerAt = ReminderPolicy.computeSyncTriggerMillis(current, now)
-        if (triggerAt != null) {
-            if (triggerAt != current.nextScheduledTriggerAt) {
-                dataStore.updateReminderPreferences { prefs ->
-                    prefs.copy(nextScheduledTriggerAt = triggerAt)
-                }
-            }
-            scheduleAlarm(triggerAt)
-        } else {
-            cancelAlarm()
-        }
+        val completedToday = isDailyTargetCompletedToday(current, now)
+        scheduleAllSlots(current, now, completedToday)
     }
 
-    suspend fun handleAlarmFired() {
+    suspend fun handleSlotAlarmFired(slotIndex: Int) {
         if (!NotificationHelper.hasNotificationPermission(appContext)) {
-            cancelAlarm()
-            dataStore.updateReminderPreferences { prefs ->
-                prefs.copy(enabled = false, nextScheduledTriggerAt = 0L)
-            }
+            cancelAllAlarms()
             return
         }
         val now = System.currentTimeMillis()
         val language = dataStore.getLanguage()
-        var pendingTier: ReminderMessageTier? = null
-        var nextTrigger: Long? = null
+        val todaySeconds = getTodayStudySeconds(now)
+
+        var messageIndexToSend: Int? = null
+        var singleSlotNextTrigger: Long? = null
+        var rescheduleAllTomorrowSlots: List<ScheduledReminderSlot>? = null
+        var shouldCancelAll = false
 
         dataStore.updateReminderPreferences { current ->
-            when (val result = ReminderPolicy.evaluateAlarmTrigger(current, now)) {
-                is AlarmEvaluationResult.Cancel -> {
-                    pendingTier = null
-                    nextTrigger = null
+            when (
+                val result = ReminderPolicy.evaluateSlotAlarm(
+                    current = current,
+                    slotIndex = slotIndex,
+                    todayStudySeconds = todaySeconds,
+                    nowMillis = now
+                )
+            ) {
+                is SlotEvaluationResult.CancelAll -> {
+                    shouldCancelAll = true
                     result.updatedState
                 }
-                is AlarmEvaluationResult.SkipAndReschedule -> {
-                    pendingTier = null
-                    nextTrigger = result.nextTriggerAtMillis
+                is SlotEvaluationResult.SkipAndRescheduleTomorrow -> {
+                    rescheduleAllTomorrowSlots = result.tomorrowSlots
                     result.updatedState
                 }
-                is AlarmEvaluationResult.SendAndUpdate -> {
-                    pendingTier = result.tier
-                    nextTrigger = result.nextTriggerAtMillis
+                is SlotEvaluationResult.SendAndRescheduleSlot -> {
+                    messageIndexToSend = result.messageIndex
+                    singleSlotNextTrigger = result.nextSlotTriggerAtMillis
                     result.updatedState
                 }
             }
         }
 
-        pendingTier?.let { tier ->
-            NotificationHelper.showReminderNotification(appContext, language, tier)
+        if (shouldCancelAll) {
+            cancelAllAlarms()
+            NotificationHelper.cancelActiveNotification(appContext)
+            return
         }
 
-        val next = nextTrigger
-        if (next != null && next > 0L) {
-            scheduleAlarm(next)
-        } else {
-            cancelAlarm()
+        val tomorrowSlots = rescheduleAllTomorrowSlots
+        if (tomorrowSlots != null) {
+            NotificationHelper.cancelActiveNotification(appContext)
+            cancelAllAlarms()
+            tomorrowSlots.forEach { slot ->
+                scheduleSlotAlarm(slot.slotIndex, slot.triggerAtMillis)
+            }
+            return
+        }
+
+        messageIndexToSend?.let { msgIdx ->
+            NotificationHelper.showRotatingReminderNotification(appContext, language, msgIdx)
+        }
+
+        singleSlotNextTrigger?.let { nextMillis ->
+            scheduleSlotAlarm(slotIndex, nextMillis)
         }
     }
 
-    fun scheduleAlarm(triggerAtMillis: Long) {
+    private suspend fun scheduleAllSlots(
+        prefs: ReminderPreferences,
+        nowMillis: Long,
+        completedToday: Boolean
+    ) {
+        cancelAllAlarms()
+        val slots = ReminderPolicy.computeScheduledSlots(
+            current = prefs,
+            nowMillis = nowMillis,
+            completedToday = completedToday
+        )
+        slots.forEach { slot ->
+            scheduleSlotAlarm(slot.slotIndex, slot.triggerAtMillis)
+        }
+        val nextTrigger = slots.minOfOrNull { it.triggerAtMillis } ?: 0L
+        if (nextTrigger != prefs.nextScheduledTriggerAt) {
+            dataStore.updateReminderPreferences { current ->
+                current.copy(nextScheduledTriggerAt = nextTrigger)
+            }
+        }
+    }
+
+    private suspend fun isDailyTargetCompletedToday(
+        prefs: ReminderPreferences,
+        nowMillis: Long
+    ): Boolean {
+        val todaySeconds = getTodayStudySeconds(nowMillis)
+        return ReminderPolicy.shouldSkipForToday(prefs, todaySeconds, nowMillis)
+    }
+
+    private suspend fun getTodayStudySeconds(
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val dao = studyStatsDao ?: return 0L
+        val stats = runCatching { dao.getStats() }.getOrNull() ?: return 0L
+        val todayDate = LocalDayUtil.studyDayDateString(nowMillis, timeZone)
+        return if (stats.lastStreakDate == todayDate) {
+            stats.todayActiveSeconds.coerceAtLeast(0L)
+        } else {
+            0L
+        }
+    }
+
+    private fun scheduleSlotAlarm(slotIndex: Int, triggerAtMillis: Long) {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
-        val pendingIntent = buildAlarmPendingIntent(createIfMissing = true) ?: return
+        val pendingIntent = buildSlotPendingIntent(slotIndex, createIfMissing = true) ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
@@ -143,26 +287,54 @@ class ReminderScheduler(
         }
     }
 
-    fun cancelAlarm() {
+    fun cancelAllAlarms() {
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
-        val pendingIntent = buildAlarmPendingIntent(createIfMissing = false) ?: return
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
+        // Cancel legacy single alarm if present.
+        buildLegacyAlarmPendingIntent()?.let { legacy ->
+            alarmManager.cancel(legacy)
+            legacy.cancel()
+        }
+        // Cancel all multi-slot alarms.
+        for (slotIndex in 0 until ReminderPolicy.MAX_DAILY_SLOTS) {
+            buildSlotPendingIntent(slotIndex, createIfMissing = false)?.let { pi ->
+                alarmManager.cancel(pi)
+                pi.cancel()
+            }
+        }
     }
 
-    private fun buildAlarmPendingIntent(createIfMissing: Boolean): PendingIntent? {
+    private fun buildSlotPendingIntent(slotIndex: Int, createIfMissing: Boolean): PendingIntent? {
         val intent = Intent(appContext, DailyReminderReceiver::class.java).apply {
             action = DailyReminderReceiver.ACTION_DAILY_REMINDER
+            putExtra(DailyReminderReceiver.EXTRA_SLOT_INDEX, slotIndex)
         }
         val flags = if (createIfMissing) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         } else {
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         }
-        return PendingIntent.getBroadcast(appContext, REQUEST_CODE_ALARM, intent, flags)
+        return PendingIntent.getBroadcast(
+            appContext,
+            REQUEST_CODE_SLOT_BASE + slotIndex,
+            intent,
+            flags
+        )
+    }
+
+    private fun buildLegacyAlarmPendingIntent(): PendingIntent? {
+        val intent = Intent(appContext, DailyReminderReceiver::class.java).apply {
+            action = DailyReminderReceiver.ACTION_DAILY_REMINDER
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            LEGACY_REQUEST_CODE_ALARM,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     companion object {
-        private const val REQUEST_CODE_ALARM = 4011
+        private const val LEGACY_REQUEST_CODE_ALARM = 4011
+        private const val REQUEST_CODE_SLOT_BASE = 4100
     }
 }

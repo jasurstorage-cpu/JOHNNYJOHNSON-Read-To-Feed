@@ -139,6 +139,12 @@ class SettingsViewModel(
         initialValue = ReminderPreferences()
     )
 
+    val reminderPreferencesOrNull: StateFlow<ReminderPreferences?> = dataStore.reminderPreferencesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
+    )
+
     val leaderboardEnabled: StateFlow<Boolean> = dataStore.leaderboardEnabledFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -237,9 +243,44 @@ class SettingsViewModel(
         }
     }
 
+    fun setReminderFrequency(frequency: Int) {
+        viewModelScope.launch {
+            reminderScheduler?.setFrequency(frequency)
+        }
+    }
+
+    fun setReminderActiveWindow(
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int,
+        endMinute: Int
+    ) {
+        viewModelScope.launch {
+            reminderScheduler?.setActiveWindow(startHour, startMinute, endHour, endMinute)
+        }
+    }
+
+    fun markNotificationPermissionRequested() {
+        viewModelScope.launch {
+            reminderScheduler?.markPermissionRequested()
+        }
+    }
+
+    fun syncReminders() {
+        viewModelScope.launch {
+            reminderScheduler?.syncScheduleAfterSystemEvent()
+        }
+    }
+
     fun setReminderTime(hour: Int, minute: Int) {
         viewModelScope.launch {
-            reminderScheduler?.setPreferredTime(hour, minute)
+            val prefs = reminderPreferences.value
+            reminderScheduler?.setActiveWindow(
+                startHour = hour,
+                startMinute = minute,
+                endHour = prefs.windowEndHour,
+                endMinute = prefs.windowEndMinute
+            )
         }
     }
 

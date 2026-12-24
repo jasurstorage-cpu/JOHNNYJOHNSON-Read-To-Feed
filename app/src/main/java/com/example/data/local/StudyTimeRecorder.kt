@@ -28,7 +28,9 @@ class StudyTimeRecorder(
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val onCookiesAwarded: (() -> Unit)? = null,
-    private val onLegitimateBonusCookiesAwarded: (suspend (bonusCookies: Int, timestampMillis: Long) -> Unit)? = null
+    private val onLegitimateBonusCookiesAwarded: (suspend (bonusCookies: Int, timestampMillis: Long) -> Unit)? = null,
+    private val onTodayProgressRecorded: (suspend (timestampMillis: Long) -> Unit)? = null,
+    private val onSessionCompleted: (suspend (timestampMillis: Long) -> Unit)? = null
 ) {
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
@@ -66,6 +68,7 @@ class StudyTimeRecorder(
                     readingId = readingId
                 )
             }
+            onTodayProgressRecorded?.invoke(timestampMillis)
         }
     }
 
@@ -94,6 +97,7 @@ class StudyTimeRecorder(
                     }
                 }
             }
+            onTodayProgressRecorded?.invoke(timestampMillis)
             if (reviewBonus != null && !reviewBonus.blockedByAntiClicker && reviewBonus.bonusCookies > 0) {
                 onLegitimateBonusCookiesAwarded?.invoke(
                     reviewBonus.bonusCookies,
@@ -163,6 +167,9 @@ class StudyTimeRecorder(
                         articleSessionSeconds.remove(readingId)
                     }
                 }
+            }
+            if (bonusEvent != null && !bonusEvent.blockedByAntiClicker) {
+                onSessionCompleted?.invoke(timestampMillis)
             }
             if (bonusEvent != null && !bonusEvent.blockedByAntiClicker && bonusEvent.bonusCookies > 0) {
                 onLegitimateBonusCookiesAwarded?.invoke(

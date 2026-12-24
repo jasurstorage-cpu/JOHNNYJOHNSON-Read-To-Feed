@@ -82,7 +82,8 @@ object TopikDataLocator {
             val appCtx = context.applicationContext
             reminderScheduler ?: ReminderScheduler(
                 context = appCtx,
-                dataStore = provideSettingsDataStore(appCtx)
+                dataStore = provideSettingsDataStore(appCtx),
+                studyStatsDao = provideDatabase(appCtx).studyStatsDao()
             ).also { reminderScheduler = it }
         }
     }
@@ -137,6 +138,12 @@ object TopikDataLocator {
                     if (eventConfig.isWithinEventWindow(todayIso)) {
                         provideSettingsDataStore(appCtx).incrementNewYearEventCookies(bonusCookies)
                     }
+                },
+                onTodayProgressRecorded = { timestampMillis ->
+                    provideReminderScheduler(appCtx).checkAndAutoStopIfThresholdReached(timestampMillis)
+                },
+                onSessionCompleted = { timestampMillis ->
+                    provideReminderScheduler(appCtx).markCompletedForToday(timestampMillis)
                 }
             ).also { studyTimeRecorder = it }
         }
