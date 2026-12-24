@@ -9,6 +9,8 @@ import com.example.domain.model.SavedArticleSummary
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
+import com.example.data.repository.FlashcardRepository
+import com.example.domain.flashcards.FlashcardDomain
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
@@ -101,7 +103,8 @@ private data class SavedScreenFilterInputs(
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class SavedVocabularyViewModel(
     private val readingRepository: ReadingRepository,
-    private val vocabularyRepository: VocabularyRepository
+    private val vocabularyRepository: VocabularyRepository,
+    private val flashcardRepository: FlashcardRepository? = null
 ) : ViewModel() {
 
     private companion object {
@@ -118,6 +121,13 @@ class SavedVocabularyViewModel(
     private val expandedGroupIdsFlow = MutableStateFlow<Set<String>>(emptySet())
 
     val searchQuery: StateFlow<String> = searchQueryFlow.asStateFlow()
+
+    val flashcardStatusByKey: StateFlow<Map<String, FlashcardDomain>> =
+        flashcardRepository?.observeAllByNormalizedKey()?.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        ) ?: MutableStateFlow(emptyMap())
 
     private fun vocabPageLimitFor(readingId: String): MutableStateFlow<Int> =
         vocabPageLimits.getOrPut(readingId) { MutableStateFlow(VOCAB_PAGE_SIZE) }
@@ -412,13 +422,46 @@ class SavedVocabularyViewModel(
         }
     }
 
+    fun archiveWord(vocab: Vocabulary, articleTitle: String = "") {
+        val repo = flashcardRepository ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.archiveWordFromDictionary(
+                headword = vocab.word,
+                meaning = vocab.translation,
+                pronunciation = vocab.transcription.takeIf { it.isNotBlank() },
+                exampleKo = vocab.example,
+                articleId = vocab.sourceReadingId.orEmpty(),
+                articleTitle = articleTitle
+            )
+        }
+    }
+
+    fun prioritizeWord(vocab: Vocabulary, articleTitle: String = "") {
+        val repo = flashcardRepository ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.prioritizeWordFromDictionary(
+                headword = vocab.word,
+                meaning = vocab.translation,
+                pronunciation = vocab.transcription.takeIf { it.isNotBlank() },
+                exampleKo = vocab.example,
+                articleId = vocab.sourceReadingId.orEmpty(),
+                articleTitle = articleTitle
+            )
+        }
+    }
+
     class Factory(
         private val readingRepository: ReadingRepository,
-        private val vocabularyRepository: VocabularyRepository
+        private val vocabularyRepository: VocabularyRepository,
+        private val flashcardRepository: FlashcardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SavedVocabularyViewModel(readingRepository, vocabularyRepository) as T
+            return SavedVocabularyViewModel(
+                readingRepository = readingRepository,
+                vocabularyRepository = vocabularyRepository,
+                flashcardRepository = flashcardRepository
+            ) as T
         }
     }
 }

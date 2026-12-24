@@ -8,6 +8,7 @@ import android.util.Base64
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -207,6 +208,36 @@ data class NewYearEventProgress(
     val unlocked: Boolean = false
 )
 
+@Immutable
+data class FlashcardStudySettings(
+    val dailyNewLimit: Int = DEFAULT_DAILY_NEW_LIMIT,
+    val desiredRetention: Double = DEFAULT_DESIRED_RETENTION,
+    val bonusNewCount: Int = 0,
+    val bonusStudyDayKey: String = ""
+) {
+    fun effectiveBonusForDay(studyDayKey: String): Int =
+        if (bonusStudyDayKey == studyDayKey) bonusNewCount.coerceAtLeast(0) else 0
+
+    companion object {
+        const val DEFAULT_DAILY_NEW_LIMIT = 25
+        const val UNLIMITED_NEW_LIMIT = -1
+        const val DEFAULT_DESIRED_RETENTION = 0.85
+        const val HIGH_DESIRED_RETENTION = 0.90
+        val NEW_LIMIT_OPTIONS = listOf(15, 25, 35, UNLIMITED_NEW_LIMIT)
+        val RETENTION_OPTIONS = listOf(DEFAULT_DESIRED_RETENTION, HIGH_DESIRED_RETENTION)
+
+        fun normalizeNewLimit(raw: Int?): Int = when (raw) {
+            15, 25, 35, UNLIMITED_NEW_LIMIT -> raw
+            else -> DEFAULT_DAILY_NEW_LIMIT
+        }
+
+        fun normalizeRetention(raw: Double?): Double = when {
+            raw != null && raw >= 0.875 -> HIGH_DESIRED_RETENTION
+            else -> DEFAULT_DESIRED_RETENTION
+        }
+    }
+}
+
 class ApiKeyDataStore(private val context: Context) {
 
     private val geminiApiKeyPref = stringPreferencesKey("gemini_api_key")
@@ -252,6 +283,11 @@ class ApiKeyDataStore(private val context: Context) {
     private val dismissedUpdateSignaturePref = stringPreferencesKey("dismissed_update_signature")
     private val newYearEventCookiesPref = intPreferencesKey("new_year_event_cookies")
     private val newYear2026UnlockedPref = booleanPreferencesKey("new_year_2026_unlocked")
+    private val flashcardRightHandedPref = booleanPreferencesKey("flashcard_right_handed")
+    private val flashcardDailyNewLimitPref = intPreferencesKey("flashcard_daily_new_limit")
+    private val flashcardDesiredRetentionPref = doublePreferencesKey("flashcard_desired_retention")
+    private val flashcardBonusNewCountPref = intPreferencesKey("flashcard_bonus_new_count")
+    private val flashcardBonusStudyDayKeyPref = stringPreferencesKey("flashcard_bonus_study_day_key")
 
     val apiKeyFlow: Flow<String> = context.settingsDataStore.data
         .transform { prefs ->
@@ -350,6 +386,19 @@ class ApiKeyDataStore(private val context: Context) {
         NewYearEventProgress(
             cookies = (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0),
             unlocked = prefs[newYear2026UnlockedPref] ?: false
+        )
+    }
+
+    val flashcardRightHandedFlow: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+        prefs[flashcardRightHandedPref] ?: true
+    }
+
+    val flashcardSettingsFlow: Flow<FlashcardStudySettings> = context.settingsDataStore.data.map { prefs ->
+        FlashcardStudySettings(
+            dailyNewLimit = FlashcardStudySettings.normalizeNewLimit(prefs[flashcardDailyNewLimitPref]),
+            desiredRetention = FlashcardStudySettings.normalizeRetention(prefs[flashcardDesiredRetentionPref]),
+            bonusNewCount = (prefs[flashcardBonusNewCountPref] ?: 0).coerceAtLeast(0),
+            bonusStudyDayKey = prefs[flashcardBonusStudyDayKeyPref].orEmpty()
         )
     }
 
@@ -524,6 +573,38 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[weeklyCookieTargetPref] = target.cookies
         }
         com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
+    }
+
+    suspend fun saveFlashcardRightHanded(rightHanded: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[flashcardRightHandedPref] = rightHanded
+        }
+    }
+
+    suspend fun saveFlashcardDailyNewLimit(limit: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[flashcardDailyNewLimitPref] = FlashcardStudySettings.normalizeNewLimit(limit)
+        }
+    }
+
+    suspend fun saveFlashcardDesiredRetention(retention: Double) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[flashcardDesiredRetentionPref] = FlashcardStudySettings.normalizeRetention(retention)
+        }
+    }
+
+    suspend fun addFlashcardBonusNewForToday(delta: Int, studyDayKey: String) {
+        if (delta <= 0) return
+        context.settingsDataStore.edit { prefs ->
+            val storedDay = prefs[flashcardBonusStudyDayKeyPref].orEmpty()
+            val baseBonus = if (storedDay == studyDayKey) {
+                (prefs[flashcardBonusNewCountPref] ?: 0).coerceAtLeast(0)
+            } else {
+                0
+            }
+            prefs[flashcardBonusStudyDayKeyPref] = studyDayKey
+            prefs[flashcardBonusNewCountPref] = baseBonus + delta
+        }
     }
 
     suspend fun saveLeaderboardEnabled(enabled: Boolean) {

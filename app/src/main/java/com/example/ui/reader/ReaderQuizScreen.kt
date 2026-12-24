@@ -642,6 +642,7 @@ fun ReaderQuizScreen(
                                 WordSaveFeedbackType.SAVED -> stringResource(R.string.reader_word_saved_feedback)
                                 WordSaveFeedbackType.SAVED_FOR_REVIEW -> stringResource(R.string.question_word_saved_for_review)
                                 WordSaveFeedbackType.ALREADY_SAVED -> stringResource(R.string.reader_word_already_saved_feedback)
+                                WordSaveFeedbackType.MERGED_NEW_EXAMPLE -> stringResource(R.string.flashcards_merged_new_example)
                             },
                             style = ReedTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold

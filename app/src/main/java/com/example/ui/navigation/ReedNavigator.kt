@@ -209,6 +209,22 @@ class ReedNavigator(
         navigateFromHome(Routes.SAVED_ARTICLES)
     }
 
+    fun openVocabHubFromHome() {
+        navigateFromHome(Routes.VOCAB_HUB)
+    }
+
+    fun openFlashcardReview() {
+        navigateSingleTop(Routes.FLASHCARD_REVIEW)
+    }
+
+    fun openFlashcardTriage() {
+        navigateSingleTop(Routes.FLASHCARD_TRIAGE)
+    }
+
+    fun openSavedArticles() {
+        navigateSingleTop(Routes.SAVED_ARTICLES)
+    }
+
     fun openHistoryFromHome() {
         navigateFromHome(Routes.HISTORY)
     }

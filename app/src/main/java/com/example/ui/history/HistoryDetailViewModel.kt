@@ -73,7 +73,8 @@ class HistoryDetailViewModel(
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository,
     private val geminiApiClient: GeminiApiClient? = null,
-    private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
+    private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH),
+    private val flashcardRepository: com.example.data.repository.FlashcardRepository? = null
 ) : ViewModel() {
 
     private val isAnalyzingFlow = MutableStateFlow(false)
@@ -295,6 +296,15 @@ class HistoryDetailViewModel(
                         updatedAt = now
                     )
                 )
+                val cachedReading = readingRepository.getCachedReading(readingId)?.reading
+                flashcardRepository?.saveFromArticle(
+                    headword = cleanWord,
+                    levelTag = cachedReading?.level?.displayName,
+                    exampleKo = contextSentence.trim(),
+                    articleId = readingId,
+                    articleTitle = cachedReading?.title.orEmpty(),
+                    nowEpochMs = now
+                )
             }
         }
     }
@@ -376,7 +386,8 @@ class HistoryDetailViewModel(
         private val readingRepository: ReadingRepository,
         private val vocabularyRepository: VocabularyRepository,
         private val geminiApiClient: GeminiApiClient? = null,
-        private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
+        private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH),
+        private val flashcardRepository: com.example.data.repository.FlashcardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -385,7 +396,8 @@ class HistoryDetailViewModel(
                 readingRepository = readingRepository,
                 vocabularyRepository = vocabularyRepository,
                 geminiApiClient = geminiApiClient,
-                languageFlow = languageFlow
+                languageFlow = languageFlow,
+                flashcardRepository = flashcardRepository
             ) as T
         }
     }

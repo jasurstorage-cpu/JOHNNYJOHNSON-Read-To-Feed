@@ -1,0 +1,686 @@
+package com.example.data.repository
+
+import androidx.room.withTransaction
+import com.example.data.SharedJsonProvider
+import com.example.data.local.TopikDatabase
+import com.example.data.local.dao.FlashcardDao
+import com.example.data.local.entity.FlashcardEntity
+import com.example.data.local.entity.ReviewLogEntity
+import com.example.domain.flashcards.FlashcardCardState
+import com.example.domain.flashcards.FlashcardDomain
+import com.example.domain.flashcards.FlashcardExample
+import com.example.domain.flashcards.FlashcardNormalizer
+import com.example.domain.flashcards.FlashcardRating
+import com.example.domain.flashcards.FlashcardRecordedReview
+import com.example.domain.flashcards.FlashcardSaveResult
+import com.example.domain.flashcards.FlashcardDailyQueue
+import com.example.domain.flashcards.FlashcardQueueBuilder
+import com.example.domain.flashcards.FlashcardScheduler
+import com.example.domain.flashcards.FlashcardStatus
+import com.example.domain.flashcards.FlashcardTriageAction
+import com.example.domain.flashcards.FlashcardUndoResult
+import com.example.domain.flashcards.Fsrs7Math
+import com.example.domain.flashcards.Fsrs7Scheduler
+import com.example.ui.common.LocalDayUtil
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicBoolean
+
+class FlashcardRepository(
+    private val database: TopikDatabase,
+    private val flashcardDao: FlashcardDao,
+    val scheduler: FlashcardScheduler = Fsrs7Scheduler(),
+    private val json: Json = SharedJsonProvider.json
+) {
+    private val didAttemptSeed = AtomicBoolean(false)
+
+    private val stringListSerializer = ListSerializer(String.serializer())
+    private val exampleListSerializer = ListSerializer(FlashcardExample.serializer())
+
+    /**
+     * Seeds 6 realistic Korean TOPIK II cards only when the `flashcards` table is completely empty,
+     * so Part 1/Part 2 users immediately have a rich Room-backed review session.
+     */
+    suspend fun ensureSeededIfEmpty(nowEpochMs: Long = System.currentTimeMillis()) {
+        if (!didAttemptSeed.compareAndSet(false, true)) return
+        if (flashcardDao.countAll() > 0) return
+        val seedEntities = buildInitialTopikDeck(nowEpochMs)
+        flashcardDao.insertAllIgnore(seedEntities)
+    }
+
+    fun observeDueActiveCards(nowEpochMs: Long = System.currentTimeMillis()): Flow<List<FlashcardDomain>> {
+        return flashcardDao.observeDueActive(nowEpochMs).map { rows ->
+            rows.map(::toDomain)
+        }
+    }
+
+    suspend fun getDueActiveCards(nowEpochMs: Long = System.currentTimeMillis()): List<FlashcardDomain> {
+        return flashcardDao.getDueActive(nowEpochMs).map(::toDomain)
+    }
+
+    fun observeDueActiveCount(nowEpochMs: Long = System.currentTimeMillis()): Flow<Int> {
+        return flashcardDao.observeDueActiveCount(nowEpochMs)
+    }
+
+    fun observeDailyQueueCount(
+        dailyNewLimit: Int,
+        todayBonus: Int,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Flow<Int> {
+        val studyDayKey = LocalDayUtil.studyDayDateString(nowEpochMs)
+        return combine(
+            flashcardDao.observeAllActive(),
+            flashcardDao.observeNewCardsReviewedForStudyDay(studyDayKey)
+        ) { activeEntities, newReviewedToday ->
+            FlashcardQueueBuilder.build(
+                activeCards = activeEntities.map(::toDomain),
+                nowEpochMs = nowEpochMs,
+                dailyNewLimit = dailyNewLimit,
+                todayBonus = todayBonus,
+                newReviewedToday = newReviewedToday,
+                scheduler = scheduler
+            ).sessionCards.size
+        }
+    }
+
+    suspend fun buildDailyQueue(
+        dailyNewLimit: Int,
+        todayBonus: Int,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): FlashcardDailyQueue {
+        val studyDayKey = LocalDayUtil.studyDayDateString(nowEpochMs)
+        val activeCards = flashcardDao.getAllActive().map(::toDomain)
+        val newReviewedToday = flashcardDao.countNewCardsReviewedForStudyDay(studyDayKey)
+        return FlashcardQueueBuilder.build(
+            activeCards = activeCards,
+            nowEpochMs = nowEpochMs,
+            dailyNewLimit = dailyNewLimit,
+            todayBonus = todayBonus,
+            newReviewedToday = newReviewedToday,
+            scheduler = scheduler
+        )
+    }
+
+    suspend fun updateCardNote(
+        cardId: Long,
+        note: String?,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val trimmed = note?.trim()?.takeIf { it.isNotEmpty() }
+        flashcardDao.updateCardNote(cardId, trimmed, nowEpochMs)
+    }
+
+    suspend fun archiveCardById(
+        cardId: Long,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        flashcardDao.archiveCardById(cardId, nowEpochMs)
+    }
+
+    /**
+     * Sorts Inbox cards strictly by: distinct `sourceArticleIds.size DESC`,
+     * then `priorityBoost DESC`, then `createdAtEpochMs DESC`.
+     */
+    fun observeInboxCards(): Flow<List<FlashcardDomain>> {
+        return flashcardDao.observeInbox().map { rows ->
+            rows.map(::toDomain).sortedWith(
+                compareByDescending<FlashcardDomain> { it.sourceArticleIds.size }
+                    .thenByDescending { it.priorityBoost }
+                    .thenByDescending { it.createdAtEpochMs }
+            )
+        }
+    }
+
+    fun observeInboxCount(): Flow<Int> = flashcardDao.observeInboxCount()
+
+    fun observeAllByNormalizedKey(): Flow<Map<String, FlashcardDomain>> {
+        return flashcardDao.observeAll().map { rows ->
+            rows.associate { entity -> entity.normalizedKey to toDomain(entity) }
+        }
+    }
+
+    fun observeReviewCountForStudyDay(nowEpochMs: Long = System.currentTimeMillis()): Flow<Int> {
+        val dayKey = LocalDayUtil.studyDayDateString(nowEpochMs)
+        return flashcardDao.observeReviewCountForStudyDay(dayKey)
+    }
+
+    /**
+     * Saves a word from an article/question into `flashcards` with strict duplicate prevention.
+     * If `normalizedKey` already exists: merges the new example sentence (if not already present),
+     * appends `articleId` to `sourceArticleIdsJson`, increments `seenCount` for new articles,
+     * and returns `merged = true`.
+     */
+    suspend fun saveFromArticle(
+        headword: String,
+        meaningRu: String = "",
+        meaningEn: String = "",
+        pronunciation: String? = null,
+        hanja: String? = null,
+        levelTag: String? = null,
+        exampleKo: String = "",
+        exampleRu: String = "",
+        exampleEn: String = "",
+        articleId: String = "",
+        articleTitle: String = "",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): FlashcardSaveResult? {
+        val cleanHeadword = headword.trim()
+        val normalizedKey = FlashcardNormalizer.normalize(cleanHeadword)
+        if (cleanHeadword.isBlank() || normalizedKey.isBlank()) return null
+
+        val cleanArticleId = articleId.trim()
+        val cleanExampleKo = exampleKo.trim()
+        val newExample = if (cleanExampleKo.isNotBlank()) {
+            FlashcardExample(
+                ko = cleanExampleKo,
+                ru = exampleRu.trim(),
+                en = exampleEn.trim(),
+                articleId = cleanArticleId,
+                articleTitle = articleTitle.trim()
+            )
+        } else {
+            null
+        }
+
+        return database.withTransaction {
+            val existing = flashcardDao.getByNormalizedKey(normalizedKey)
+            if (existing != null) {
+                val articleIds = decodeArticleIds(existing.sourceArticleIdsJson).toMutableList()
+                val isNewArticle = cleanArticleId.isNotBlank() && cleanArticleId !in articleIds
+                if (isNewArticle) {
+                    articleIds.add(cleanArticleId)
+                }
+
+                val examples = decodeExamples(existing.examplesJson).toMutableList()
+                var addedNewExample = false
+                if (newExample != null) {
+                    val normNewKo = FlashcardNormalizer.normalizeExampleSentence(newExample.ko)
+                    val matchIndex = examples.indexOfFirst {
+                        FlashcardNormalizer.normalizeExampleSentence(it.ko) == normNewKo
+                    }
+                    if (matchIndex < 0) {
+                        examples.add(newExample)
+                        addedNewExample = true
+                    } else {
+                        val oldEx = examples[matchIndex]
+                        examples[matchIndex] = oldEx.copy(
+                            ru = oldEx.ru.ifBlank { newExample.ru },
+                            en = oldEx.en.ifBlank { newExample.en },
+                            articleId = oldEx.articleId.ifBlank { newExample.articleId },
+                            articleTitle = oldEx.articleTitle.ifBlank { newExample.articleTitle }
+                        )
+                    }
+                }
+
+                val updatedSeenCount = if (isNewArticle) {
+                    maxOf(existing.seenCount + 1, articleIds.size)
+                } else {
+                    maxOf(existing.seenCount, articleIds.size.coerceAtLeast(1))
+                }
+
+                val updated = existing.copy(
+                    pronunciation = existing.pronunciation?.takeIf { it.isNotBlank() } ?: pronunciation?.trim()?.takeIf { it.isNotBlank() },
+                    hanja = existing.hanja?.takeIf { it.isNotBlank() } ?: hanja?.trim()?.takeIf { it.isNotBlank() },
+                    levelTag = existing.levelTag?.takeIf { it.isNotBlank() } ?: levelTag?.trim()?.takeIf { it.isNotBlank() },
+                    meaningRu = existing.meaningRu.ifBlank { meaningRu.trim() },
+                    meaningEn = existing.meaningEn.ifBlank { meaningEn.trim() },
+                    seenCount = updatedSeenCount,
+                    sourceArticleIdsJson = encodeArticleIds(articleIds),
+                    examplesJson = encodeExamples(examples),
+                    updatedAtEpochMs = nowEpochMs
+                )
+                flashcardDao.updateFlashcard(updated)
+                FlashcardSaveResult(
+                    cardId = updated.id,
+                    merged = true,
+                    addedNewExample = addedNewExample,
+                    distinctArticleCount = articleIds.size.coerceAtLeast(updatedSeenCount)
+                )
+            } else {
+                val articleIds = if (cleanArticleId.isNotBlank()) listOf(cleanArticleId) else emptyList()
+                val examples = if (newExample != null) listOf(newExample) else emptyList()
+                val entity = FlashcardEntity(
+                    headword = cleanHeadword,
+                    normalizedKey = normalizedKey,
+                    pronunciation = pronunciation?.trim()?.takeIf { it.isNotBlank() },
+                    hanja = hanja?.trim()?.takeIf { it.isNotBlank() },
+                    levelTag = levelTag?.trim()?.takeIf { it.isNotBlank() },
+                    meaningRu = meaningRu.trim(),
+                    meaningEn = meaningEn.trim(),
+                    status = FlashcardEntity.STATUS_INBOX,
+                    seenCount = 1,
+                    sourceArticleIdsJson = encodeArticleIds(articleIds),
+                    examplesJson = encodeExamples(examples),
+                    createdAtEpochMs = nowEpochMs,
+                    updatedAtEpochMs = nowEpochMs,
+                    priorityBoost = 0,
+                    cardState = FlashcardEntity.STATE_NEW,
+                    dueEpochMs = 0L
+                )
+                val insertedId = flashcardDao.insertFlashcard(entity)
+                FlashcardSaveResult(
+                    cardId = insertedId,
+                    merged = false,
+                    addedNewExample = newExample != null,
+                    distinctArticleCount = articleIds.size.coerceAtLeast(1)
+                )
+            }
+        }
+    }
+
+    /**
+     * Immediately persists a review rating inside a single Room transaction:
+     * captures full prior snapshot into `review_logs` (with 04:00 AM `studyDayKey`)
+     * and updates `flashcards` using [scheduler].
+     */
+    suspend fun recordRating(
+        cardId: Long,
+        rating: FlashcardRating,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        desiredRetention: Double = Fsrs7Math.DEFAULT_RETENTION
+    ): FlashcardRecordedReview? = database.withTransaction {
+        val entity = flashcardDao.getById(cardId) ?: return@withTransaction null
+        val domain = toDomain(entity)
+        val studyDayKey = LocalDayUtil.studyDayDateString(nowEpochMs)
+        val schedule = scheduler.schedule(domain, rating, nowEpochMs, desiredRetention)
+
+        val logEntity = ReviewLogEntity(
+            cardId = entity.id,
+            rating = rating.value,
+            reviewedAtEpochMs = nowEpochMs,
+            studyDayKey = studyDayKey,
+            prevState = entity.cardState,
+            prevStabilityLong = entity.stabilityLong,
+            prevStabilityShort = entity.stabilityShort,
+            prevDifficulty = entity.difficulty,
+            prevReps = entity.reps,
+            prevLapses = entity.lapses,
+            prevLastReviewEpochMs = entity.lastReviewEpochMs,
+            prevDueEpochMs = entity.dueEpochMs,
+            prevIsLeech = entity.isLeech
+        )
+        val logId = flashcardDao.insertReviewLog(logEntity)
+
+        val updated = entity.copy(
+            cardState = schedule.nextState.name,
+            stabilityLong = schedule.nextStabilityLong,
+            stabilityShort = schedule.nextStabilityShort,
+            difficulty = schedule.nextDifficulty,
+            reps = schedule.nextReps,
+            lapses = schedule.nextLapses,
+            lastReviewEpochMs = nowEpochMs,
+            dueEpochMs = schedule.nextDueEpochMs,
+            isLeech = schedule.nextIsLeech,
+            updatedAtEpochMs = nowEpochMs
+        )
+        flashcardDao.updateFlashcard(updated)
+
+        FlashcardRecordedReview(
+            logId = logId,
+            updatedCard = toDomain(updated),
+            isIntradayRequeue = schedule.isIntradayRequeue
+        )
+    }
+
+    /**
+     * Restores the exact prior flashcard snapshot from [logId] (or latest log row if null)
+     * and deletes the undone `review_logs` row inside a single Room transaction.
+     */
+    suspend fun undoReview(
+        logId: Long? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): FlashcardUndoResult? = database.withTransaction {
+        val log = if (logId != null) {
+            flashcardDao.getReviewLogById(logId)
+        } else {
+            flashcardDao.getLatestReviewLog()
+        } ?: return@withTransaction null
+
+        val entity = flashcardDao.getById(log.cardId) ?: run {
+            flashcardDao.deleteReviewLogById(log.id)
+            return@withTransaction null
+        }
+
+        val restored = entity.copy(
+            cardState = log.prevState,
+            stabilityLong = log.prevStabilityLong,
+            stabilityShort = log.prevStabilityShort,
+            difficulty = log.prevDifficulty,
+            reps = log.prevReps,
+            lapses = log.prevLapses,
+            lastReviewEpochMs = log.prevLastReviewEpochMs,
+            dueEpochMs = log.prevDueEpochMs,
+            isLeech = log.prevIsLeech,
+            updatedAtEpochMs = nowEpochMs
+        )
+        flashcardDao.updateFlashcard(restored)
+        flashcardDao.deleteReviewLogById(log.id)
+
+        FlashcardUndoResult(
+            restoredCard = toDomain(restored),
+            undoneLogId = log.id
+        )
+    }
+
+    suspend fun triageCard(
+        cardId: Long,
+        action: FlashcardTriageAction,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) = database.withTransaction {
+        val entity = flashcardDao.getById(cardId) ?: return@withTransaction
+        val updated = when (action) {
+            FlashcardTriageAction.KNOW -> entity.copy(
+                status = FlashcardEntity.STATUS_ARCHIVED,
+                updatedAtEpochMs = nowEpochMs
+            )
+            FlashcardTriageAction.LATER -> entity.copy(
+                status = FlashcardEntity.STATUS_INBOX,
+                updatedAtEpochMs = nowEpochMs
+            )
+            FlashcardTriageAction.LEARN -> entity.copy(
+                status = FlashcardEntity.STATUS_ACTIVE,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L,
+                updatedAtEpochMs = nowEpochMs
+            )
+        }
+        flashcardDao.updateFlashcard(updated)
+    }
+
+    /**
+     * Archives (`"Отложить"`) a word from the dictionary list row menu.
+     * Creates the flashcard entry first if the saved vocabulary word pre-dated Part 2.
+     */
+    suspend fun archiveWordFromDictionary(
+        headword: String,
+        meaning: String = "",
+        pronunciation: String? = null,
+        exampleKo: String = "",
+        articleId: String = "",
+        articleTitle: String = "",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val result = saveFromArticle(
+            headword = headword,
+            meaningRu = meaning,
+            meaningEn = meaning,
+            pronunciation = pronunciation,
+            exampleKo = exampleKo,
+            articleId = articleId,
+            articleTitle = articleTitle,
+            nowEpochMs = nowEpochMs
+        ) ?: return
+        database.withTransaction {
+            val entity = flashcardDao.getById(result.cardId) ?: return@withTransaction
+            flashcardDao.updateFlashcard(
+                entity.copy(
+                    status = FlashcardEntity.STATUS_ARCHIVED,
+                    updatedAtEpochMs = nowEpochMs
+                )
+            )
+        }
+    }
+
+    /**
+     * Moves a word to the front of the queue (`priorityBoost = 1`, `"В начало очереди"`).
+     * Creates the flashcard entry first if the saved vocabulary word pre-dated Part 2.
+     */
+    suspend fun prioritizeWordFromDictionary(
+        headword: String,
+        meaning: String = "",
+        pronunciation: String? = null,
+        exampleKo: String = "",
+        articleId: String = "",
+        articleTitle: String = "",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val result = saveFromArticle(
+            headword = headword,
+            meaningRu = meaning,
+            meaningEn = meaning,
+            pronunciation = pronunciation,
+            exampleKo = exampleKo,
+            articleId = articleId,
+            articleTitle = articleTitle,
+            nowEpochMs = nowEpochMs
+        ) ?: return
+        database.withTransaction {
+            val entity = flashcardDao.getById(result.cardId) ?: return@withTransaction
+            flashcardDao.updateFlashcard(
+                entity.copy(
+                    priorityBoost = 1,
+                    status = if (entity.status == FlashcardEntity.STATUS_ARCHIVED) {
+                        FlashcardEntity.STATUS_ACTIVE
+                    } else {
+                        entity.status
+                    },
+                    updatedAtEpochMs = nowEpochMs
+                )
+            )
+        }
+    }
+
+    /**
+     * Resets seeded cards back to due NEW state only when explicitly replaying an empty session.
+     */
+    suspend fun replayAllActiveCardsIfNoneDue(nowEpochMs: Long = System.currentTimeMillis()) {
+        database.withTransaction {
+            if (flashcardDao.getDueActive(nowEpochMs).isNotEmpty()) return@withTransaction
+            if (flashcardDao.countAll() == 0) {
+                flashcardDao.insertAllIgnore(buildInitialTopikDeck(nowEpochMs))
+            }
+        }
+    }
+
+    private fun toDomain(entity: FlashcardEntity): FlashcardDomain = FlashcardDomain(
+        id = entity.id,
+        headword = entity.headword,
+        normalizedKey = entity.normalizedKey,
+        pronunciation = entity.pronunciation,
+        hanja = entity.hanja,
+        levelTag = entity.levelTag,
+        meaningRu = entity.meaningRu,
+        meaningEn = entity.meaningEn,
+        status = FlashcardStatus.fromRaw(entity.status),
+        seenCount = entity.seenCount,
+        sourceArticleIds = decodeArticleIds(entity.sourceArticleIdsJson),
+        examples = decodeExamples(entity.examplesJson),
+        note = entity.note,
+        isLeech = entity.isLeech,
+        createdAtEpochMs = entity.createdAtEpochMs,
+        updatedAtEpochMs = entity.updatedAtEpochMs,
+        priorityBoost = entity.priorityBoost,
+        cardState = FlashcardCardState.fromRaw(entity.cardState),
+        stabilityLong = entity.stabilityLong,
+        stabilityShort = entity.stabilityShort,
+        difficulty = entity.difficulty,
+        reps = entity.reps,
+        lapses = entity.lapses,
+        lastReviewEpochMs = entity.lastReviewEpochMs,
+        dueEpochMs = entity.dueEpochMs
+    )
+
+    private fun decodeArticleIds(rawJson: String): List<String> {
+        if (rawJson.isBlank()) return emptyList()
+        return runCatching { json.decodeFromString(stringListSerializer, rawJson) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun encodeArticleIds(ids: List<String>): String =
+        json.encodeToString(stringListSerializer, ids.distinct())
+
+    private fun decodeExamples(rawJson: String): List<FlashcardExample> {
+        if (rawJson.isBlank()) return emptyList()
+        return runCatching { json.decodeFromString(exampleListSerializer, rawJson) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun encodeExamples(examples: List<FlashcardExample>): String =
+        json.encodeToString(exampleListSerializer, examples)
+
+    private fun buildInitialTopikDeck(now: Long): List<FlashcardEntity> {
+        val base = now - 60_000L
+        return listOf(
+            FlashcardEntity(
+                headword = "기여하다",
+                normalizedKey = FlashcardNormalizer.normalize("기여하다"),
+                pronunciation = "기여하다",
+                hanja = "寄與",
+                levelTag = "4급",
+                meaningRu = "вносить вклад, способствовать",
+                meaningEn = "to contribute to",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 2,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_env_1", "seed_econ_2")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "재생 에너지는 환경 보호에 크게 기여하다.",
+                            ru = "Возобновляемая энергия вносит большой вклад в защиту окружающей среды.",
+                            en = "Renewable energy greatly contributes to environmental protection.",
+                            articleId = "seed_env_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base,
+                updatedAtEpochMs = base,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            ),
+            FlashcardEntity(
+                headword = "영향",
+                normalizedKey = FlashcardNormalizer.normalize("영향"),
+                pronunciation = "영향",
+                hanja = "影響",
+                levelTag = "3급",
+                meaningRu = "влияние, воздействие",
+                meaningEn = "influence, impact",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 1,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_tech_1")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "스마트폰은 우리의 일상생활에 큰 영향을 미친다.",
+                            ru = "Смартфоны оказывают большое влияние на нашу повседневную жизнь.",
+                            en = "Smartphones have a huge impact on our daily lives.",
+                            articleId = "seed_tech_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base + 1,
+                updatedAtEpochMs = base + 1,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            ),
+            FlashcardEntity(
+                headword = "추세",
+                normalizedKey = FlashcardNormalizer.normalize("추세"),
+                pronunciation = "추세",
+                hanja = "趨勢",
+                levelTag = "5급",
+                meaningRu = "тенденция, тренд",
+                meaningEn = "trend, tendency",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 1,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_soc_1")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "최근 혼자 사는 1인 가구가 늘어나는 추세이다.",
+                            ru = "В последнее время наблюдается тенденция роста числа одиноких домохозяйств.",
+                            en = "Recently there has been a trend toward more single-person households.",
+                            articleId = "seed_soc_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base + 2,
+                updatedAtEpochMs = base + 2,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            ),
+            FlashcardEntity(
+                headword = "극복하다",
+                normalizedKey = FlashcardNormalizer.normalize("극복하다"),
+                pronunciation = "극뽀카다",
+                hanja = "克服",
+                levelTag = "4급",
+                meaningRu = "преодолевать, справляться",
+                meaningEn = "to overcome",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 1,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_bio_1")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "그는 수많은 어려움을 극복하고 목표를 이루었다.",
+                            ru = "Он преодолел множество трудностей и достиг своей цели.",
+                            en = "He overcame countless difficulties and achieved his goal.",
+                            articleId = "seed_bio_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base + 3,
+                updatedAtEpochMs = base + 3,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            ),
+            FlashcardEntity(
+                headword = "원활하다",
+                normalizedKey = FlashcardNormalizer.normalize("원활하다"),
+                pronunciation = "원활하다",
+                hanja = "圓滑",
+                levelTag = "5급",
+                meaningRu = "гладкий, беспрепятственный, слаженный",
+                meaningEn = "smooth, harmonious",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 1,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_work_1")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "원활한 소통이 팀워크의 가장 중요한 기본이다.",
+                            ru = "Слаженное общение — важнейшая основа командной работы.",
+                            en = "Smooth communication is the essential foundation of teamwork.",
+                            articleId = "seed_work_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base + 4,
+                updatedAtEpochMs = base + 4,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            ),
+            FlashcardEntity(
+                headword = "개선하다",
+                normalizedKey = FlashcardNormalizer.normalize("개선하다"),
+                pronunciation = "개선하다",
+                hanja = "改善",
+                levelTag = "4급",
+                meaningRu = "улучшать, совершенствовать",
+                meaningEn = "to improve, to reform",
+                status = FlashcardEntity.STATUS_ACTIVE,
+                seenCount = 2,
+                sourceArticleIdsJson = encodeArticleIds(listOf("seed_health_1", "seed_city_2")),
+                examplesJson = encodeExamples(
+                    listOf(
+                        FlashcardExample(
+                            ko = "생활 습관을 개선하면 건강이 눈에 띄게 좋아진다.",
+                            ru = "Если улучшить образ жизни, здоровье заметно укрепится.",
+                            en = "Improving your daily habits noticeably boosts your health.",
+                            articleId = "seed_health_1"
+                        )
+                    )
+                ),
+                createdAtEpochMs = base + 5,
+                updatedAtEpochMs = base + 5,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            )
+        )
+    }
+}

@@ -8,15 +8,18 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.converter.RoomTypeConverters
+import com.example.data.local.dao.FlashcardDao
 import com.example.data.local.dao.QuestionDao
 import com.example.data.local.dao.ReadingDao
 import com.example.data.local.dao.StudyStatsDao
 import com.example.data.local.dao.UserProgressDao
 import com.example.data.local.dao.VocabularyDao
+import com.example.data.local.entity.FlashcardEntity
 import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
+import com.example.data.local.entity.ReviewLogEntity
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.data.local.entity.UserProgressEntity
 import com.example.data.local.entity.VocabularyEntity
@@ -29,9 +32,11 @@ import com.example.data.local.entity.VocabularyEntity
         UserProgressEntity::class,
         StudyStatsEntity::class,
         QualifiedStudyDayEntity::class,
-        ImportedBackupEntity::class
+        ImportedBackupEntity::class,
+        FlashcardEntity::class,
+        ReviewLogEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -42,6 +47,7 @@ abstract class TopikDatabase : RoomDatabase() {
     abstract fun vocabularyDao(): VocabularyDao
     abstract fun userProgressDao(): UserProgressDao
     abstract fun studyStatsDao(): StudyStatsDao
+    abstract fun flashcardDao(): FlashcardDao
 
     companion object {
         @Volatile
@@ -194,6 +200,77 @@ abstract class TopikDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `flashcards` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `headword` TEXT NOT NULL,
+                        `normalizedKey` TEXT NOT NULL,
+                        `pronunciation` TEXT,
+                        `hanja` TEXT,
+                        `levelTag` TEXT,
+                        `meaningRu` TEXT NOT NULL,
+                        `meaningEn` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `seenCount` INTEGER NOT NULL,
+                        `sourceArticleIdsJson` TEXT NOT NULL,
+                        `examplesJson` TEXT NOT NULL,
+                        `note` TEXT,
+                        `isLeech` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        `priorityBoost` INTEGER NOT NULL,
+                        `cardState` TEXT NOT NULL,
+                        `stabilityLong` REAL NOT NULL,
+                        `stabilityShort` REAL NOT NULL,
+                        `difficulty` REAL NOT NULL,
+                        `reps` INTEGER NOT NULL,
+                        `lapses` INTEGER NOT NULL,
+                        `lastReviewEpochMs` INTEGER,
+                        `dueEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_flashcards_normalizedKey` ON `flashcards` (`normalizedKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_flashcards_status_priorityBoost_dueEpochMs` ON `flashcards` (`status`, `priorityBoost`, `dueEpochMs`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `review_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `cardId` INTEGER NOT NULL,
+                        `rating` INTEGER NOT NULL,
+                        `reviewedAtEpochMs` INTEGER NOT NULL,
+                        `studyDayKey` TEXT NOT NULL,
+                        `prevState` TEXT NOT NULL,
+                        `prevStabilityLong` REAL NOT NULL,
+                        `prevStabilityShort` REAL NOT NULL,
+                        `prevDifficulty` REAL NOT NULL,
+                        `prevReps` INTEGER NOT NULL,
+                        `prevLapses` INTEGER NOT NULL,
+                        `prevLastReviewEpochMs` INTEGER,
+                        `prevDueEpochMs` INTEGER NOT NULL,
+                        `prevIsLeech` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_review_logs_cardId` ON `review_logs` (`cardId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_review_logs_studyDayKey` ON `review_logs` (`studyDayKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_review_logs_reviewedAtEpochMs` ON `review_logs` (`reviewedAtEpochMs`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): TopikDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -210,7 +287,8 @@ abstract class TopikDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
-                    MIGRATION_8_9
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
                 )
                 .build()
                 .also { INSTANCE = it }

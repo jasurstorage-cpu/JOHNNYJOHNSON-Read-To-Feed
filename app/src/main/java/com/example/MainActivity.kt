@@ -128,6 +128,9 @@ object Routes {
     const val READER = "reader_screen/{readingId}"
     const val SESSION_REVIEW = "session_review/{readingId}"
     const val SAVED_ARTICLES = "saved_articles_screen"
+    const val VOCAB_HUB = "vocab_hub_screen"
+    const val FLASHCARD_REVIEW = "flashcard_review_screen"
+    const val FLASHCARD_TRIAGE = "flashcard_triage_screen"
     const val ARTICLE_VOCABULARY = "article_vocabulary/{readingId}?readingTitle={readingTitle}"
     const val HISTORY = "history_screen"
     const val HISTORY_DETAIL = "history_detail/{articleId}"
@@ -177,8 +180,10 @@ class MainActivity : ComponentActivity() {
         val adminRepository = TopikDataLocator.provideAdminRepository(applicationContext)
         val leaderboardRepository = TopikDataLocator.provideLeaderboardRepository(applicationContext)
         val examRepository = TopikDataLocator.provideExamRepository(applicationContext)
+        val flashcardRepository = TopikDataLocator.provideFlashcardRepository(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
             sampleArticleSeeder.seedIfNeeded()
+            flashcardRepository.ensureSeededIfEmpty()
         }
         val activityManager = getSystemService(ActivityManager::class.java)
         val memoryInfo = ActivityManager.MemoryInfo()
@@ -286,7 +291,11 @@ class MainActivity : ComponentActivity() {
 
                         val activityViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current)
                         val savedVocabularyViewModel: SavedVocabularyViewModel = viewModel(
-                            factory = SavedVocabularyViewModel.Factory(readingRepository, vocabularyRepository)
+                            factory = SavedVocabularyViewModel.Factory(
+                                readingRepository = readingRepository,
+                                vocabularyRepository = vocabularyRepository,
+                                flashcardRepository = flashcardRepository
+                            )
                         )
                         val historyViewModel: HistoryViewModel = viewModel(
                             factory = HistoryViewModel.Factory(readingRepository)
@@ -294,6 +303,28 @@ class MainActivity : ComponentActivity() {
                         val isAdmin by adminRepository.isAdminFlow.collectAsStateWithLifecycle()
                         val leaderboardEnabled by settingsViewModel.leaderboardEnabled.collectAsStateWithLifecycle()
                         val readerTextSize by settingsViewModel.readerTextSize.collectAsStateWithLifecycle()
+                        val flashcardSettings by settingsDataStore.flashcardSettingsFlow.collectAsStateWithLifecycle(
+                            initialValue = com.example.data.local.FlashcardStudySettings()
+                        )
+                        val flashcardStudyDayKey = remember {
+                            com.example.ui.common.LocalDayUtil.studyDayDateString(System.currentTimeMillis())
+                        }
+                        val todayFlashcardBonus = flashcardSettings.effectiveBonusForDay(flashcardStudyDayKey)
+                        val dueFlashcardCountFlow = remember(
+                            flashcardRepository,
+                            flashcardSettings.dailyNewLimit,
+                            todayFlashcardBonus
+                        ) {
+                            flashcardRepository.observeDailyQueueCount(
+                                dailyNewLimit = flashcardSettings.dailyNewLimit,
+                                todayBonus = todayFlashcardBonus
+                            )
+                        }
+                        val dueFlashcardCount by dueFlashcardCountFlow.collectAsStateWithLifecycle(initialValue = 0)
+                        val inboxFlashcardCountFlow = remember(flashcardRepository) {
+                            flashcardRepository.observeInboxCount()
+                        }
+                        val inboxFlashcardCount by inboxFlashcardCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
                         Box(
                             modifier = Modifier
@@ -399,7 +430,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel = homeViewModel,
                                     onReadingClick = onReadingClick,
                                     onCreateClick = navigator::openCreateFromHome,
-                                    onSavedClick = navigator::openSavedFromHome,
+                                    onSavedClick = navigator::openVocabHubFromHome,
                                     onHistoryClick = navigator::openHistoryFromHome,
                                     onSettingsClick = navigator::openSettingsFromHome,
                                     onCookieJarClick = navigator::openCookieJarFromHome,
@@ -416,7 +447,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenExamAttempt = { examId, attemptId ->
                                         navigator.openExamResults(examId, attemptId, replaceCurrent = false)
-                                    }
+                                    },
+                                    dueFlashcardCount = dueFlashcardCount
                                 )
                             }
 
@@ -551,7 +583,8 @@ class MainActivity : ComponentActivity() {
                                     readingId = readingId,
                                     readingRepository = readingRepository,
                                     vocabularyRepository = vocabularyRepository,
-                                    onReadingActivity = { reminderScheduler.recordReadingActivity() }
+                                    onReadingActivity = { reminderScheduler.recordReadingActivity() },
+                                    flashcardRepository = flashcardRepository
                                 )
                             )
                             val onCompleteSession = remember(navigator, readingId) {
@@ -589,7 +622,8 @@ class MainActivity : ComponentActivity() {
                                     readingRepository = readingRepository,
                                     vocabularyRepository = vocabularyRepository,
                                     geminiApiClient = geminiApiClient,
-                                    languageFlow = settingsDataStore.languageFlow
+                                    languageFlow = settingsDataStore.languageFlow,
+                                    flashcardRepository = flashcardRepository
                                 )
                             )
                             val latestBonusEvent by studyTimeRecorder.latestQuizBonusEvent.collectAsStateWithLifecycle()
@@ -629,6 +663,61 @@ class MainActivity : ComponentActivity() {
                                 earnedCookies = quizEarnedCookies,
                                 blockedByAntiClicker = quizBlockedByAntiClicker
                             )
+                        }
+
+                        composable(Routes.VOCAB_HUB) {
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
+                                com.example.ui.flashcards.VocabHubScreen(
+                                    dueCount = dueFlashcardCount,
+                                    inboxCount = inboxFlashcardCount,
+                                    dailyNewLimit = flashcardSettings.dailyNewLimit,
+                                    desiredRetention = flashcardSettings.desiredRetention,
+                                    onSelectDailyNewLimit = { limit ->
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            settingsDataStore.saveFlashcardDailyNewLimit(limit)
+                                        }
+                                    },
+                                    onSelectDesiredRetention = { retention ->
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            settingsDataStore.saveFlashcardDesiredRetention(retention)
+                                        }
+                                    },
+                                    onBackClick = navigator::popBackStack,
+                                    onReviewNowClick = navigator::openFlashcardReview,
+                                    onOpenTriageClick = navigator::openFlashcardTriage,
+                                    onOpenDictionaryClick = navigator::openSavedArticles
+                                )
+                            }
+                        }
+
+                        composable(Routes.FLASHCARD_REVIEW) {
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
+                                val reviewViewModel: com.example.ui.flashcards.FlashcardReviewViewModel = viewModel(
+                                    factory = com.example.ui.flashcards.FlashcardReviewViewModel.Factory(
+                                        flashcardRepository = flashcardRepository,
+                                        settingsDataStore = settingsDataStore
+                                    )
+                                )
+                                com.example.ui.flashcards.FlashcardReviewScreen(
+                                    viewModel = reviewViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onToDictionaryClick = navigator::popBackStack
+                                )
+                            }
+                        }
+
+                        composable(Routes.FLASHCARD_TRIAGE) {
+                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
+                                val triageViewModel: com.example.ui.flashcards.FlashcardTriageViewModel = viewModel(
+                                    factory = com.example.ui.flashcards.FlashcardTriageViewModel.Factory(
+                                        flashcardRepository = flashcardRepository
+                                    )
+                                )
+                                com.example.ui.flashcards.FlashcardTriageScreen(
+                                    viewModel = triageViewModel,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            }
                         }
 
                         composable(Routes.SAVED_ARTICLES) {
@@ -689,7 +778,8 @@ class MainActivity : ComponentActivity() {
                                     readingRepository = readingRepository,
                                     vocabularyRepository = vocabularyRepository,
                                     geminiApiClient = geminiApiClient,
-                                    languageFlow = settingsDataStore.languageFlow
+                                    languageFlow = settingsDataStore.languageFlow,
+                                    flashcardRepository = flashcardRepository
                                 )
                             )
                             val detailState by historyDetailViewModel.uiState.collectAsStateWithLifecycle()

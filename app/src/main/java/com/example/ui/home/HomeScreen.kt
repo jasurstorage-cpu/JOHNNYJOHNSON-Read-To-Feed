@@ -201,7 +201,8 @@ fun HomeScreen(
     examManifest: List<ExamManifestEntry> = emptyList(),
     examPersistenceState: ExamPersistenceState = ExamPersistenceState(),
     onStartExam: (examId: String, mode: ExamMode, restart: Boolean) -> Unit = { _, _, _ -> },
-    onOpenExamAttempt: (examId: String, attemptId: String) -> Unit = { _, _ -> }
+    onOpenExamAttempt: (examId: String, attemptId: String) -> Unit = { _, _ -> },
+    dueFlashcardCount: Int = 0
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -447,6 +448,7 @@ fun HomeScreen(
             expanded = isMenuExpanded,
             reducedMotion = reducedMotion,
             unreadQueueCount = successState?.unreadQueueCount ?: 0,
+            dueFlashcardCount = dueFlashcardCount,
             onToggle = { isMenuExpanded = !isMenuExpanded },
             onCreateClick = {
                 isMenuExpanded = false
@@ -2385,6 +2387,7 @@ private fun BottomRightFloatingMenu(
     expanded: Boolean,
     reducedMotion: Boolean,
     unreadQueueCount: Int,
+    dueFlashcardCount: Int,
     onToggle: () -> Unit,
     onCreateClick: () -> Unit,
     onQueueClick: () -> Unit,
@@ -2407,6 +2410,7 @@ private fun BottomRightFloatingMenu(
         if (expanded) {
             FloatingMenuOptionsColumn(
                 unreadQueueCount = unreadQueueCount,
+                dueFlashcardCount = dueFlashcardCount,
                 onCreateClick = onCreateClick,
                 onQueueClick = onQueueClick,
                 onSavedClick = onSavedClick,
@@ -2459,6 +2463,7 @@ private fun BottomRightFloatingMenu(
 @Composable
 private fun FloatingMenuOptionsColumn(
     unreadQueueCount: Int,
+    dueFlashcardCount: Int,
     onCreateClick: () -> Unit,
     onQueueClick: () -> Unit,
     onSavedClick: () -> Unit,
@@ -2488,6 +2493,9 @@ private fun FloatingMenuOptionsColumn(
             label = stringResource(R.string.home_menu_saved),
             icon = ReedIcons.BookmarkBorder,
             onClick = onSavedClick,
+            badgeCount = dueFlashcardCount,
+            badgeColor = Color(0xFFDDD4C1),
+            badgeTextColor = Color(0xFF141210),
             showFestiveAccent = true,
             staggerIndex = 2,
             testTag = "menu_option_saved"
@@ -2527,6 +2535,8 @@ private fun FloatingMenuOption(
     icon: ImageVector,
     onClick: () -> Unit,
     badgeCount: Int = 0,
+    badgeColor: Color? = null,
+    badgeTextColor: Color? = null,
     showFestiveAccent: Boolean = false,
     staggerIndex: Int = 0,
     testTag: String
@@ -2578,7 +2588,7 @@ private fun FloatingMenuOption(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(WarmEditorialColors.InkBlack)
+                        .background(badgeColor ?: WarmEditorialColors.InkBlack)
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                         .testTag("${testTag}_badge")
                 ) {
@@ -2588,7 +2598,7 @@ private fun FloatingMenuOption(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = WarmEditorialColors.OnInkBlack,
+                        color = badgeTextColor ?: WarmEditorialColors.OnInkBlack,
                         maxLines = 1
                     )
                 }

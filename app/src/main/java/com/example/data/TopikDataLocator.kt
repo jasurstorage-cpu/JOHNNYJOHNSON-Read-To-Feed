@@ -12,8 +12,11 @@ import com.example.data.remote.client.GeminiApiClient
 import com.example.data.remote.firebase.AdminRepository
 import com.example.data.remote.firebase.LeaderboardAuthManager
 import com.example.data.remote.firebase.LeaderboardRepository
+import com.example.data.repository.FlashcardRepository
 import com.example.data.repository.ReadingRepositoryImpl
 import com.example.data.repository.VocabularyRepositoryImpl
+import com.example.domain.flashcards.FlashcardScheduler
+import com.example.domain.flashcards.Fsrs7Scheduler
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyRepository
 import com.example.notifications.ReminderScheduler
@@ -63,6 +66,12 @@ object TopikDataLocator {
 
     @Volatile
     private var examRepository: ExamRepository? = null
+
+    @Volatile
+    private var flashcardScheduler: FlashcardScheduler? = null
+
+    @Volatile
+    private var flashcardRepository: FlashcardRepository? = null
 
     fun provideDatabase(context: Context): TopikDatabase {
         return database ?: synchronized(this) {
@@ -205,6 +214,24 @@ object TopikDataLocator {
         return examRepository ?: synchronized(this) {
             val appCtx = context.applicationContext
             examRepository ?: ExamRepository.fromContext(appCtx).also { examRepository = it }
+        }
+    }
+
+    fun provideFlashcardScheduler(): FlashcardScheduler {
+        return flashcardScheduler ?: synchronized(this) {
+            flashcardScheduler ?: Fsrs7Scheduler().also { flashcardScheduler = it }
+        }
+    }
+
+    fun provideFlashcardRepository(context: Context): FlashcardRepository {
+        return flashcardRepository ?: synchronized(this) {
+            val appCtx = context.applicationContext
+            val db = provideDatabase(appCtx)
+            flashcardRepository ?: FlashcardRepository(
+                database = db,
+                flashcardDao = db.flashcardDao(),
+                scheduler = provideFlashcardScheduler()
+            ).also { flashcardRepository = it }
         }
     }
 }

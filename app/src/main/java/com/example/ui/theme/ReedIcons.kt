@@ -696,6 +696,73 @@ object ReedIcons {
         }
     }
 
+    val VolumeUp: ImageVector by lazy {
+        icon24("ReedVolumeUp") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.5f, 9.5f)
+                horizontalLineTo(8f)
+                lineTo(12.5f, 5.5f)
+                verticalLineTo(18.5f)
+                lineTo(8f, 14.5f)
+                horizontalLineTo(4.5f)
+                close()
+                moveTo(15.8f, 9.2f)
+                curveTo(16.9f, 10.6f, 16.9f, 13.4f, 15.8f, 14.8f)
+                moveTo(18.5f, 6.8f)
+                curveTo(20.6f, 9.4f, 20.6f, 14.6f, 18.5f, 17.2f)
+            }
+        }
+    }
+
+    val Undo: ImageVector by lazy {
+        icon24("ReedUndo") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9f, 7f)
+                lineTo(4.5f, 11.2f)
+                lineTo(9f, 15.4f)
+                moveTo(5f, 11.2f)
+                horizontalLineTo(14.5f)
+                curveTo(17.5f, 11.2f, 19.5f, 13.2f, 19.5f, 16f)
+                curveTo(19.5f, 17.4f, 19f, 18.6f, 18.1f, 19.4f)
+            }
+        }
+    }
+
+    val FlashcardDeck: ImageVector by lazy {
+        icon24("ReedFlashcardDeck") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(7f, 4.5f)
+                horizontalLineTo(17.5f)
+                curveTo(18.6f, 4.5f, 19.5f, 5.4f, 19.5f, 6.5f)
+                verticalLineTo(15f)
+                moveTo(4.5f, 9.5f)
+                curveTo(4.5f, 8.4f, 5.4f, 7.5f, 6.5f, 7.5f)
+                horizontalLineTo(14.5f)
+                curveTo(15.6f, 7.5f, 16.5f, 8.4f, 16.5f, 9.5f)
+                verticalLineTo(18f)
+                curveTo(16.5f, 19.1f, 15.6f, 20f, 14.5f, 20f)
+                horizontalLineTo(6.5f)
+                curveTo(5.4f, 20f, 4.5f, 19.1f, 4.5f, 18f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon24(
         name: String,
         block: ImageVector.Builder.() -> Unit

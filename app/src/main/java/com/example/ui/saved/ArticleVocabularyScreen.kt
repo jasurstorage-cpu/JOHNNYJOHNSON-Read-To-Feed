@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.flashcards.FlashcardDomain
+import com.example.domain.flashcards.FlashcardNormalizer
+import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.repository.VocabularyRepository
 import com.example.ui.theme.FestiveTopGarland
@@ -103,7 +106,9 @@ fun ArticleVocabularyScreen(
     }
 
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
+    var actionTargetVocab by remember { mutableStateOf<Vocabulary?>(null) }
     var exportFeedback by remember { mutableStateOf<CsvExportFeedback?>(null) }
+    val flashcardMap by viewModel.flashcardStatusByKey.collectAsStateWithLifecycle()
 
     LaunchedEffect(readingId) {
         viewModel.resetVocabularyPagination(readingId)
@@ -157,10 +162,10 @@ fun ArticleVocabularyScreen(
     }
 
     BackHandler {
-        if (editingVocab != null) {
-            editingVocab = null
-        } else {
-            onBackClick()
+        when {
+            actionTargetVocab != null -> actionTargetVocab = null
+            editingVocab != null -> editingVocab = null
+            else -> onBackClick()
         }
     }
 
@@ -322,9 +327,12 @@ fun ArticleVocabularyScreen(
                     key = { it.id },
                     contentType = { "article_vocab_row" }
                 ) { vocab ->
+                    val flashcard = flashcardMap[FlashcardNormalizer.normalize(vocab.word)]
                     ArticleWordRow(
                         vocab = vocab,
-                        onClick = { editingVocab = vocab }
+                        flashcard = flashcard,
+                        onClick = { editingVocab = vocab },
+                        onActionsClick = { actionTargetVocab = vocab }
                     )
                 }
             }
@@ -341,13 +349,31 @@ fun ArticleVocabularyScreen(
                 }
             )
         }
+
+        val currentActionTarget = actionTargetVocab
+        if (currentActionTarget != null) {
+            WordFlashcardActionsModal(
+                vocab = currentActionTarget,
+                onDismiss = { actionTargetVocab = null },
+                onPrioritize = {
+                    viewModel.prioritizeWord(currentActionTarget, displayTitle)
+                    actionTargetVocab = null
+                },
+                onArchive = {
+                    viewModel.archiveWord(currentActionTarget, displayTitle)
+                    actionTargetVocab = null
+                }
+            )
+        }
     }
 }
 
 @Composable
 private fun ArticleWordRow(
     vocab: Vocabulary,
-    onClick: () -> Unit
+    flashcard: FlashcardDomain?,
+    onClick: () -> Unit,
+    onActionsClick: () -> Unit
 ) {
     ReedSurface(
         onClick = onClick,
@@ -361,36 +387,65 @@ private fun ArticleWordRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedText(
-                    text = vocab.word,
-                    style = ReedTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = ArticleVocabColors.Accent
-                )
-
-                if (vocab.transcription.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     ReedText(
-                        text = vocab.transcription,
-                        style = ReedTheme.typography.labelMedium,
-                        color = ArticleVocabColors.SecondaryText
+                        text = vocab.word,
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = ArticleVocabColors.Accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    WordFlashcardStatusBadge(flashcard = flashcard)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (vocab.transcription.isNotBlank()) {
+                        ReedText(
+                            text = vocab.transcription,
+                            style = ReedTheme.typography.labelMedium,
+                            color = ArticleVocabColors.SecondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    ReedIconButton(
+                        onClick = onActionsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("article_vocab_actions_${vocab.id}")
+                    ) {
+                        ReedText(
+                            text = "⋮",
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = ArticleVocabColors.SecondaryText
+                        )
+                    }
                 }
             }
 
             if (vocab.translation.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 ReedText(
                     text = vocab.translation,
                     style = ReedTheme.typography.bodyMedium,
-                    color = ArticleVocabColors.Accent
+                    color = ArticleVocabColors.Accent,
+                    modifier = Modifier.padding(end = 12.dp)
                 )
             }
 
@@ -401,8 +456,152 @@ private fun ArticleWordRow(
                     style = ReedTheme.typography.bodySmall,
                     color = ArticleVocabColors.SecondaryText,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WordFlashcardStatusBadge(
+    flashcard: FlashcardDomain?,
+    modifier: Modifier = Modifier
+) {
+    if (flashcard == null) return
+    val labelRes = when {
+        flashcard.status == FlashcardStatus.ARCHIVED -> R.string.flashcards_badge_archived
+        flashcard.priorityBoost > 0 -> R.string.flashcards_badge_prioritized
+        else -> return
+    }
+    val borderColor = if (flashcard.priorityBoost > 0) {
+        Color(0xFFC89D54).copy(alpha = 0.65f)
+    } else {
+        ReedTheme.colors.cardBorder
+    }
+    val textColor = if (flashcard.priorityBoost > 0) {
+        Color(0xFFC89D54)
+    } else {
+        ReedTheme.colors.textSecondary
+    }
+    ReedSurface(
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+    ) {
+        ReedText(
+            text = stringResource(labelRes),
+            style = ReedTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = textColor,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+internal fun WordFlashcardActionsModal(
+    vocab: Vocabulary,
+    onDismiss: () -> Unit,
+    onPrioritize: () -> Unit,
+    onArchive: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .padding(horizontal = 24.dp)
+            .testTag("word_actions_backdrop")
+    ) {
+        ReedSurface(
+            shape = RoundedCornerShape(20.dp),
+            color = ArticleVocabColors.Surface,
+            border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 360.dp)
+                .pointerInput(Unit) { detectTapGestures {} }
+                .testTag("word_actions_modal")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ReedText(
+                    text = vocab.word,
+                    style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = ArticleVocabColors.Accent,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                ReedSurface(
+                    onClick = onPrioritize,
+                    shape = CircleShape,
+                    color = ArticleVocabColors.Background,
+                    border = BorderStroke(1.dp, Color(0xFFC89D54).copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("word_action_prioritize_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        ReedText(
+                            text = stringResource(R.string.flashcards_menu_prioritize),
+                            style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = ArticleVocabColors.Accent,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                ReedSurface(
+                    onClick = onArchive,
+                    shape = CircleShape,
+                    color = ArticleVocabColors.Background,
+                    border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("word_action_archive_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        ReedText(
+                            text = stringResource(R.string.flashcards_menu_archive),
+                            style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                            color = ArticleVocabColors.SecondaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                ReedSurface(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("word_action_cancel_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        ReedText(
+                            text = stringResource(R.string.common_cancel),
+                            style = ReedTheme.typography.labelMedium,
+                            color = ArticleVocabColors.SecondaryText,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

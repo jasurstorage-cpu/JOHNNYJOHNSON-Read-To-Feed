@@ -54,7 +54,8 @@ class SessionReviewViewModel(
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository,
     private val geminiApiClient: GeminiApiClient? = null,
-    private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
+    private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH),
+    private val flashcardRepository: com.example.data.repository.FlashcardRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SessionReviewUiState(isInitialLoading = true))
@@ -87,6 +88,15 @@ class SessionReviewViewModel(
                         createdAt = now,
                         updatedAt = now
                     )
+                )
+                val cachedReading = readingRepository.getCachedReading(readingId)?.reading
+                flashcardRepository?.saveFromArticle(
+                    headword = cleanWord,
+                    levelTag = cachedReading?.level?.displayName,
+                    exampleKo = contextSentence.trim(),
+                    articleId = readingId,
+                    articleTitle = cachedReading?.title.orEmpty(),
+                    nowEpochMs = now
                 )
                 val refreshed = vocabularyRepository.getVocabulary(
                     VocabularyFilter(sourceReadingId = readingId)
@@ -342,7 +352,8 @@ class SessionReviewViewModel(
         private val readingRepository: ReadingRepository,
         private val vocabularyRepository: VocabularyRepository,
         private val geminiApiClient: GeminiApiClient? = null,
-        private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH)
+        private val languageFlow: Flow<AppLanguage> = flowOf(AppLanguage.ENGLISH),
+        private val flashcardRepository: com.example.data.repository.FlashcardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -351,7 +362,8 @@ class SessionReviewViewModel(
                 readingRepository = readingRepository,
                 vocabularyRepository = vocabularyRepository,
                 geminiApiClient = geminiApiClient,
-                languageFlow = languageFlow
+                languageFlow = languageFlow,
+                flashcardRepository = flashcardRepository
             ) as T
         }
     }

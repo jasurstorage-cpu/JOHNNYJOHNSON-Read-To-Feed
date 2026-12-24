@@ -9,6 +9,7 @@ import com.example.domain.model.Question
 import com.example.domain.model.Reading
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
+import com.example.data.repository.FlashcardRepository
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
@@ -34,7 +35,8 @@ import java.util.concurrent.atomic.AtomicLong
 enum class WordSaveFeedbackType {
     SAVED,
     SAVED_FOR_REVIEW,
-    ALREADY_SAVED
+    ALREADY_SAVED,
+    MERGED_NEW_EXAMPLE
 }
 
 data class WordSaveFeedback(
@@ -68,7 +70,8 @@ class ReaderViewModel(
     private val readingId: String,
     private val readingRepository: ReadingRepository,
     private val vocabularyRepository: VocabularyRepository? = null,
-    private val onReadingActivity: suspend () -> Unit = {}
+    private val onReadingActivity: suspend () -> Unit = {},
+    private val flashcardRepository: FlashcardRepository? = null
 ) : ViewModel() {
 
     private val currentQuestionIndex = MutableStateFlow(0)
@@ -238,11 +241,20 @@ class ReaderViewModel(
                     )
                 )
                 savedNew = true
+                val reading = (uiState.value as? ReaderUiState.Success)?.reading
+                val mergeResult = flashcardRepository?.saveFromArticle(
+                    headword = cleanWord,
+                    levelTag = reading?.level?.displayName,
+                    exampleKo = contextSentence.trim(),
+                    articleId = readingId,
+                    articleTitle = reading?.title.orEmpty(),
+                    nowEpochMs = now
+                )
                 _wordSaveFeedback.value = WordSaveFeedback(
-                    type = if (forReview) {
-                        WordSaveFeedbackType.SAVED_FOR_REVIEW
-                    } else {
-                        WordSaveFeedbackType.SAVED
+                    type = when {
+                        mergeResult?.merged == true -> WordSaveFeedbackType.MERGED_NEW_EXAMPLE
+                        forReview -> WordSaveFeedbackType.SAVED_FOR_REVIEW
+                        else -> WordSaveFeedbackType.SAVED
                     },
                     eventId = feedbackEventSeq.incrementAndGet()
                 )
@@ -257,7 +269,8 @@ class ReaderViewModel(
         private val readingId: String,
         private val readingRepository: ReadingRepository,
         private val vocabularyRepository: VocabularyRepository? = null,
-        private val onReadingActivity: suspend () -> Unit = {}
+        private val onReadingActivity: suspend () -> Unit = {},
+        private val flashcardRepository: FlashcardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -265,7 +278,8 @@ class ReaderViewModel(
                 readingId = readingId,
                 readingRepository = readingRepository,
                 vocabularyRepository = vocabularyRepository,
-                onReadingActivity = onReadingActivity
+                onReadingActivity = onReadingActivity,
+                flashcardRepository = flashcardRepository
             ) as T
         }
     }

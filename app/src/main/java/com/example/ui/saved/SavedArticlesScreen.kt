@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
+import com.example.domain.flashcards.FlashcardDomain
+import com.example.domain.flashcards.FlashcardNormalizer
 import com.example.domain.model.Vocabulary
 import com.example.ui.common.DateFormatUtil
 import com.example.ui.common.DeleteArticleConfirmationDialog
@@ -113,8 +115,10 @@ fun SavedArticlesScreen(
     }
 
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
+    var actionTarget by remember { mutableStateOf<Pair<Vocabulary, String>?>(null) }
     var pendingDeleteGroup by remember { mutableStateOf<ArticleVocabularyGroupUiModel?>(null) }
     var exportFeedback by remember { mutableStateOf<SavedCsvFeedback?>(null) }
+    val flashcardMap by viewModel.flashcardStatusByKey.collectAsStateWithLifecycle()
 
     LaunchedEffect(exportFeedback) {
         if (exportFeedback != null) {
@@ -160,6 +164,7 @@ fun SavedArticlesScreen(
 
     BackHandler {
         when {
+            actionTarget != null -> actionTarget = null
             editingVocab != null -> editingVocab = null
             pendingDeleteGroup != null -> pendingDeleteGroup = null
             else -> onBackClick()
@@ -469,9 +474,12 @@ fun SavedArticlesScreen(
                                         key = { word -> "group_${group.groupId}_word_${word.id}" },
                                         contentType = { "saved_inline_word" }
                                     ) { word ->
+                                        val flashcard = flashcardMap[FlashcardNormalizer.normalize(word.word)]
                                         SavedInlineWordCard(
                                             vocab = word,
-                                            onClick = { editingVocab = word }
+                                            flashcard = flashcard,
+                                            onClick = { editingVocab = word },
+                                            onActionsClick = { actionTarget = word to group.title }
                                         )
                                     }
                                 }
@@ -484,9 +492,14 @@ fun SavedArticlesScreen(
                                 key = { row -> "flat_word_${row.vocab.id}" },
                                 contentType = { "saved_flat_word" }
                             ) { row ->
+                                val flashcard = flashcardMap[FlashcardNormalizer.normalize(row.vocab.word)]
                                 SavedFlatWordCard(
                                     row = row,
-                                    onClick = { editingVocab = row.vocab }
+                                    flashcard = flashcard,
+                                    onClick = { editingVocab = row.vocab },
+                                    onActionsClick = {
+                                        actionTarget = row.vocab to row.articleTitle.orEmpty()
+                                    }
                                 )
                             }
                         }
@@ -520,6 +533,21 @@ fun SavedArticlesScreen(
                 onConfirmDelete = { deleteLinkedWords ->
                     viewModel.deleteArticle(deleteTarget.groupId, deleteLinkedWords)
                     pendingDeleteGroup = null
+                }
+            )
+        }
+        val currentAction = actionTarget
+        if (currentAction != null) {
+            WordFlashcardActionsModal(
+                vocab = currentAction.first,
+                onDismiss = { actionTarget = null },
+                onPrioritize = {
+                    viewModel.prioritizeWord(currentAction.first, currentAction.second)
+                    actionTarget = null
+                },
+                onArchive = {
+                    viewModel.archiveWord(currentAction.first, currentAction.second)
+                    actionTarget = null
                 }
             )
         }
@@ -734,7 +762,9 @@ private fun SavedArticleGroupHeaderCard(
 @Composable
 private fun SavedInlineWordCard(
     vocab: Vocabulary,
-    onClick: () -> Unit
+    flashcard: FlashcardDomain?,
+    onClick: () -> Unit,
+    onActionsClick: () -> Unit
 ) {
     ReedSurface(
         onClick = onClick,
@@ -749,40 +779,64 @@ private fun SavedInlineWordCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedText(
-                    text = vocab.word,
-                    style = ReedTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = SavedEditorialColors.CharcoalBlack,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                if (vocab.transcription.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     ReedText(
-                        text = vocab.transcription,
-                        style = ReedTheme.typography.labelSmall,
-                        color = SavedEditorialColors.MutedGray,
+                        text = vocab.word,
+                        style = ReedTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = SavedEditorialColors.CharcoalBlack,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    WordFlashcardStatusBadge(flashcard = flashcard)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (vocab.transcription.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        ReedText(
+                            text = vocab.transcription,
+                            style = ReedTheme.typography.labelSmall,
+                            color = SavedEditorialColors.MutedGray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    ReedIconButton(
+                        onClick = onActionsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("saved_inline_word_actions_${vocab.id}")
+                    ) {
+                        ReedText(
+                            text = "⋮",
+                            style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = SavedEditorialColors.MutedGray
+                        )
+                    }
                 }
             }
 
             if (vocab.translation.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 ReedText(
                     text = vocab.translation,
                     style = ReedTheme.typography.bodyMedium,
-                    color = SavedEditorialColors.CharcoalBlack
+                    color = SavedEditorialColors.CharcoalBlack,
+                    modifier = Modifier.padding(end = 12.dp)
                 )
             }
 
@@ -793,7 +847,8 @@ private fun SavedInlineWordCard(
                     style = ReedTheme.typography.bodySmall,
                     color = SavedEditorialColors.MutedGray,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
                 )
             }
         }
@@ -803,7 +858,9 @@ private fun SavedInlineWordCard(
 @Composable
 private fun SavedFlatWordCard(
     row: SavedVocabularyWordRowUiModel,
-    onClick: () -> Unit
+    flashcard: FlashcardDomain?,
+    onClick: () -> Unit,
+    onActionsClick: () -> Unit
 ) {
     val vocab = row.vocab
     val gold = festiveGoldColor()
@@ -822,40 +879,64 @@ private fun SavedFlatWordCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedText(
-                    text = vocab.word,
-                    style = ReedTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = SavedEditorialColors.CharcoalBlack,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                if (vocab.transcription.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     ReedText(
-                        text = vocab.transcription,
-                        style = ReedTheme.typography.labelMedium,
-                        color = SavedEditorialColors.MutedGray,
+                        text = vocab.word,
+                        style = ReedTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = SavedEditorialColors.CharcoalBlack,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    WordFlashcardStatusBadge(flashcard = flashcard)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (vocab.transcription.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        ReedText(
+                            text = vocab.transcription,
+                            style = ReedTheme.typography.labelMedium,
+                            color = SavedEditorialColors.MutedGray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    ReedIconButton(
+                        onClick = onActionsClick,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("saved_flat_word_actions_${vocab.id}")
+                    ) {
+                        ReedText(
+                            text = "⋮",
+                            style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = SavedEditorialColors.MutedGray
+                        )
+                    }
                 }
             }
 
             if (vocab.translation.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 ReedText(
                     text = vocab.translation,
                     style = ReedTheme.typography.bodyMedium,
-                    color = SavedEditorialColors.CharcoalBlack
+                    color = SavedEditorialColors.CharcoalBlack,
+                    modifier = Modifier.padding(end = 12.dp)
                 )
             }
 
