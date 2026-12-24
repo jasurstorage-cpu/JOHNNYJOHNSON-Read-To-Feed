@@ -21,15 +21,18 @@ object NotificationHelper {
     const val CHANNEL_ID = "daily_reading_reminders"
     const val NOTIFICATION_ID = 1001
     const val EXTRA_OPEN_HOME = "com.example.notifications.EXTRA_OPEN_HOME"
+    private const val REQUEST_CODE_ACTION_READ = 1002
+    private const val REQUEST_CODE_ACTION_SNOOZE = 1003
+    private const val NOTIFICATION_ACCENT_COLOR = 0xFFC89D54.toInt()
 
-    private val ROTATING_BODY_RES: List<Int> = listOf(
-        R.string.notif_body_rotate_1,
-        R.string.notif_body_rotate_2,
-        R.string.notif_body_rotate_3,
-        R.string.notif_body_rotate_4,
-        R.string.notif_body_rotate_5,
-        R.string.notif_body_rotate_6,
-        R.string.notif_body_rotate_7
+    private val ROTATING_PAIR_RES: List<Pair<Int, Int>> = listOf(
+        R.string.notif_title_rotate_1 to R.string.notif_body_rotate_1,
+        R.string.notif_title_rotate_2 to R.string.notif_body_rotate_2,
+        R.string.notif_title_rotate_3 to R.string.notif_body_rotate_3,
+        R.string.notif_title_rotate_4 to R.string.notif_body_rotate_4,
+        R.string.notif_title_rotate_5 to R.string.notif_body_rotate_5,
+        R.string.notif_title_rotate_6 to R.string.notif_body_rotate_6,
+        R.string.notif_title_rotate_7 to R.string.notif_body_rotate_7
     )
 
     fun hasRuntimeNotificationPermission(context: Context): Boolean {
@@ -83,13 +86,14 @@ object NotificationHelper {
         language: AppLanguage,
         messageIndex: Int
     ): Boolean {
-        val safeIndex = ((messageIndex % ROTATING_BODY_RES.size) + ROTATING_BODY_RES.size) %
-            ROTATING_BODY_RES.size
+        val safeIndex = ((messageIndex % ROTATING_PAIR_RES.size) + ROTATING_PAIR_RES.size) %
+            ROTATING_PAIR_RES.size
+        val (titleRes, bodyRes) = ROTATING_PAIR_RES[safeIndex]
         return postSingleBanner(
             context = context,
             language = language,
-            titleRes = R.string.notif_title_friendly,
-            bodyRes = ROTATING_BODY_RES[safeIndex]
+            titleRes = titleRes,
+            bodyRes = bodyRes
         )
     }
 
@@ -135,14 +139,34 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val readActionIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_ACTION_READ,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val snoozeBroadcastIntent = Intent(context, DailyReminderReceiver::class.java).apply {
+            action = DailyReminderReceiver.ACTION_SNOOZE_REMINDER
+        }
+        val snoozeActionIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_ACTION_SNOOZE,
+            snoozeBroadcastIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_reminder)
+            .setSmallIcon(R.drawable.ic_notif_bunny)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
+            .addAction(0, localized.getString(R.string.notif_action_read), readActionIntent)
+            .addAction(0, localized.getString(R.string.notif_action_snooze_1h), snoozeActionIntent)
             .build()
 
         return runCatching {

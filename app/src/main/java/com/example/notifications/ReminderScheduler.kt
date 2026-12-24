@@ -225,6 +225,50 @@ class ReminderScheduler(
         }
     }
 
+    suspend fun snoozeOneHour() {
+        NotificationHelper.cancelActiveNotification(appContext)
+        val now = System.currentTimeMillis()
+        val current = dataStore.getReminderPreferences()
+        if (!current.enabled || !NotificationHelper.hasNotificationPermission(appContext)) {
+            cancelSnoozeAlarm()
+            return
+        }
+        if (isDailyTargetCompletedToday(current, now)) {
+            cancelSnoozeAlarm()
+            return
+        }
+        scheduleSnoozeAlarm(now + SNOOZE_DELAY_MS)
+    }
+
+    suspend fun handleSnoozeAlarmFired() {
+        if (!NotificationHelper.hasNotificationPermission(appContext)) {
+            cancelAllAlarms()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val language = dataStore.getLanguage()
+        val todaySeconds = getTodayStudySeconds(now)
+
+        var messageIndexToSend: Int? = null
+        dataStore.updateReminderPreferences { current ->
+            if (!current.enabled || ReminderPolicy.shouldSkipForToday(current, todaySeconds, now)) {
+                current
+            } else {
+                val safeCount = ReminderPolicy.ROTATING_MESSAGE_COUNT
+                val index = ((current.messageCursor % safeCount) + safeCount) % safeCount
+                messageIndexToSend = index
+                current.copy(messageCursor = (index + 1) % safeCount)
+            }
+        }
+
+        val msgIdx = messageIndexToSend
+        if (msgIdx == null) {
+            NotificationHelper.cancelActiveNotification(appContext)
+            return
+        }
+        NotificationHelper.showRotatingReminderNotification(appContext, language, msgIdx)
+    }
+
     private suspend fun scheduleAllSlots(
         prefs: ReminderPreferences,
         nowMillis: Long,
@@ -301,6 +345,50 @@ class ReminderScheduler(
                 pi.cancel()
             }
         }
+        cancelSnoozeAlarm()
+    }
+
+    private fun scheduleSnoozeAlarm(triggerAtMillis: Long) {
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val pendingIntent = buildSnoozePendingIntent(createIfMissing = true) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        } else {
+            alarmManager.set(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
+    }
+
+    private fun cancelSnoozeAlarm() {
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        buildSnoozePendingIntent(createIfMissing = false)?.let { pi ->
+            alarmManager.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    private fun buildSnoozePendingIntent(createIfMissing: Boolean): PendingIntent? {
+        val intent = Intent(appContext, DailyReminderReceiver::class.java).apply {
+            action = DailyReminderReceiver.ACTION_SNOOZE_FIRED
+        }
+        val flags = if (createIfMissing) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            REQUEST_CODE_SNOOZE,
+            intent,
+            flags
+        )
     }
 
     private fun buildSlotPendingIntent(slotIndex: Int, createIfMissing: Boolean): PendingIntent? {
@@ -336,5 +424,7 @@ class ReminderScheduler(
     companion object {
         private const val LEGACY_REQUEST_CODE_ALARM = 4011
         private const val REQUEST_CODE_SLOT_BASE = 4100
+        private const val REQUEST_CODE_SNOOZE = 4199
+        private const val SNOOZE_DELAY_MS = 60L * 60L * 1000L
     }
 }

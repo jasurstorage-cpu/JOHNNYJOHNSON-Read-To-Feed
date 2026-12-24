@@ -174,13 +174,22 @@
     <string name="notif_body_soft_checkin">Still building your Korean habit? Even 5 minutes of reading counts.</string>
     <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">We’ll stop reminding you for now. Come back whenever you’re ready.</string>
-    <string name="notif_body_rotate_1">Five focused minutes of Korean today keeps your streak alive. Start now.</string>
-    <string name="notif_body_rotate_2">Don’t skip today — one short TOPIK passage takes less time than scrolling.</string>
-    <string name="notif_body_rotate_3">Your daily 5 minutes are still waiting. Open an article and knock it out.</string>
-    <string name="notif_body_rotate_4">Consistency beats cramming. Read for 5 minutes today and we’ll stay quiet.</string>
-    <string name="notif_body_rotate_5">A quick Korean reading session now protects your momentum for the whole week.</string>
-    <string name="notif_body_rotate_6">No excuses needed — just 5 minutes with one passage gets today’s goal done.</string>
-    <string name="notif_body_rotate_7">Still haven’t read today. Give Korean 5 honest minutes before the day slips by.</string>
+    <string name="notif_title_rotate_1">5 minutes for Korean</string>
+    <string name="notif_body_rotate_1">Open one article and you\'re done for today.</string>
+    <string name="notif_title_rotate_2">Your streak is on the line</string>
+    <string name="notif_body_rotate_2">One quick read locks in today\'s goal.</string>
+    <string name="notif_title_rotate_3">Your bunny is hungry</string>
+    <string name="notif_body_rotate_3">Feed it a couple of paragraphs for cookies.</string>
+    <string name="notif_title_rotate_4">Haven\'t read yet today</string>
+    <string name="notif_body_rotate_4">Five minutes now beats zero tonight.</string>
+    <string name="notif_title_rotate_5">Quick challenge</string>
+    <string name="notif_body_rotate_5">1 TOPIK II article, zero distractions.</string>
+    <string name="notif_title_rotate_6">Your 5 minutes</string>
+    <string name="notif_body_rotate_6">A couple of Korean paragraphs right now.</string>
+    <string name="notif_title_rotate_7">One quick read</string>
+    <string name="notif_body_rotate_7">Read for a bit and we\'ll stay quiet today.</string>
+    <string name="notif_action_read">Read</string>
+    <string name="notif_action_snooze_1h">In 1h</string>
 
     <!-- Create Reading -->
     <string name="create_title">Story or history?</string>

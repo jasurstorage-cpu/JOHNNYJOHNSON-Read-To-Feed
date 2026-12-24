@@ -21,6 +21,8 @@ class DailyReminderReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     ACTION_DAILY_REMINDER -> scheduler.handleSlotAlarmFired(slotIndex)
+                    ACTION_SNOOZE_REMINDER -> scheduler.snoozeOneHour()
+                    ACTION_SNOOZE_FIRED -> scheduler.handleSnoozeAlarmFired()
                     Intent.ACTION_BOOT_COMPLETED,
                     Intent.ACTION_MY_PACKAGE_REPLACED,
                     Intent.ACTION_TIME_CHANGED,
@@ -35,6 +37,8 @@ class DailyReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_DAILY_REMINDER = "com.example.notifications.ACTION_DAILY_REMINDER"
+        const val ACTION_SNOOZE_REMINDER = "com.example.notifications.ACTION_SNOOZE_REMINDER"
+        const val ACTION_SNOOZE_FIRED = "com.example.notifications.ACTION_SNOOZE_FIRED"
         const val EXTRA_SLOT_INDEX = "com.example.notifications.EXTRA_SLOT_INDEX"
     }
 }

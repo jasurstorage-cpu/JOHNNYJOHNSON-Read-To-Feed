@@ -184,13 +184,22 @@
     <string name="notif_body_soft_checkin">Продолжаете учить корейский? Даже 5 минут чтения имеют значение.</string>
     <string name="notif_title_paused">Read To Feed</string>
     <string name="notif_body_final_pause">Мы пока перестанем напоминать. Возвращайтесь, когда будете готовы.</string>
-    <string name="notif_body_rotate_1">Пять минут чтения на корейском сохранят серию. Откройте статью прямо сейчас.</string>
-    <string name="notif_body_rotate_2">Без пропусков сегодня — один короткий текст TOPIK быстрее ленты новостей.</string>
-    <string name="notif_body_rotate_3">Дневные 5 минут ещё не закрыты. Зайдите на пару абзацев и поставьте галочку.</string>
-    <string name="notif_body_rotate_4">Регулярность важнее рывков. Почитайте 5 минут, и напоминания замолкнут до завтра.</string>
-    <string name="notif_body_rotate_5">Короткая сессия сейчас удержит весь недельный ритм. Не откладывайте на ночь.</string>
-    <string name="notif_body_rotate_6">Никаких подвигов — всего 5 минут внимательного чтения закроют план на сегодня.</string>
-    <string name="notif_body_rotate_7">Сегодня вы ещё не читали. Уделите корейскому 5 честных минут, пока день не прошёл.</string>
+    <string name="notif_title_rotate_1">5 минут на корейский</string>
+    <string name="notif_body_rotate_1">Открой одну статью — и на сегодня свободен.</string>
+    <string name="notif_title_rotate_2">Серия держится на волоске</string>
+    <string name="notif_body_rotate_2">Короткое чтение закроет норму дня.</string>
+    <string name="notif_title_rotate_3">Кролик проголодался</string>
+    <string name="notif_body_rotate_3">Закинь ему пару абзацев и забери печеньки.</string>
+    <string name="notif_title_rotate_4">Сегодня ещё не читал</string>
+    <string name="notif_body_rotate_4">Пять минут сейчас лучше, чем ноль вечером.</string>
+    <string name="notif_title_rotate_5">Небольшой челлендж</string>
+    <string name="notif_body_rotate_5">1 статья на TOPIK II без отвлечений.</string>
+    <string name="notif_title_rotate_6">Твои 5 минут</string>
+    <string name="notif_body_rotate_6">Пара абзацев на корейском прямо сейчас.</string>
+    <string name="notif_title_rotate_7">Один текст перед паузой</string>
+    <string name="notif_body_rotate_7">Прочитай немного — и напоминания замолкнут.</string>
+    <string name="notif_action_read">Читать</string>
+    <string name="notif_action_snooze_1h">Через час</string>
 
     <!-- Создание текста -->
     <string name="create_title">История или рассказ?</string>
