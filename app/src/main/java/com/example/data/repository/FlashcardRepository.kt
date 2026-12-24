@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.util.Log
 import androidx.room.withTransaction
 import com.example.data.SharedJsonProvider
 import com.example.data.local.TopikDatabase
@@ -187,88 +188,126 @@ class FlashcardRepository(
         }
 
         return database.withTransaction {
-            val existing = flashcardDao.getByNormalizedKey(normalizedKey)
-            if (existing != null) {
-                val articleIds = decodeArticleIds(existing.sourceArticleIdsJson).toMutableList()
-                val isNewArticle = cleanArticleId.isNotBlank() && cleanArticleId !in articleIds
-                if (isNewArticle) {
-                    articleIds.add(cleanArticleId)
-                }
+            saveFromArticleInTransaction(
+                cleanHeadword = cleanHeadword,
+                normalizedKey = normalizedKey,
+                meaningRu = meaningRu,
+                meaningEn = meaningEn,
+                pronunciation = pronunciation,
+                hanja = hanja,
+                levelTag = levelTag,
+                newExample = newExample,
+                cleanArticleId = cleanArticleId,
+                nowEpochMs = nowEpochMs
+            )
+        }
+    }
 
-                val examples = decodeExamples(existing.examplesJson).toMutableList()
-                var addedNewExample = false
-                if (newExample != null) {
-                    val normNewKo = FlashcardNormalizer.normalizeExampleSentence(newExample.ko)
-                    val matchIndex = examples.indexOfFirst {
-                        FlashcardNormalizer.normalizeExampleSentence(it.ko) == normNewKo
-                    }
-                    if (matchIndex < 0) {
-                        examples.add(newExample)
-                        addedNewExample = true
-                    } else {
-                        val oldEx = examples[matchIndex]
-                        examples[matchIndex] = oldEx.copy(
-                            ru = oldEx.ru.ifBlank { newExample.ru },
-                            en = oldEx.en.ifBlank { newExample.en },
-                            articleId = oldEx.articleId.ifBlank { newExample.articleId },
-                            articleTitle = oldEx.articleTitle.ifBlank { newExample.articleTitle }
-                        )
-                    }
-                }
-
-                val updatedSeenCount = if (isNewArticle) {
-                    maxOf(existing.seenCount + 1, articleIds.size)
-                } else {
-                    maxOf(existing.seenCount, articleIds.size.coerceAtLeast(1))
-                }
-
-                val updated = existing.copy(
-                    pronunciation = existing.pronunciation?.takeIf { it.isNotBlank() } ?: pronunciation?.trim()?.takeIf { it.isNotBlank() },
-                    hanja = existing.hanja?.takeIf { it.isNotBlank() } ?: hanja?.trim()?.takeIf { it.isNotBlank() },
-                    levelTag = existing.levelTag?.takeIf { it.isNotBlank() } ?: levelTag?.trim()?.takeIf { it.isNotBlank() },
-                    meaningRu = existing.meaningRu.ifBlank { meaningRu.trim() },
-                    meaningEn = existing.meaningEn.ifBlank { meaningEn.trim() },
-                    seenCount = updatedSeenCount,
-                    sourceArticleIdsJson = encodeArticleIds(articleIds),
-                    examplesJson = encodeExamples(examples),
-                    updatedAtEpochMs = nowEpochMs
-                )
-                flashcardDao.updateFlashcard(updated)
-                FlashcardSaveResult(
-                    cardId = updated.id,
-                    merged = true,
-                    addedNewExample = addedNewExample,
-                    distinctArticleCount = articleIds.size.coerceAtLeast(updatedSeenCount)
-                )
-            } else {
-                val articleIds = if (cleanArticleId.isNotBlank()) listOf(cleanArticleId) else emptyList()
-                val examples = if (newExample != null) listOf(newExample) else emptyList()
-                val entity = FlashcardEntity(
-                    headword = cleanHeadword,
-                    normalizedKey = normalizedKey,
-                    pronunciation = pronunciation?.trim()?.takeIf { it.isNotBlank() },
-                    hanja = hanja?.trim()?.takeIf { it.isNotBlank() },
-                    levelTag = levelTag?.trim()?.takeIf { it.isNotBlank() },
-                    meaningRu = meaningRu.trim(),
-                    meaningEn = meaningEn.trim(),
-                    status = FlashcardEntity.STATUS_INBOX,
-                    seenCount = 1,
-                    sourceArticleIdsJson = encodeArticleIds(articleIds),
-                    examplesJson = encodeExamples(examples),
-                    createdAtEpochMs = nowEpochMs,
-                    updatedAtEpochMs = nowEpochMs,
-                    priorityBoost = 0,
-                    cardState = FlashcardEntity.STATE_NEW,
-                    dueEpochMs = 0L
-                )
-                val insertedId = flashcardDao.insertFlashcard(entity)
-                FlashcardSaveResult(
-                    cardId = insertedId,
-                    merged = false,
-                    addedNewExample = newExample != null,
-                    distinctArticleCount = articleIds.size.coerceAtLeast(1)
-                )
+    private suspend fun saveFromArticleInTransaction(
+        cleanHeadword: String,
+        normalizedKey: String,
+        meaningRu: String,
+        meaningEn: String,
+        pronunciation: String?,
+        hanja: String?,
+        levelTag: String?,
+        newExample: FlashcardExample?,
+        cleanArticleId: String,
+        nowEpochMs: Long
+    ): FlashcardSaveResult {
+        val existing = flashcardDao.getByNormalizedKey(normalizedKey)
+        if (existing != null) {
+            val decodedArticleIds = decodeArticleIdsChecked(existing.sourceArticleIdsJson)
+            val articleIds = decodedArticleIds.items.toMutableList()
+            val isNewArticle = !decodedArticleIds.parseFailed &&
+                cleanArticleId.isNotBlank() &&
+                cleanArticleId !in articleIds
+            if (isNewArticle) {
+                articleIds.add(cleanArticleId)
             }
+
+            val decodedExamples = decodeExamplesChecked(existing.examplesJson)
+            val examples = decodedExamples.items.toMutableList()
+            var addedNewExample = false
+            if (!decodedExamples.parseFailed && newExample != null) {
+                val normNewKo = FlashcardNormalizer.normalizeExampleSentence(newExample.ko)
+                val matchIndex = examples.indexOfFirst {
+                    FlashcardNormalizer.normalizeExampleSentence(it.ko) == normNewKo
+                }
+                if (matchIndex < 0) {
+                    examples.add(newExample)
+                    addedNewExample = true
+                } else {
+                    val oldEx = examples[matchIndex]
+                    examples[matchIndex] = oldEx.copy(
+                        ru = oldEx.ru.ifBlank { newExample.ru },
+                        en = oldEx.en.ifBlank { newExample.en },
+                        articleId = oldEx.articleId.ifBlank { newExample.articleId },
+                        articleTitle = oldEx.articleTitle.ifBlank { newExample.articleTitle }
+                    )
+                }
+            }
+
+            val updatedSeenCount = if (isNewArticle) {
+                maxOf(existing.seenCount + 1, articleIds.size)
+            } else {
+                maxOf(existing.seenCount, articleIds.size.coerceAtLeast(1))
+            }
+
+            val updated = existing.copy(
+                pronunciation = existing.pronunciation?.takeIf { it.isNotBlank() } ?: pronunciation?.trim()?.takeIf { it.isNotBlank() },
+                hanja = existing.hanja?.takeIf { it.isNotBlank() } ?: hanja?.trim()?.takeIf { it.isNotBlank() },
+                levelTag = existing.levelTag?.takeIf { it.isNotBlank() } ?: levelTag?.trim()?.takeIf { it.isNotBlank() },
+                meaningRu = existing.meaningRu.ifBlank { meaningRu.trim() },
+                meaningEn = existing.meaningEn.ifBlank { meaningEn.trim() },
+                seenCount = updatedSeenCount,
+                sourceArticleIdsJson = if (decodedArticleIds.parseFailed) {
+                    existing.sourceArticleIdsJson
+                } else {
+                    encodeArticleIds(articleIds)
+                },
+                examplesJson = if (decodedExamples.parseFailed) {
+                    existing.examplesJson
+                } else {
+                    encodeExamples(examples)
+                },
+                updatedAtEpochMs = nowEpochMs
+            )
+            flashcardDao.updateFlashcard(updated)
+            return FlashcardSaveResult(
+                cardId = updated.id,
+                merged = true,
+                addedNewExample = addedNewExample,
+                distinctArticleCount = articleIds.size
+            )
+        } else {
+            val articleIds = if (cleanArticleId.isNotBlank()) listOf(cleanArticleId) else emptyList()
+            val examples = if (newExample != null) listOf(newExample) else emptyList()
+            val entity = FlashcardEntity(
+                headword = cleanHeadword,
+                normalizedKey = normalizedKey,
+                pronunciation = pronunciation?.trim()?.takeIf { it.isNotBlank() },
+                hanja = hanja?.trim()?.takeIf { it.isNotBlank() },
+                levelTag = levelTag?.trim()?.takeIf { it.isNotBlank() },
+                meaningRu = meaningRu.trim(),
+                meaningEn = meaningEn.trim(),
+                status = FlashcardEntity.STATUS_INBOX,
+                seenCount = 1,
+                sourceArticleIdsJson = encodeArticleIds(articleIds),
+                examplesJson = encodeExamples(examples),
+                createdAtEpochMs = nowEpochMs,
+                updatedAtEpochMs = nowEpochMs,
+                priorityBoost = 0,
+                cardState = FlashcardEntity.STATE_NEW,
+                dueEpochMs = 0L
+            )
+            val insertedId = flashcardDao.insertFlashcard(entity)
+            return FlashcardSaveResult(
+                cardId = insertedId,
+                merged = false,
+                addedNewExample = newExample != null,
+                distinctArticleCount = articleIds.size
+            )
         }
     }
 
@@ -404,17 +443,35 @@ class FlashcardRepository(
         articleTitle: String = "",
         nowEpochMs: Long = System.currentTimeMillis()
     ) {
-        val result = saveFromArticle(
-            headword = headword,
-            meaningRu = meaning,
-            meaningEn = meaning,
-            pronunciation = pronunciation,
-            exampleKo = exampleKo,
-            articleId = articleId,
-            articleTitle = articleTitle,
-            nowEpochMs = nowEpochMs
-        ) ?: return
+        val cleanHeadword = headword.trim()
+        val normalizedKey = FlashcardNormalizer.normalize(cleanHeadword)
+        if (cleanHeadword.isBlank() || normalizedKey.isBlank()) return
+        val cleanArticleId = articleId.trim()
+        val cleanExampleKo = exampleKo.trim()
+        val newExample = if (cleanExampleKo.isNotBlank()) {
+            FlashcardExample(
+                ko = cleanExampleKo,
+                ru = "",
+                en = "",
+                articleId = cleanArticleId,
+                articleTitle = articleTitle.trim()
+            )
+        } else {
+            null
+        }
         database.withTransaction {
+            val result = saveFromArticleInTransaction(
+                cleanHeadword = cleanHeadword,
+                normalizedKey = normalizedKey,
+                meaningRu = meaning,
+                meaningEn = meaning,
+                pronunciation = pronunciation,
+                hanja = null,
+                levelTag = null,
+                newExample = newExample,
+                cleanArticleId = cleanArticleId,
+                nowEpochMs = nowEpochMs
+            )
             val entity = flashcardDao.getById(result.cardId) ?: return@withTransaction
             flashcardDao.updateFlashcard(
                 entity.copy(
@@ -438,17 +495,35 @@ class FlashcardRepository(
         articleTitle: String = "",
         nowEpochMs: Long = System.currentTimeMillis()
     ) {
-        val result = saveFromArticle(
-            headword = headword,
-            meaningRu = meaning,
-            meaningEn = meaning,
-            pronunciation = pronunciation,
-            exampleKo = exampleKo,
-            articleId = articleId,
-            articleTitle = articleTitle,
-            nowEpochMs = nowEpochMs
-        ) ?: return
+        val cleanHeadword = headword.trim()
+        val normalizedKey = FlashcardNormalizer.normalize(cleanHeadword)
+        if (cleanHeadword.isBlank() || normalizedKey.isBlank()) return
+        val cleanArticleId = articleId.trim()
+        val cleanExampleKo = exampleKo.trim()
+        val newExample = if (cleanExampleKo.isNotBlank()) {
+            FlashcardExample(
+                ko = cleanExampleKo,
+                ru = "",
+                en = "",
+                articleId = cleanArticleId,
+                articleTitle = articleTitle.trim()
+            )
+        } else {
+            null
+        }
         database.withTransaction {
+            val result = saveFromArticleInTransaction(
+                cleanHeadword = cleanHeadword,
+                normalizedKey = normalizedKey,
+                meaningRu = meaning,
+                meaningEn = meaning,
+                pronunciation = pronunciation,
+                hanja = null,
+                levelTag = null,
+                newExample = newExample,
+                cleanArticleId = cleanArticleId,
+                nowEpochMs = nowEpochMs
+            )
             val entity = flashcardDao.getById(result.cardId) ?: return@withTransaction
             flashcardDao.updateFlashcard(
                 entity.copy(
@@ -504,20 +579,36 @@ class FlashcardRepository(
         dueEpochMs = entity.dueEpochMs
     )
 
-    private fun decodeArticleIds(rawJson: String): List<String> {
-        if (rawJson.isBlank()) return emptyList()
-        return runCatching { json.decodeFromString(stringListSerializer, rawJson) }
-            .getOrDefault(emptyList())
+    private data class DecodedList<T>(val items: List<T>, val parseFailed: Boolean)
+
+    private fun decodeArticleIdsChecked(rawJson: String): DecodedList<String> {
+        if (rawJson.isBlank()) return DecodedList(emptyList(), parseFailed = false)
+        return try {
+            DecodedList(json.decodeFromString(stringListSerializer, rawJson), parseFailed = false)
+        } catch (t: Throwable) {
+            runCatching { Log.w(TAG, "Failed decoding sourceArticleIdsJson; preserving raw payload", t) }
+            DecodedList(emptyList(), parseFailed = true)
+        }
     }
+
+    private fun decodeArticleIds(rawJson: String): List<String> =
+        decodeArticleIdsChecked(rawJson).items
 
     private fun encodeArticleIds(ids: List<String>): String =
         json.encodeToString(stringListSerializer, ids.distinct())
 
-    private fun decodeExamples(rawJson: String): List<FlashcardExample> {
-        if (rawJson.isBlank()) return emptyList()
-        return runCatching { json.decodeFromString(exampleListSerializer, rawJson) }
-            .getOrDefault(emptyList())
+    private fun decodeExamplesChecked(rawJson: String): DecodedList<FlashcardExample> {
+        if (rawJson.isBlank()) return DecodedList(emptyList(), parseFailed = false)
+        return try {
+            DecodedList(json.decodeFromString(exampleListSerializer, rawJson), parseFailed = false)
+        } catch (t: Throwable) {
+            runCatching { Log.w(TAG, "Failed decoding examplesJson; preserving raw payload", t) }
+            DecodedList(emptyList(), parseFailed = true)
+        }
     }
+
+    private fun decodeExamples(rawJson: String): List<FlashcardExample> =
+        decodeExamplesChecked(rawJson).items
 
     private fun encodeExamples(examples: List<FlashcardExample>): String =
         json.encodeToString(exampleListSerializer, examples)
@@ -539,7 +630,7 @@ class FlashcardRepository(
                 examplesJson = encodeExamples(
                     listOf(
                         FlashcardExample(
-                            ko = "재생 에너지는 환경 보호에 크게 기여하다.",
+                            ko = "재생 에너지는 환경 보호에 크게 기여한다.",
                             ru = "Возобновляемая энергия вносит большой вклад в защиту окружающей среды.",
                             en = "Renewable energy greatly contributes to environmental protection.",
                             articleId = "seed_env_1"
@@ -682,5 +773,9 @@ class FlashcardRepository(
                 dueEpochMs = 0L
             )
         )
+    }
+
+    private companion object {
+        const val TAG = "FlashcardRepository"
     }
 }

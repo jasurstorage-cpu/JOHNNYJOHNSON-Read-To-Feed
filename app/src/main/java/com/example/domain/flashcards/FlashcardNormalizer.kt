@@ -1,26 +1,45 @@
 package com.example.domain.flashcards
 
+import java.text.Normalizer
+import java.util.Locale
+
 /**
  * Normalizes Korean/mixed headwords for duplicate prevention in the `flashcards` table.
- * Strips surrounding/internal whitespace and punctuation while preserving letters, digits, and Hangul.
+ * Applies NFC Unicode normalization, strips trailing parenthetical Hanja/notes, preserves
+ * a leading grammar-ending marker (`~` or `-`), and strips remaining punctuation/whitespace.
  */
 object FlashcardNormalizer {
+    private val TRAILING_PARENTHETICAL_REGEX = Regex("(?:\\s*[\\(（][^\\)）]*[\\)）])+\\s*$")
+
     fun normalize(raw: String): String {
-        val trimmed = raw.trim().lowercase()
-        if (trimmed.isEmpty()) return ""
-        return buildString(trimmed.length) {
-            for (ch in trimmed) {
+        val nfc = Normalizer.normalize(raw, Normalizer.Form.NFC).trim()
+        if (nfc.isEmpty()) return ""
+
+        val withoutTrailingParens = nfc.replace(TRAILING_PARENTHETICAL_REGEX, "").trim()
+        val base = if (withoutTrailingParens.isNotEmpty()) withoutTrailingParens else nfc
+        val lowered = base.lowercase(Locale.ROOT)
+
+        val grammarPrefix = when (lowered.firstOrNull()) {
+            '~', '-' -> lowered.first()
+            else -> null
+        }
+
+        val body = buildString(lowered.length) {
+            for (ch in lowered) {
                 if (ch.isLetterOrDigit() || isHangulSyllableOrJamo(ch)) {
                     append(ch)
                 }
             }
         }
+        if (body.isEmpty()) return ""
+        return if (grammarPrefix != null) "$grammarPrefix$body" else body
     }
 
     fun normalizeExampleSentence(raw: String): String {
-        return raw.trim()
+        return Normalizer.normalize(raw, Normalizer.Form.NFC)
+            .trim()
             .replace(Regex("\\s+"), " ")
-            .lowercase()
+            .lowercase(Locale.ROOT)
     }
 
     private fun isHangulSyllableOrJamo(ch: Char): Boolean {

@@ -103,4 +103,16 @@ interface FlashcardDao {
 
     @Query("UPDATE flashcards SET status = 'ARCHIVED', updatedAtEpochMs = :updatedAtEpochMs WHERE id = :cardId")
     suspend fun archiveCardById(cardId: Long, updatedAtEpochMs: Long)
+
+    @Query("SELECT * FROM flashcards ORDER BY id ASC")
+    suspend fun getAllOnce(): List<FlashcardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFlashcardIfAbsent(entity: FlashcardEntity): Long
+
+    @Query("SELECT * FROM review_logs ORDER BY id ASC")
+    suspend fun getAllReviewLogsOnce(): List<ReviewLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertReviewLogsIgnore(logs: List<ReviewLogEntity>): List<Long>
 }

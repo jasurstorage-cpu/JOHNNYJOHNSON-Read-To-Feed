@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +44,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -270,7 +273,12 @@ class MainActivity : ComponentActivity() {
 
                         LaunchedEffect(onboardingGateState, openHomeRequested) {
                             if (openHomeRequested && onboardingGateState == OnboardingGateState.COMPLETED) {
-                                navController.popBackStack(Routes.HOME, inclusive = false)
+                                navigator.popToHome()
+                                if (navController.currentDestination?.route != Routes.HOME) {
+                                    navController.navigate(Routes.HOME) {
+                                        launchSingleTop = true
+                                    }
+                                }
                                 pendingOpenHomeFromNotification.value = false
                             }
                         }
@@ -306,18 +314,27 @@ class MainActivity : ComponentActivity() {
                         val flashcardSettings by settingsDataStore.flashcardSettingsFlow.collectAsStateWithLifecycle(
                             initialValue = com.example.data.local.FlashcardStudySettings()
                         )
-                        val flashcardStudyDayKey = remember {
-                            com.example.ui.common.LocalDayUtil.studyDayDateString(System.currentTimeMillis())
+                        var flashcardNowEpochMs by remember {
+                            mutableLongStateOf(System.currentTimeMillis())
+                        }
+                        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                            flashcardNowEpochMs = System.currentTimeMillis()
+                        }
+                        val flashcardStudyDayKey = remember(flashcardNowEpochMs) {
+                            com.example.ui.common.LocalDayUtil.studyDayDateString(flashcardNowEpochMs)
                         }
                         val todayFlashcardBonus = flashcardSettings.effectiveBonusForDay(flashcardStudyDayKey)
                         val dueFlashcardCountFlow = remember(
                             flashcardRepository,
                             flashcardSettings.dailyNewLimit,
-                            todayFlashcardBonus
+                            todayFlashcardBonus,
+                            flashcardStudyDayKey,
+                            flashcardNowEpochMs
                         ) {
                             flashcardRepository.observeDailyQueueCount(
                                 dailyNewLimit = flashcardSettings.dailyNewLimit,
-                                todayBonus = todayFlashcardBonus
+                                todayBonus = todayFlashcardBonus,
+                                nowEpochMs = flashcardNowEpochMs
                             )
                         }
                         val dueFlashcardCount by dueFlashcardCountFlow.collectAsStateWithLifecycle(initialValue = 0)
@@ -701,7 +718,7 @@ class MainActivity : ComponentActivity() {
                                 com.example.ui.flashcards.FlashcardReviewScreen(
                                     viewModel = reviewViewModel,
                                     onBackClick = navigator::popBackStack,
-                                    onToDictionaryClick = navigator::popBackStack
+                                    onToDictionaryClick = navigator::openSavedArticles
                                 )
                             }
                         }
@@ -1031,6 +1048,9 @@ private fun WinterSnowOverlay(navController: androidx.navigation.NavHostControll
             currentRoute == Routes.ADMIN_PANEL ||
             currentRoute == Routes.EXAM_SESSION ||
             currentRoute == Routes.EXAM_RESULTS ||
+            currentRoute == Routes.VOCAB_HUB ||
+            currentRoute == Routes.FLASHCARD_REVIEW ||
+            currentRoute == Routes.FLASHCARD_TRIAGE ||
             currentRoute.startsWith("reader_screen/") ||
             currentRoute.startsWith("session_review/") ||
             currentRoute.startsWith("history_detail/") ||

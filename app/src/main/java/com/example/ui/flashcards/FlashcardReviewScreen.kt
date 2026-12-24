@@ -18,17 +18,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -300,7 +306,9 @@ private fun HandednessToggle(
     ) {
         Row(
             modifier = Modifier
-                .size(width = 54.dp, height = 28.dp)
+                .widthIn(min = 54.dp)
+                .height(IntrinsicSize.Min)
+                .heightIn(min = 28.dp)
                 .clip(CircleShape)
                 .background(palette.toggleBg)
                 .border(1.dp, palette.toggleBorder, CircleShape)
@@ -354,6 +362,7 @@ private fun HandToggleSegment(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlashcardSurfaceCard(
     card: FlashcardDomain,
@@ -383,9 +392,9 @@ private fun FlashcardSurfaceCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     val levelTag = card.levelTag?.takeIf { it.isNotBlank() }
@@ -393,6 +402,7 @@ private fun FlashcardSurfaceCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .clip(CircleShape)
                                 .background(palette.highlightFill)
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -412,6 +422,7 @@ private fun FlashcardSurfaceCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .align(Alignment.CenterVertically)
                             .clip(CircleShape)
                             .border(1.dp, palette.cardBorder, CircleShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -431,6 +442,7 @@ private fun FlashcardSurfaceCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .reedMinTouchTarget()
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -759,11 +771,16 @@ private fun ThumbZoneStaircase(
                         }
                     }
                 } else {
-                    // Top step (41%): Easy / 9 d
+                    val isNarrow = availableWidth < 330.dp
+                    val easyFraction = if (isNarrow) 0.48f else 0.41f
+                    val hardFraction = if (isNarrow) 0.55f else 0.49f
+                    val againFraction = if (isNarrow) 0.62f else 0.58f
+                    val goodFraction = if (isNarrow) 0.70f else 0.68f
+                    // Top step (41% / 48% on narrow): Easy / 9 d
                     StaircaseRatingPill(
                         label = stringResource(R.string.flashcards_rate_easy),
                         interval = state.intervals.easy,
-                        targetWidth = availableWidth * 0.41f,
+                        targetWidth = availableWidth * easyFraction,
                         fillColor = palette.easyFill,
                         borderColor = palette.easyBorder,
                         textColor = palette.easyText,
@@ -771,11 +788,11 @@ private fun ThumbZoneStaircase(
                         testTag = "flashcards_rate_easy_btn",
                         onClick = { onRate(FlashcardRating.EASY) }
                     )
-                    // 3rd step (49%): Hard / 1 d
+                    // 3rd step (49% / 55% on narrow): Hard / 1 d
                     StaircaseRatingPill(
                         label = stringResource(R.string.flashcards_rate_hard),
                         interval = state.intervals.hard,
-                        targetWidth = availableWidth * 0.49f,
+                        targetWidth = availableWidth * hardFraction,
                         fillColor = palette.hardFill,
                         borderColor = palette.hardBorder,
                         textColor = palette.hardText,
@@ -783,11 +800,11 @@ private fun ThumbZoneStaircase(
                         testTag = "flashcards_rate_hard_btn",
                         onClick = { onRate(FlashcardRating.HARD) }
                     )
-                    // 2nd step (58%): Again / 10 m
+                    // 2nd step (58% / 62% on narrow): Again / 10 m
                     StaircaseRatingPill(
                         label = stringResource(R.string.flashcards_rate_again),
                         interval = state.intervals.again,
-                        targetWidth = availableWidth * 0.58f,
+                        targetWidth = availableWidth * againFraction,
                         fillColor = palette.againFill,
                         borderColor = palette.againBorder,
                         textColor = palette.againText,
@@ -795,11 +812,11 @@ private fun ThumbZoneStaircase(
                         testTag = "flashcards_rate_again_btn",
                         onClick = { onRate(FlashcardRating.AGAIN) }
                     )
-                    // Bottom step (68%): Good / 4 d (#DDD4C1 fill, #141210 ink)
+                    // Bottom step (68% / 70% on narrow): Good / 4 d (#DDD4C1 fill, #141210 ink)
                     StaircaseRatingPill(
                         label = stringResource(R.string.flashcards_rate_good),
                         interval = state.intervals.good,
-                        targetWidth = availableWidth * 0.68f,
+                        targetWidth = availableWidth * goodFraction,
                         fillColor = palette.highlightFill,
                         borderColor = null,
                         textColor = palette.highlightInk,
@@ -826,7 +843,7 @@ private fun StaircaseRatingPill(
     onClick: () -> Unit
 ) {
     val animatedWidth by animateDpAsState(
-        targetValue = targetWidth,
+        targetValue = targetWidth.coerceAtLeast(132.dp),
         animationSpec = tween(220),
         label = "staircase_pill_width"
     )
@@ -838,6 +855,7 @@ private fun StaircaseRatingPill(
         border = borderColor?.let { BorderStroke(1.dp, it) },
         pressScale = 0.97f,
         modifier = Modifier
+            .widthIn(min = 132.dp)
             .width(animatedWidth)
             .height(48.dp)
             .testTag(testTag)
@@ -989,6 +1007,8 @@ private fun LeechNoteOverlay(
 ) {
     var draftNote by remember(card.id, card.note) { mutableStateOf(card.note.orEmpty()) }
 
+    BackHandler(onBack = onDismiss)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -999,6 +1019,7 @@ private fun LeechNoteOverlay(
                 indication = null,
                 onClick = onDismiss
             )
+            .imePadding()
             .padding(horizontal = 24.dp)
     ) {
         ReedSurface(

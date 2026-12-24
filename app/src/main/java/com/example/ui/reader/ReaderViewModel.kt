@@ -217,30 +217,25 @@ class ReaderViewModel(
             vocabSaveMutex.withLock {
                 val now = System.currentTimeMillis()
                 val alreadyExists = repo.existsForReading(readingId, cleanWord)
-                if (alreadyExists) {
-                    _wordSaveFeedback.value = WordSaveFeedback(
-                        type = WordSaveFeedbackType.ALREADY_SAVED,
-                        eventId = feedbackEventSeq.incrementAndGet()
+                if (!alreadyExists) {
+                    repo.saveVocabulary(
+                        Vocabulary(
+                            id = "vocab-${UUID.randomUUID()}",
+                            word = cleanWord,
+                            translation = "",
+                            transcription = "",
+                            example = contextSentence.trim(),
+                            exampleTranslation = "",
+                            translationStatus = TranslationStatus.NotTranslated,
+                            learningStatus = LearningStatus.NotStarted,
+                            exportStatus = ExportStatus.NeedsExport,
+                            sourceReadingId = readingId,
+                            createdAt = now,
+                            updatedAt = now
+                        )
                     )
-                    return@launch
+                    savedNew = true
                 }
-                repo.saveVocabulary(
-                    Vocabulary(
-                        id = "vocab-${UUID.randomUUID()}",
-                        word = cleanWord,
-                        translation = "",
-                        transcription = "",
-                        example = contextSentence.trim(),
-                        exampleTranslation = "",
-                        translationStatus = TranslationStatus.NotTranslated,
-                        learningStatus = LearningStatus.NotStarted,
-                        exportStatus = ExportStatus.NeedsExport,
-                        sourceReadingId = readingId,
-                        createdAt = now,
-                        updatedAt = now
-                    )
-                )
-                savedNew = true
                 val reading = (uiState.value as? ReaderUiState.Success)?.reading
                 val mergeResult = flashcardRepository?.saveFromArticle(
                     headword = cleanWord,
@@ -250,11 +245,22 @@ class ReaderViewModel(
                     articleTitle = reading?.title.orEmpty(),
                     nowEpochMs = now
                 )
+                if (mergeResult?.addedNewExample == true || mergeResult?.merged == false) {
+                    savedNew = true
+                }
                 _wordSaveFeedback.value = WordSaveFeedback(
                     type = when {
-                        mergeResult?.merged == true -> WordSaveFeedbackType.MERGED_NEW_EXAMPLE
-                        forReview -> WordSaveFeedbackType.SAVED_FOR_REVIEW
-                        else -> WordSaveFeedbackType.SAVED
+                        mergeResult?.merged == true &&
+                            (mergeResult.addedNewExample || !alreadyExists) ->
+                            WordSaveFeedbackType.MERGED_NEW_EXAMPLE
+                        mergeResult?.merged == false ->
+                            if (forReview) WordSaveFeedbackType.SAVED_FOR_REVIEW else WordSaveFeedbackType.SAVED
+                        alreadyExists ->
+                            WordSaveFeedbackType.ALREADY_SAVED
+                        forReview ->
+                            WordSaveFeedbackType.SAVED_FOR_REVIEW
+                        else ->
+                            WordSaveFeedbackType.SAVED
                     },
                     eventId = feedbackEventSeq.incrementAndGet()
                 )

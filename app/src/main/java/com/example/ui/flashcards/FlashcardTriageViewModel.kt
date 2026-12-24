@@ -35,6 +35,7 @@ class FlashcardTriageViewModel(
 
     // Local session list of cards tapped "Позже" so triage smoothly advances without mutating DB status.
     private val deferredInSessionIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val inFlightCardIds = mutableSetOf<Long>()
 
     val uiState: StateFlow<TriageUiState> = combine(
         flashcardRepository.observeInboxCards(),
@@ -54,18 +55,16 @@ class FlashcardTriageViewModel(
 
     fun triageCurrent(action: FlashcardTriageAction) {
         val card = uiState.value.currentCard ?: return
-        when (action) {
-            FlashcardTriageAction.LATER -> {
-                deferredInSessionIds.update { it + card.id }
-                viewModelScope.launch(Dispatchers.IO) {
-                    flashcardRepository.triageCard(card.id, FlashcardTriageAction.LATER)
-                }
-            }
-            FlashcardTriageAction.KNOW,
-            FlashcardTriageAction.LEARN -> {
-                viewModelScope.launch(Dispatchers.IO) {
-                    flashcardRepository.triageCard(card.id, action)
-                }
+        val claimed = synchronized(inFlightCardIds) { inFlightCardIds.add(card.id) }
+        if (!claimed) return
+        if (action == FlashcardTriageAction.LATER) {
+            deferredInSessionIds.update { it + card.id }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                flashcardRepository.triageCard(card.id, action)
+            } finally {
+                synchronized(inFlightCardIds) { inFlightCardIds.remove(card.id) }
             }
         }
     }

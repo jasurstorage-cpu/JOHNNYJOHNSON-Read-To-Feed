@@ -25,7 +25,9 @@ object FlashcardQueueBuilder {
         newReviewedToday: Int,
         scheduler: FlashcardScheduler
     ): FlashcardDailyQueue {
-        val learningDue = activeCards
+        val eligibleCards = activeCards.filter { it.status == FlashcardStatus.ACTIVE }
+
+        val learningDue = eligibleCards
             .filter {
                 (it.cardState == FlashcardCardState.RELEARNING || it.cardState == FlashcardCardState.LEARNING) &&
                     it.dueEpochMs <= nowEpochMs
@@ -38,7 +40,7 @@ object FlashcardQueueBuilder {
                     .thenByDescending { it.priorityBoost }
             )
 
-        val reviewDue = activeCards
+        val reviewDue = eligibleCards
             .filter {
                 it.cardState == FlashcardCardState.REVIEW && it.dueEpochMs <= nowEpochMs
             }
@@ -48,7 +50,7 @@ object FlashcardQueueBuilder {
                     .thenByDescending { it.priorityBoost }
             )
 
-        val allNewSorted = activeCards
+        val allNewSorted = eligibleCards
             .filter { it.cardState == FlashcardCardState.NEW }
             .sortedWith(
                 compareByDescending<FlashcardDomain> { it.sourceArticleIds.size }

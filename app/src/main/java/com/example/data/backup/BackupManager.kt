@@ -3,12 +3,15 @@ package com.example.data.backup
 import androidx.room.withTransaction
 import com.example.data.SharedJsonProvider
 import com.example.data.local.ApiKeyDataStore
+import com.example.data.local.FlashcardStudySettings
 import com.example.data.local.TopikDatabase
 import com.example.data.local.dao.StudyStatsDao
+import com.example.data.local.entity.FlashcardEntity
 import com.example.data.local.entity.ImportedBackupEntity
 import com.example.data.local.entity.QualifiedStudyDayEntity
 import com.example.data.local.entity.QuestionEntity
 import com.example.data.local.entity.ReadingEntity
+import com.example.data.local.entity.ReviewLogEntity
 import com.example.data.local.entity.StudyStatsEntity
 import com.example.data.local.entity.UserProgressEntity
 import com.example.data.local.entity.VocabularyEntity
@@ -48,7 +51,9 @@ data class BackupPayload(
     val vocabulary: List<VocabularyBackupDto> = emptyList(),
     val studyStats: StudyStatsBackupDto? = null,
     val qualifiedStudyDates: List<String> = emptyList(),
-    val preferences: BackupPreferencesDto? = null
+    val preferences: BackupPreferencesDto? = null,
+    val flashcards: List<FlashcardBackupDto> = emptyList(),
+    val reviewLogs: List<ReviewLogBackupDto> = emptyList()
 ) {
     fun effectiveBackupKey(): String = backupId.trim().ifBlank { "exported_$exportedAt" }
 }
@@ -313,8 +318,159 @@ data class BackupPreferencesDto(
     val lastReminderSentAt: Long = 0L,
     val nextReminderTriggerAt: Long = 0L,
     val newYearEventCookies: Int = 0,
-    val newYear2026Unlocked: Boolean = false
+    val newYear2026Unlocked: Boolean = false,
+    val flashcardRightHanded: Boolean = true,
+    val flashcardDailyNewLimit: Int = FlashcardStudySettings.DEFAULT_DAILY_NEW_LIMIT,
+    val flashcardDesiredRetention: Double = FlashcardStudySettings.DEFAULT_DESIRED_RETENTION,
+    val flashcardBonusNewCount: Int = 0,
+    val flashcardBonusStudyDayKey: String = ""
 )
+
+@Serializable
+data class FlashcardBackupDto(
+    val id: Long = 0L,
+    val headword: String,
+    val normalizedKey: String,
+    val pronunciation: String? = null,
+    val hanja: String? = null,
+    val levelTag: String? = null,
+    val meaningRu: String = "",
+    val meaningEn: String = "",
+    val status: String = FlashcardEntity.STATUS_INBOX,
+    val seenCount: Int = 1,
+    val sourceArticleIdsJson: String = "[]",
+    val examplesJson: String = "[]",
+    val note: String? = null,
+    val isLeech: Boolean = false,
+    val createdAtEpochMs: Long = 0L,
+    val updatedAtEpochMs: Long = 0L,
+    val priorityBoost: Int = 0,
+    val cardState: String = FlashcardEntity.STATE_NEW,
+    val stabilityLong: Double = 0.0,
+    val stabilityShort: Double = 0.0,
+    val difficulty: Double = 0.0,
+    val reps: Int = 0,
+    val lapses: Int = 0,
+    val lastReviewEpochMs: Long? = null,
+    val dueEpochMs: Long = 0L
+) {
+    fun toEntity(resetId: Boolean = true): FlashcardEntity = FlashcardEntity(
+        id = if (resetId) 0L else id,
+        headword = headword,
+        normalizedKey = normalizedKey.trim(),
+        pronunciation = pronunciation,
+        hanja = hanja,
+        levelTag = levelTag,
+        meaningRu = meaningRu,
+        meaningEn = meaningEn,
+        status = status,
+        seenCount = seenCount.coerceAtLeast(0),
+        sourceArticleIdsJson = sourceArticleIdsJson,
+        examplesJson = examplesJson,
+        note = note,
+        isLeech = isLeech,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs,
+        priorityBoost = priorityBoost,
+        cardState = cardState,
+        stabilityLong = stabilityLong.coerceAtLeast(0.0),
+        stabilityShort = stabilityShort.coerceAtLeast(0.0),
+        difficulty = difficulty,
+        reps = reps.coerceAtLeast(0),
+        lapses = lapses.coerceAtLeast(0),
+        lastReviewEpochMs = lastReviewEpochMs,
+        dueEpochMs = dueEpochMs
+    )
+
+    companion object {
+        fun fromEntity(entity: FlashcardEntity): FlashcardBackupDto = FlashcardBackupDto(
+            id = entity.id,
+            headword = entity.headword,
+            normalizedKey = entity.normalizedKey,
+            pronunciation = entity.pronunciation,
+            hanja = entity.hanja,
+            levelTag = entity.levelTag,
+            meaningRu = entity.meaningRu,
+            meaningEn = entity.meaningEn,
+            status = entity.status,
+            seenCount = entity.seenCount,
+            sourceArticleIdsJson = entity.sourceArticleIdsJson,
+            examplesJson = entity.examplesJson,
+            note = entity.note,
+            isLeech = entity.isLeech,
+            createdAtEpochMs = entity.createdAtEpochMs,
+            updatedAtEpochMs = entity.updatedAtEpochMs,
+            priorityBoost = entity.priorityBoost,
+            cardState = entity.cardState,
+            stabilityLong = entity.stabilityLong,
+            stabilityShort = entity.stabilityShort,
+            difficulty = entity.difficulty,
+            reps = entity.reps,
+            lapses = entity.lapses,
+            lastReviewEpochMs = entity.lastReviewEpochMs,
+            dueEpochMs = entity.dueEpochMs
+        )
+    }
+}
+
+@Serializable
+data class ReviewLogBackupDto(
+    val id: Long = 0L,
+    val cardId: Long = 0L,
+    val cardNormalizedKey: String = "",
+    val rating: Int,
+    val reviewedAtEpochMs: Long,
+    val studyDayKey: String,
+    val prevState: String,
+    val prevStabilityLong: Double = 0.0,
+    val prevStabilityShort: Double = 0.0,
+    val prevDifficulty: Double = 0.0,
+    val prevReps: Int = 0,
+    val prevLapses: Int = 0,
+    val prevLastReviewEpochMs: Long? = null,
+    val prevDueEpochMs: Long = 0L,
+    val prevIsLeech: Boolean = false
+) {
+    fun toEntity(mappedCardId: Long): ReviewLogEntity = ReviewLogEntity(
+        id = 0L,
+        cardId = mappedCardId,
+        rating = rating,
+        reviewedAtEpochMs = reviewedAtEpochMs,
+        studyDayKey = studyDayKey,
+        prevState = prevState,
+        prevStabilityLong = prevStabilityLong.coerceAtLeast(0.0),
+        prevStabilityShort = prevStabilityShort.coerceAtLeast(0.0),
+        prevDifficulty = prevDifficulty,
+        prevReps = prevReps.coerceAtLeast(0),
+        prevLapses = prevLapses.coerceAtLeast(0),
+        prevLastReviewEpochMs = prevLastReviewEpochMs,
+        prevDueEpochMs = prevDueEpochMs,
+        prevIsLeech = prevIsLeech
+    )
+
+    companion object {
+        fun fromEntity(
+            entity: ReviewLogEntity,
+            cardNormalizedKey: String
+        ): ReviewLogBackupDto = ReviewLogBackupDto(
+            id = entity.id,
+            cardId = entity.cardId,
+            cardNormalizedKey = cardNormalizedKey,
+            rating = entity.rating,
+            reviewedAtEpochMs = entity.reviewedAtEpochMs,
+            studyDayKey = entity.studyDayKey,
+            prevState = entity.prevState,
+            prevStabilityLong = entity.prevStabilityLong,
+            prevStabilityShort = entity.prevStabilityShort,
+            prevDifficulty = entity.prevDifficulty,
+            prevReps = entity.prevReps,
+            prevLapses = entity.prevLapses,
+            prevLastReviewEpochMs = entity.prevLastReviewEpochMs,
+            prevDueEpochMs = entity.prevDueEpochMs,
+            prevIsLeech = entity.prevIsLeech
+        )
+    }
+}
 
 class BackupManager(
     private val database: TopikDatabase,
@@ -333,6 +489,15 @@ class BackupManager(
             val studyStats = database.studyStatsDao().getStats()?.let(StudyStatsBackupDto::fromEntity)
             val qualifiedDates = database.studyStatsDao().getAllQualifiedDatesOnce()
             val preferences = dataStore.exportNonSensitivePreferences()
+            val flashcardEntities = database.flashcardDao().getAllOnce()
+            val normalizedKeyByCardId = flashcardEntities.associate { it.id to it.normalizedKey }
+            val flashcards = flashcardEntities.map(FlashcardBackupDto::fromEntity)
+            val reviewLogs = database.flashcardDao().getAllReviewLogsOnce().map { log ->
+                ReviewLogBackupDto.fromEntity(
+                    entity = log,
+                    cardNormalizedKey = normalizedKeyByCardId[log.cardId].orEmpty()
+                )
+            }
 
             BackupPayload(
                 backupVersion = CURRENT_BACKUP_VERSION,
@@ -344,7 +509,9 @@ class BackupManager(
                 vocabulary = vocabulary,
                 studyStats = studyStats,
                 qualifiedStudyDates = qualifiedDates,
-                preferences = preferences
+                preferences = preferences,
+                flashcards = flashcards,
+                reviewLogs = reviewLogs
             )
         }
 
@@ -504,6 +671,57 @@ class BackupManager(
                             nowMillis = nowMillis
                         )
                         database.studyStatsDao().upsert(merged)
+                    }
+                    if (payload.flashcards.isNotEmpty() || payload.reviewLogs.isNotEmpty()) {
+                        val flashcardDao = database.flashcardDao()
+                        val existingFlashcards = flashcardDao.getAllOnce()
+                        val localIdByNormalizedKey = HashMap<String, Long>(
+                            existingFlashcards.size + payload.flashcards.size
+                        )
+                        for (existing in existingFlashcards) {
+                            localIdByNormalizedKey[existing.normalizedKey.trim()] = existing.id
+                        }
+                        val backupNormalizedKeyByOldId = HashMap<Long, String>(payload.flashcards.size)
+                        for (dto in payload.flashcards) {
+                            val normKey = dto.normalizedKey.trim()
+                            if (normKey.isEmpty()) continue
+                            if (dto.id != 0L) {
+                                backupNormalizedKeyByOldId[dto.id] = normKey
+                            }
+                            if (normKey !in localIdByNormalizedKey) {
+                                val insertedId = flashcardDao.insertFlashcardIfAbsent(dto.toEntity(resetId = true))
+                                if (insertedId != -1L) {
+                                    localIdByNormalizedKey[normKey] = insertedId
+                                } else {
+                                    flashcardDao.getByNormalizedKey(normKey)?.let { existing ->
+                                        localIdByNormalizedKey[normKey] = existing.id
+                                    }
+                                }
+                            }
+                        }
+
+                        if (payload.reviewLogs.isNotEmpty()) {
+                            val existingLogs = flashcardDao.getAllReviewLogsOnce()
+                            val seenLogKeys = HashSet<Triple<Long, Long, Int>>(
+                                existingLogs.size + payload.reviewLogs.size
+                            )
+                            for (existing in existingLogs) {
+                                seenLogKeys.add(Triple(existing.cardId, existing.reviewedAtEpochMs, existing.rating))
+                            }
+                            val logsToInsert = ArrayList<ReviewLogEntity>(payload.reviewLogs.size)
+                            for (logDto in payload.reviewLogs) {
+                                val normKey = logDto.cardNormalizedKey.trim()
+                                    .ifEmpty { backupNormalizedKeyByOldId[logDto.cardId].orEmpty() }
+                                val mappedCardId = localIdByNormalizedKey[normKey] ?: continue
+                                val dedupKey = Triple(mappedCardId, logDto.reviewedAtEpochMs, logDto.rating)
+                                if (seenLogKeys.add(dedupKey)) {
+                                    logsToInsert.add(logDto.toEntity(mappedCardId = mappedCardId))
+                                }
+                            }
+                            if (logsToInsert.isNotEmpty()) {
+                                flashcardDao.insertReviewLogsIgnore(logsToInsert)
+                            }
+                        }
                     }
                     wasAlreadyImported
                 }
@@ -851,6 +1069,30 @@ class BackupManager(
             for (dateStr in payload.qualifiedStudyDates) {
                 require(LocalDayUtil.epochDayFromDateString(dateStr.trim()) != null) {
                     "Invalid qualified study date: $dateStr"
+                }
+            }
+            for (card in payload.flashcards) {
+                require(card.headword.isNotBlank()) { "Flashcard headword must not be blank" }
+                require(card.normalizedKey.isNotBlank()) { "Flashcard normalizedKey must not be blank" }
+                require(card.seenCount >= 0) { "Flashcard seenCount must be non-negative" }
+                require(card.reps >= 0) { "Flashcard reps must be non-negative" }
+                require(card.lapses >= 0) { "Flashcard lapses must be non-negative" }
+                require(card.stabilityLong >= 0.0 && card.stabilityLong.isFinite()) {
+                    "Flashcard stabilityLong must be finite and non-negative"
+                }
+                require(card.stabilityShort >= 0.0 && card.stabilityShort.isFinite()) {
+                    "Flashcard stabilityShort must be finite and non-negative"
+                }
+            }
+            for (log in payload.reviewLogs) {
+                require(log.rating in 1..4) { "ReviewLog rating must be in 1..4" }
+                require(log.prevReps >= 0) { "ReviewLog prevReps must be non-negative" }
+                require(log.prevLapses >= 0) { "ReviewLog prevLapses must be non-negative" }
+                require(log.prevStabilityLong >= 0.0 && log.prevStabilityLong.isFinite()) {
+                    "ReviewLog prevStabilityLong must be finite and non-negative"
+                }
+                require(log.prevStabilityShort >= 0.0 && log.prevStabilityShort.isFinite()) {
+                    "ReviewLog prevStabilityShort must be finite and non-negative"
                 }
             }
         }

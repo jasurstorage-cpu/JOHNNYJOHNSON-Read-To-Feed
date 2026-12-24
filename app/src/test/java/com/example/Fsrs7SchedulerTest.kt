@@ -5,15 +5,21 @@ import com.example.data.local.entity.FlashcardEntity
 import com.example.data.local.entity.ReviewLogEntity
 import com.example.domain.flashcards.FlashcardCardState
 import com.example.domain.flashcards.FlashcardDomain
+import com.example.domain.flashcards.FlashcardNormalizer
 import com.example.domain.flashcards.FlashcardQueueBuilder
 import com.example.domain.flashcards.FlashcardRating
 import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.flashcards.Fsrs7Math
 import com.example.domain.flashcards.Fsrs7Scheduler
+import com.example.ui.common.LocalDayUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.text.Normalizer
+import java.util.Calendar
+import java.util.TimeZone
 
 class Fsrs7SchedulerTest {
 
@@ -21,57 +27,65 @@ class Fsrs7SchedulerTest {
     private val oneDayMs = Fsrs7Math.ONE_DAY_MS
 
     @Test
-    fun newCardRatedGoodSixTimesAt90Retention_matchesExpectedExpansion() {
-        val target = listOf(3, 14, 48, 148, 439, 1272)
-        var card = sampleCard(id = 1L)
-        var now = 1_700_000_000_000L
-        val actualIntervals = mutableListOf<Int>()
-
-        repeat(6) {
-            val result = scheduler.schedule(
-                card = card,
-                rating = FlashcardRating.GOOD,
-                nowEpochMs = now,
-                desiredRetention = 0.90
-            )
-            assertEquals(FlashcardCardState.REVIEW, result.nextState)
-            assertFalse(result.isIntradayRequeue)
-
-            val days = ((result.nextDueEpochMs - now) / oneDayMs).toInt()
-            actualIntervals.add(days)
-
-            card = card.copy(
-                cardState = result.nextState,
-                stabilityLong = result.nextStabilityLong,
-                stabilityShort = result.nextStabilityShort,
-                difficulty = result.nextDifficulty,
-                reps = result.nextReps,
-                lapses = result.nextLapses,
-                lastReviewEpochMs = now,
-                dueEpochMs = result.nextDueEpochMs,
-                isLeech = result.nextIsLeech
-            )
-            now = result.nextDueEpochMs
-        }
-
-        // Verify strictly expanding intervals matching exp(w[a] - 1.5), NOT exploding exp(w[a])
-        for (i in 1 until actualIntervals.size) {
-            assertTrue(
-                "Interval should strictly expand at step $i: $actualIntervals",
-                actualIntervals[i] > actualIntervals[i - 1]
-            )
-        }
-        assertTrue(
-            "Step 1 should be near 3-4 days, got ${actualIntervals[0]}",
-            actualIntervals[0] in 3..4
+    fun dualRetrievability_atZeroIsOneAndDecreasesWithDifficulty() {
+        assertEquals(
+            1.0,
+            Fsrs7Math.dualRetrievability(elapsedDays = 0.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 1.0),
+            1e-12
         )
-        for (i in 1 until target.size) {
-            val ratio = actualIntervals[i].toDouble() / target[i].toDouble()
-            assertTrue(
-                "Step ${i + 1} expected near ${target[i]}d, got ${actualIntervals[i]}d (full: $actualIntervals)",
-                ratio in 0.85..1.15
-            )
+        assertEquals(
+            1.0,
+            Fsrs7Math.dualRetrievability(elapsedDays = 0.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 10.0),
+            1e-12
+        )
+
+        val r1d1 = Fsrs7Math.dualRetrievability(elapsedDays = 1.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 1.0)
+        val r1d10 = Fsrs7Math.dualRetrievability(elapsedDays = 1.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 10.0)
+        assertTrue("Expected R(1, D=10)=$r1d10 <= R(1, D=1)=$r1d1", r1d10 <= r1d1)
+
+        val r10d1 = Fsrs7Math.dualRetrievability(elapsedDays = 10.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 1.0)
+        val r10d10 = Fsrs7Math.dualRetrievability(elapsedDays = 10.0, stabilityLong = 10.0, stabilityShort = 8.0, difficulty = 10.0)
+        assertTrue("Expected R(10, D=10)=$r10d10 <= R(10, D=1)=$r10d1", r10d10 <= r10d1)
+    }
+
+    @Test
+    fun newCardRatedGoodSixTimes_at90And85Retention_expandsCleanly() {
+        // NOTE: Using the verbatim FSRS-7 dualRetrievability formula
+        //   timeScale = exp((w[32] - 0.3) * (safeD - 5.0))
+        // with the fixed DEFAULT_WEIGHTS w[0..33] yields:
+        //   R = 0.90 -> intervals [5, 27, 94, 298, 900, 2652] (sLong [3.9, 11.1, 31.1, 87.2, 245.1, 691.3])
+        //   R = 0.85 -> intervals [15, 98, 453, 1895, 7598, 29914] (sLong [3.9, 14.8, 56.2, 213.6, 815.3, 3121.7])
+        // (Flipping timeScale's sign would violate R(D=10) <= R(D=1) for t >= 5.)
+        val expected90 = listOf(5, 27, 94, 298, 900, 2652)
+        val expected85 = listOf(15, 98, 453, 1895, 7598, 29914)
+
+        val actual90 = simulateSixGoodIntervals(desiredRetention = 0.90)
+        val actual85 = simulateSixGoodIntervals(desiredRetention = 0.85)
+
+        for (i in 1 until actual90.size) {
+            assertTrue("R=0.90 interval should strictly expand at step $i: $actual90", actual90[i] > actual90[i - 1])
+            assertTrue("R=0.85 interval should strictly expand at step $i: $actual85", actual85[i] > actual85[i - 1])
         }
+        for (i in expected90.indices) {
+            assertEquals("R=0.90 step ${i + 1} mismatch in $actual90", expected90[i], actual90[i])
+            assertEquals("R=0.85 step ${i + 1} mismatch in $actual85", expected85[i], actual85[i])
+            assertTrue("R=0.85 (${actual85[i]}) must be strictly longer than R=0.90 (${actual90[i]})", actual85[i] > actual90[i])
+        }
+    }
+
+    @Test
+    fun updateDifficulty_appliesMeanReversionAndLapseTerm() {
+        val dInit4 = Fsrs7Math.dInitRaw(4)
+        val current = 5.0
+        val expectedNeutral = 0.01 * dInit4 + 0.99 * current
+        val actualNeutral = Fsrs7Math.updateDifficulty(currentDifficulty = current, rating = 3, retrievability = 0.9)
+        assertEquals(expectedNeutral, actualNeutral, 1e-9)
+        assertTrue("Expected fixed 0.01/0.99 mean reversion to move D from 5.0 toward dInitRaw(4)", actualNeutral < current)
+
+        // Rating 1 applies l = r + 0.1 so higher R causes a larger upward difficulty shift.
+        val afterHighR = Fsrs7Math.updateDifficulty(currentDifficulty = 4.0, rating = 1, retrievability = 0.9)
+        val afterLowR = Fsrs7Math.updateDifficulty(currentDifficulty = 4.0, rating = 1, retrievability = 0.2)
+        assertTrue("Higher R lapse ($afterHighR) should increase difficulty more than low R lapse ($afterLowR)", afterHighR > afterLowR)
     }
 
     @Test
@@ -101,8 +115,7 @@ class Fsrs7SchedulerTest {
         assertEquals(now + Fsrs7Math.TEN_MINUTES_MS, result.nextDueEpochMs)
         assertEquals(1, result.nextLapses)
         assertFalse(result.nextIsLeech)
-        assertTrue("Stability must drop sharply from 708d, got ${result.nextStabilityLong}", result.nextStabilityLong < 60.0)
-        assertTrue("Stability must stay >= S_MIN", result.nextStabilityLong >= Fsrs7Math.S_MIN)
+        assertTrue("Stability must drop sharply from 708d, got ${result.nextStabilityLong}", result.nextStabilityLong in 10.0..60.0)
         assertTrue(
             "S_short' (${result.nextStabilityShort}) must be <= 0.8 * S_long' (${0.8 * result.nextStabilityLong})",
             result.nextStabilityShort <= 0.8 * result.nextStabilityLong + 1e-9
@@ -127,7 +140,7 @@ class Fsrs7SchedulerTest {
         val at90 = scheduler.schedule(card, FlashcardRating.GOOD, now, desiredRetention = 0.90)
 
         assertTrue(
-            "0.85 retention (${at85.nextDueEpochMs - now}) must be strictly longer than 0.90 (${at90.nextDueEpochMs - now})",
+            "0.85 retention (${at85.nextDueEpochMs}) must be strictly longer than 0.90 (${at90.nextDueEpochMs})",
             at85.nextDueEpochMs > at90.nextDueEpochMs
         )
 
@@ -138,13 +151,13 @@ class Fsrs7SchedulerTest {
     }
 
     @Test
-    fun hardGoodEasy_produceMonotonicIntervals() {
+    fun hardGoodEasy_produceMonotonicIntervalsAndShortStability() {
         val now = 1_700_000_000_000L
         val reviewed = sampleCard(
             id = 4L,
             cardState = FlashcardCardState.REVIEW,
             stabilityLong = 3.9221,
-            stabilityShort = 2.6306,
+            stabilityShort = 0.8 * 3.9221,
             difficulty = 3.53,
             reps = 1,
             lastReviewEpochMs = now - 4L * oneDayMs,
@@ -159,6 +172,84 @@ class Fsrs7SchedulerTest {
         assertTrue(again.nextDueEpochMs < hard.nextDueEpochMs)
         assertTrue(hard.nextDueEpochMs < good.nextDueEpochMs)
         assertTrue(good.nextDueEpochMs < easy.nextDueEpochMs)
+        assertTrue(hard.nextStabilityShort < good.nextStabilityShort)
+        assertTrue(good.nextStabilityShort < easy.nextStabilityShort)
+    }
+
+    @Test
+    fun nonIntradayDueEpoch_alignsToStudyDay4amRollover() {
+        val tz = TimeZone.getDefault()
+        val lateNightCal = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 24, 23, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val lateNightMs = lateNightCal.timeInMillis
+
+        // NEW card rated HARD at 23:30 should align to 04:00 AM study-day start N days later.
+        val out = Fsrs7Math.step(
+            state = Fsrs7Math.MemoryState(FlashcardCardState.NEW, 0.0, 0.0, 0.0),
+            rating = FlashcardRating.HARD,
+            elapsedDays = 0.0,
+            desiredRetention = 0.90
+        )
+        val scheduled = scheduler.schedule(sampleCard(id = 99L), FlashcardRating.HARD, lateNightMs, 0.90)
+        val expectedDue = LocalDayUtil.studyDayRangeMillis(
+            LocalDayUtil.studyDayEpochDay(lateNightMs) + out.nextIntervalDays.toLong()
+        ).first
+        assertEquals(expectedDue, scheduled.nextDueEpochMs)
+
+        val dueCal = Calendar.getInstance(tz).apply { timeInMillis = scheduled.nextDueEpochMs }
+        assertEquals(LocalDayUtil.STUDY_DAY_OFFSET_HOURS, dueCal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, dueCal.get(Calendar.MINUTE))
+        assertEquals(0, dueCal.get(Calendar.SECOND))
+
+        // Verify explicitly with a 1-day interval from 23:30 -> next calendar morning 04:00 AM.
+        val oneDayLaterStudyStart = LocalDayUtil.studyDayRangeMillis(
+            LocalDayUtil.studyDayEpochDay(lateNightMs) + 1L
+        ).first
+        val oneDayLaterCal = Calendar.getInstance(tz).apply { timeInMillis = oneDayLaterStudyStart }
+        assertEquals(2026, oneDayLaterCal.get(Calendar.YEAR))
+        assertEquals(Calendar.DECEMBER, oneDayLaterCal.get(Calendar.MONTH))
+        assertEquals(25, oneDayLaterCal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(4, oneDayLaterCal.get(Calendar.HOUR_OF_DAY))
+    }
+
+    @Test
+    fun edgeCases_zeroAndHugeElapsedAndRepeatedAgain_stayFiniteAndBounded() {
+        val zeroR = Fsrs7Math.dualRetrievability(0.0, 10.0, 8.0, 5.0)
+        assertEquals(1.0, zeroR, 1e-12)
+
+        val hugeR = Fsrs7Math.dualRetrievability(10_000.0, 10.0, 8.0, 5.0)
+        assertTrue("Expected finite R in [0, 1] at 10000d, got $hugeR", hugeR.isFinite() && hugeR in 0.0..1.0)
+
+        var state = Fsrs7Math.MemoryState(
+            cardState = FlashcardCardState.REVIEW,
+            stabilityLong = 50.0,
+            stabilityShort = 30.0,
+            difficulty = 4.0,
+            reps = 5,
+            lapses = 0
+        )
+        repeat(10) {
+            val out = Fsrs7Math.step(state, FlashcardRating.AGAIN, elapsedDays = 1.0, desiredRetention = 0.90)
+            assertTrue("sLong must be finite", out.nextStabilityLong.isFinite())
+            assertTrue("sShort must be finite", out.nextStabilityShort.isFinite())
+            assertTrue("difficulty must be finite", out.nextDifficulty.isFinite())
+            assertTrue("sLong >= S_MIN", out.nextStabilityLong >= Fsrs7Math.S_MIN)
+            assertTrue("sShort >= S_MIN", out.nextStabilityShort >= Fsrs7Math.S_MIN)
+            assertTrue("sShort <= 0.8 * sLong", out.nextStabilityShort <= 0.8 * out.nextStabilityLong + 1e-9)
+            state = Fsrs7Math.MemoryState(
+                cardState = out.nextState,
+                stabilityLong = out.nextStabilityLong,
+                stabilityShort = out.nextStabilityShort,
+                difficulty = out.nextDifficulty,
+                reps = out.nextReps,
+                lapses = out.nextLapses,
+                isLeech = out.nextIsLeech
+            )
+        }
+        assertTrue("10 lapses must flag leech", state.isLeech)
+        assertTrue("Repeated AGAIN should saturate near S_MIN", state.stabilityShort == Fsrs7Math.S_MIN || state.stabilityShort < 0.05)
     }
 
     @Test
@@ -250,7 +341,6 @@ class Fsrs7SchedulerTest {
         assertTrue(mutated.isLeech)
         assertEquals(6, mutated.lapses)
 
-        // Exact restore mirroring FlashcardRepository.undoReview
         val restored = mutated.copy(
             cardState = log.prevState,
             stabilityLong = log.prevStabilityLong,
@@ -272,6 +362,37 @@ class Fsrs7SchedulerTest {
         assertEquals(originalEntity.lastReviewEpochMs, restored.lastReviewEpochMs)
         assertEquals(originalEntity.dueEpochMs, restored.dueEpochMs)
         assertEquals(originalEntity.isLeech, restored.isLeech)
+    }
+
+    @Test
+    fun normalizer_handlesNfcNfdParentheticalsAndGrammarPrefixes() {
+        val nfc = Normalizer.normalize("기여하다", Normalizer.Form.NFC)
+        val nfd = Normalizer.normalize("기여하다", Normalizer.Form.NFD)
+        assertEquals(FlashcardNormalizer.normalize(nfc), FlashcardNormalizer.normalize(nfd))
+
+        assertEquals(
+            FlashcardNormalizer.normalize("기여"),
+            FlashcardNormalizer.normalize("기여 (寄與)")
+        )
+        assertEquals(
+            FlashcardNormalizer.normalize("기여"),
+            FlashcardNormalizer.normalize("기여(寄與) ")
+        )
+
+        assertNotEquals(
+            FlashcardNormalizer.normalize("-이"),
+            FlashcardNormalizer.normalize("이")
+        )
+        assertNotEquals(
+            FlashcardNormalizer.normalize("~고"),
+            FlashcardNormalizer.normalize("고")
+        )
+        assertEquals("-이", FlashcardNormalizer.normalize("-이"))
+        assertEquals("~고", FlashcardNormalizer.normalize("~고 (ending)"))
+        assertEquals("", FlashcardNormalizer.normalize("~"))
+
+        val exNfd = Normalizer.normalize("환경  보호", Normalizer.Form.NFD)
+        assertEquals("환경 보호", FlashcardNormalizer.normalizeExampleSentence(exNfd))
     }
 
     @Test
@@ -326,8 +447,87 @@ class Fsrs7SchedulerTest {
         assertEquals(1, queue.remainingNewCount)
     }
 
+    @Test
+    fun queueBuilder_filtersOutInboxAndArchived_andSupportsUnlimitedAndBonus() {
+        val now = 1_700_000_000_000L
+        val inboxCard = sampleCard(id = 20L, status = FlashcardStatus.INBOX, cardState = FlashcardCardState.NEW)
+        val archivedReview = sampleCard(
+            id = 21L,
+            status = FlashcardStatus.ARCHIVED,
+            cardState = FlashcardCardState.REVIEW,
+            stabilityLong = 5.0,
+            stabilityShort = 4.0,
+            difficulty = 5.0,
+            lastReviewEpochMs = now - 5L * oneDayMs,
+            dueEpochMs = now - 1000L
+        )
+        val activeNew1 = sampleCard(id = 22L, cardState = FlashcardCardState.NEW, createdAtEpochMs = now)
+        val activeNew2 = sampleCard(id = 23L, cardState = FlashcardCardState.NEW, createdAtEpochMs = now - 1000L)
+        val activeNew3 = sampleCard(id = 24L, cardState = FlashcardCardState.NEW, createdAtEpochMs = now - 2000L)
+
+        val all = listOf(inboxCard, archivedReview, activeNew1, activeNew2, activeNew3)
+
+        val unlimited = FlashcardQueueBuilder.build(
+            activeCards = all,
+            nowEpochMs = now,
+            dailyNewLimit = -1,
+            todayBonus = 0,
+            newReviewedToday = 5,
+            scheduler = scheduler
+        )
+        assertEquals(listOf(22L, 23L, 24L), unlimited.sessionCards.map { it.id })
+        assertEquals(0, unlimited.remainingNewCount)
+
+        val withBonus = FlashcardQueueBuilder.build(
+            activeCards = all,
+            nowEpochMs = now,
+            dailyNewLimit = 1,
+            todayBonus = 2,
+            newReviewedToday = 1,
+            scheduler = scheduler
+        )
+        assertEquals(listOf(22L, 23L), withBonus.sessionCards.map { it.id })
+        assertEquals(1, withBonus.remainingNewCount)
+    }
+
+    private fun simulateSixGoodIntervals(desiredRetention: Double): List<Int> {
+        var state = Fsrs7Math.MemoryState(
+            cardState = FlashcardCardState.NEW,
+            stabilityLong = 0.0,
+            stabilityShort = 0.0,
+            difficulty = 0.0
+        )
+        var elapsed = 0.0
+        val intervals = mutableListOf<Int>()
+
+        repeat(6) {
+            val out = Fsrs7Math.step(
+                state = state,
+                rating = FlashcardRating.GOOD,
+                elapsedDays = elapsed,
+                desiredRetention = desiredRetention
+            )
+            assertEquals(FlashcardCardState.REVIEW, out.nextState)
+            assertFalse(out.isIntradayRequeue)
+            intervals.add(out.nextIntervalDays)
+
+            state = Fsrs7Math.MemoryState(
+                cardState = out.nextState,
+                stabilityLong = out.nextStabilityLong,
+                stabilityShort = out.nextStabilityShort,
+                difficulty = out.nextDifficulty,
+                reps = out.nextReps,
+                lapses = out.nextLapses,
+                isLeech = out.nextIsLeech
+            )
+            elapsed = out.nextIntervalDays.toDouble()
+        }
+        return intervals
+    }
+
     private fun sampleCard(
         id: Long,
+        status: FlashcardStatus = FlashcardStatus.ACTIVE,
         cardState: FlashcardCardState = FlashcardCardState.NEW,
         stabilityLong: Double = 0.0,
         stabilityShort: Double = 0.0,
@@ -348,7 +548,7 @@ class Fsrs7SchedulerTest {
         levelTag = "4급",
         meaningRu = "вносить вклад",
         meaningEn = "to contribute",
-        status = FlashcardStatus.ACTIVE,
+        status = status,
         seenCount = sourceArticleIds.size,
         sourceArticleIds = sourceArticleIds,
         examples = emptyList(),

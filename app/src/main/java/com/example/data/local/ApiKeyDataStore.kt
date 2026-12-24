@@ -796,7 +796,12 @@ class ApiKeyDataStore(private val context: Context) {
             lastReminderSentAt = reminder.lastReminderSentAt,
             nextReminderTriggerAt = reminder.nextScheduledTriggerAt,
             newYearEventCookies = (prefs[newYearEventCookiesPref] ?: 0).coerceAtLeast(0),
-            newYear2026Unlocked = prefs[newYear2026UnlockedPref] ?: false
+            newYear2026Unlocked = prefs[newYear2026UnlockedPref] ?: false,
+            flashcardRightHanded = prefs[flashcardRightHandedPref] ?: true,
+            flashcardDailyNewLimit = FlashcardStudySettings.normalizeNewLimit(prefs[flashcardDailyNewLimitPref]),
+            flashcardDesiredRetention = FlashcardStudySettings.normalizeRetention(prefs[flashcardDesiredRetentionPref]),
+            flashcardBonusNewCount = (prefs[flashcardBonusNewCountPref] ?: 0).coerceAtLeast(0),
+            flashcardBonusStudyDayKey = prefs[flashcardBonusStudyDayKeyPref].orEmpty()
         )
     }
 
@@ -849,6 +854,11 @@ class ApiKeyDataStore(private val context: Context) {
             )
             prefs[newYear2026UnlockedPref] =
                 (prefs[newYear2026UnlockedPref] ?: false) || snapshot.newYear2026Unlocked
+            prefs[flashcardRightHandedPref] = snapshot.flashcardRightHanded
+            prefs[flashcardDailyNewLimitPref] = FlashcardStudySettings.normalizeNewLimit(snapshot.flashcardDailyNewLimit)
+            prefs[flashcardDesiredRetentionPref] = FlashcardStudySettings.normalizeRetention(snapshot.flashcardDesiredRetention)
+            prefs[flashcardBonusNewCountPref] = snapshot.flashcardBonusNewCount.coerceAtLeast(0)
+            prefs[flashcardBonusStudyDayKeyPref] = snapshot.flashcardBonusStudyDayKey
             if (!appliedBackupKey.isNullOrBlank()) {
                 val existing = prefs[appliedBackupPrefsIdsPref] ?: emptySet()
                 prefs[appliedBackupPrefsIdsPref] = existing + appliedBackupKey

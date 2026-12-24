@@ -117,53 +117,66 @@ class FlashcardReviewViewModel(
 
     fun loadSession() {
         viewModelScope.launch(Dispatchers.IO) {
-            val now = clockMs()
-            flashcardRepository.ensureSeededIfEmpty(now)
-            val settings = settingsDataStore.flashcardSettingsFlow.first()
-            currentSettings = settings
-            val studyDayKey = LocalDayUtil.studyDayDateString(now)
-            val queue = flashcardRepository.buildDailyQueue(
-                dailyNewLimit = settings.dailyNewLimit,
-                todayBonus = settings.effectiveBonusForDay(studyDayKey),
-                nowEpochMs = now
-            )
+            loadSessionInternal()
+        }
+    }
+
+    private suspend fun loadSessionInternal() {
+        val now = clockMs()
+        flashcardRepository.ensureSeededIfEmpty(now)
+        val loadedLanguage = settingsDataStore.languageFlow.first()
+        currentLanguage = loadedLanguage
+        val settings = settingsDataStore.flashcardSettingsFlow.first()
+        currentSettings = settings
+        val studyDayKey = LocalDayUtil.studyDayDateString(now)
+        val queue = flashcardRepository.buildDailyQueue(
+            dailyNewLimit = settings.dailyNewLimit,
+            todayBonus = settings.effectiveBonusForDay(studyDayKey),
+            nowEpochMs = now
+        )
+        synchronized(undoStack) {
             undoStack.clear()
-            val firstCard = queue.sessionCards.firstOrNull()
-            val intervals = if (firstCard != null) {
-                flashcardRepository.scheduler.previewIntervals(
-                    card = firstCard,
-                    nowEpochMs = now,
-                    language = currentLanguage,
-                    desiredRetention = settings.desiredRetention
-                )
-            } else {
-                defaultIntervals(currentLanguage)
-            }
-            _uiState.update { state ->
-                state.copy(
-                    cards = queue.sessionCards,
-                    currentIndex = 0,
-                    totalCount = queue.sessionCards.size,
-                    completedCount = 0,
-                    remainingNewCount = queue.remainingNewCount,
-                    isRevealed = false,
-                    canUndo = false,
-                    isDone = queue.sessionCards.isEmpty(),
-                    isLoading = false,
-                    desiredRetention = settings.desiredRetention,
-                    intervals = intervals
-                )
-            }
+        }
+        val firstCard = queue.sessionCards.firstOrNull()
+        val intervals = if (firstCard != null) {
+            flashcardRepository.scheduler.previewIntervals(
+                card = firstCard,
+                nowEpochMs = now,
+                language = loadedLanguage,
+                desiredRetention = settings.desiredRetention
+            )
+        } else {
+            defaultIntervals(loadedLanguage)
+        }
+        _uiState.update { state ->
+            state.copy(
+                cards = queue.sessionCards,
+                currentIndex = 0,
+                totalCount = queue.sessionCards.size,
+                completedCount = 0,
+                remainingNewCount = queue.remainingNewCount,
+                isRevealed = false,
+                canUndo = false,
+                isDone = queue.sessionCards.isEmpty(),
+                isLoading = false,
+                desiredRetention = settings.desiredRetention,
+                intervals = intervals
+            )
         }
     }
 
     fun onAddTenMoreNewToday() {
         if (isMutating) return
+        isMutating = true
         viewModelScope.launch(Dispatchers.IO) {
-            val now = clockMs()
-            val studyDayKey = LocalDayUtil.studyDayDateString(now)
-            settingsDataStore.addFlashcardBonusNewForToday(EXTRA_NEW_BATCH, studyDayKey)
-            loadSession()
+            try {
+                val now = clockMs()
+                val studyDayKey = LocalDayUtil.studyDayDateString(now)
+                settingsDataStore.addFlashcardBonusNewForToday(EXTRA_NEW_BATCH, studyDayKey)
+                loadSessionInternal()
+            } finally {
+                isMutating = false
+            }
         }
     }
 
@@ -191,17 +204,21 @@ class FlashcardReviewViewModel(
                     desiredRetention = currentSettings.desiredRetention
                 ) ?: return@launch
 
-                undoStack.addLast(
-                    ReviewUndoSnapshot(
-                        logId = recorded.logId,
-                        card = activeCard,
-                        queueBefore = snapshotState.cards,
-                        currentIndexBefore = snapshotState.currentIndex,
-                        completedCountBefore = snapshotState.completedCount
-                    )
-                )
-
                 val remaining = snapshotState.cards.toMutableList()
+                if (snapshotState.currentIndex !in remaining.indices) return@launch
+
+                synchronized(undoStack) {
+                    undoStack.addLast(
+                        ReviewUndoSnapshot(
+                            logId = recorded.logId,
+                            card = activeCard,
+                            queueBefore = snapshotState.cards,
+                            currentIndexBefore = snapshotState.currentIndex,
+                            completedCountBefore = snapshotState.completedCount
+                        )
+                    )
+                }
+
                 remaining.removeAt(snapshotState.currentIndex)
                 val nextCompleted = if (recorded.isIntradayRequeue) {
                     remaining.add(recorded.updatedCard)
@@ -222,13 +239,14 @@ class FlashcardReviewViewModel(
                     defaultIntervals(currentLanguage)
                 }
 
+                val hasUndo = synchronized(undoStack) { undoStack.isNotEmpty() }
                 _uiState.update { state ->
                     state.copy(
                         cards = remaining,
                         currentIndex = 0,
                         completedCount = nextCompleted,
                         isRevealed = false,
-                        canUndo = undoStack.isNotEmpty(),
+                        canUndo = hasUndo,
                         isDone = remaining.isEmpty(),
                         intervals = nextIntervals
                     )
@@ -240,27 +258,38 @@ class FlashcardReviewViewModel(
     }
 
     fun onUndo() {
-        if (isMutating || undoStack.isEmpty()) return
+        if (isMutating) return
+        val snapshot = synchronized(undoStack) {
+            if (undoStack.isEmpty()) null else undoStack.removeLast()
+        } ?: return
         isMutating = true
-        val snapshot = undoStack.removeLast()
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val now = clockMs()
-                flashcardRepository.undoReview(snapshot.logId, now)
+                val undoResult = flashcardRepository.undoReview(snapshot.logId, now)
+                if (undoResult == null) {
+                    loadSessionInternal()
+                    return@launch
+                }
+                val restoredCard = undoResult.restoredCard
+                val restoredQueue = snapshot.queueBefore.map { item ->
+                    if (item.id == restoredCard.id) restoredCard else item
+                }
                 val restoredIntervals = flashcardRepository.scheduler.previewIntervals(
-                    card = snapshot.card,
+                    card = restoredCard,
                     nowEpochMs = now,
                     language = currentLanguage,
                     desiredRetention = currentSettings.desiredRetention
                 )
+                val hasUndo = synchronized(undoStack) { undoStack.isNotEmpty() }
                 _uiState.update { state ->
                     state.copy(
-                        cards = snapshot.queueBefore,
-                        currentIndex = snapshot.currentIndexBefore,
+                        cards = restoredQueue,
+                        currentIndex = snapshot.currentIndexBefore.coerceIn(0, (restoredQueue.size - 1).coerceAtLeast(0)),
                         completedCount = snapshot.completedCountBefore,
                         isRevealed = false,
-                        canUndo = undoStack.isNotEmpty(),
-                        isDone = false,
+                        canUndo = hasUndo,
+                        isDone = restoredQueue.isEmpty(),
                         intervals = restoredIntervals
                     )
                 }
@@ -276,6 +305,21 @@ class FlashcardReviewViewModel(
             state.copy(
                 cards = state.cards.map { if (it.id == cardId) it.copy(note = cleanNote) else it }
             )
+        }
+        synchronized(undoStack) {
+            val updatedSnapshots = undoStack.map { snapshot ->
+                val updatedCard = if (snapshot.card.id == cardId) {
+                    snapshot.card.copy(note = cleanNote)
+                } else {
+                    snapshot.card
+                }
+                val updatedQueue = snapshot.queueBefore.map { item ->
+                    if (item.id == cardId) item.copy(note = cleanNote) else item
+                }
+                snapshot.copy(card = updatedCard, queueBefore = updatedQueue)
+            }
+            undoStack.clear()
+            updatedSnapshots.forEach(undoStack::addLast)
         }
         viewModelScope.launch(Dispatchers.IO) {
             flashcardRepository.updateCardNote(cardId, cleanNote, clockMs())

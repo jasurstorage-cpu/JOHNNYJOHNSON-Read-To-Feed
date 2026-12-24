@@ -1,6 +1,7 @@
 package com.example.domain.flashcards
 
 import com.example.data.local.AppLanguage
+import com.example.ui.common.LocalDayUtil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -10,8 +11,6 @@ import kotlin.math.roundToInt
 /**
  * Pure Kotlin FSRS-7 scheduler with dual memory stability (S_long / S_short)
  * and the exact 34 default weights w[0..33].
- *
- * Contains zero Android framework dependencies.
  */
 object Fsrs7Math {
     const val S_MIN = 0.001
@@ -55,15 +54,15 @@ object Fsrs7Math {
         val isIntradayRequeue: Boolean
     )
 
-    /**
-     * Power-law forgetting curve factor calibrated so R(S, S) = 0.90.
-     */
-    fun forgettingFactor(w: DoubleArray = DEFAULT_WEIGHTS): Double {
-        return 0.9.pow(-1.0 / w[20]) - 1.0
-    }
+    data class DualRetrievability(
+        val rDual: Double,
+        val rShort: Double,
+        val rLong: Double
+    )
 
     /**
-     * Single-component power-law forgetting curve R(t, S).
+     * Single-component power-law forgetting curve R(t, S) using the FSRS-7 long-term curve shape.
+     * Kept for callers expecting a single-stability curve without dual parameters.
      */
     fun forgettingCurve(
         elapsedDays: Double,
@@ -72,14 +71,50 @@ object Fsrs7Math {
     ): Double {
         val safeT = max(0.0, elapsedDays)
         val safeS = max(S_MIN, stability)
-        val decay = w[20]
-        val factor = forgettingFactor(w)
-        return (1.0 + factor * (safeT / safeS)).pow(-decay).coerceIn(0.0, 1.0)
+        if (safeT <= 0.0) return 1.0
+        val dLong = w[24].coerceAtLeast(S_MIN)
+        val fLong = w[26].pow(-1.0 / dLong) - 1.0
+        return (1.0 + fLong * (safeT / safeS)).pow(-dLong).coerceIn(0.0, 1.0)
     }
 
     /**
-     * Dual-stability blended retrievability incorporating FSRS-7 short/long components
-     * and w[30..33] mixing/decay modulation. Used for ranking fragile due cards.
+     * Official FSRS-7 dual-stability retrievability components (rDual, rShort, rLong).
+     */
+    fun dualRetrievabilityComponents(
+        elapsedDays: Double,
+        stabilityLong: Double,
+        stabilityShort: Double,
+        difficulty: Double = 5.0,
+        w: DoubleArray = DEFAULT_WEIGHTS
+    ): DualRetrievability {
+        val safeT = max(0.0, elapsedDays)
+        if (safeT <= 0.0) {
+            return DualRetrievability(rDual = 1.0, rShort = 1.0, rLong = 1.0)
+        }
+        val safeLong = max(S_MIN, stabilityLong)
+        val safeShort = max(S_MIN, stabilityShort)
+        val safeD = difficulty.coerceIn(D_MIN, D_MAX)
+
+        val dShort = (w[23] * safeShort.pow(w[33] - 0.3)).coerceAtLeast(S_MIN)
+        val dLong = w[24].coerceAtLeast(S_MIN)
+        val fShort = w[25].pow(-1.0 / dShort) - 1.0
+        val fLong = w[26].pow(-1.0 / dLong) - 1.0
+        val rShort = (1.0 + fShort * (safeT / safeShort)).pow(-dShort).coerceIn(0.0, 1.0)
+        val timeScale = exp((w[32] - 0.3) * (safeD - 5.0))
+        val rLong = (1.0 + fLong * (safeT / safeLong) * timeScale).pow(-dLong).coerceIn(0.0, 1.0)
+        val wShort = w[27] * safeShort.pow(-w[29])
+        val wLong = w[28] * safeLong.pow(w[30]) * exp((w[31] - 0.5) * (safeD - 5.0))
+        val denom = wShort + wLong
+        val rDual = if (denom <= 0.0 || !denom.isFinite()) {
+            0.0
+        } else {
+            ((wShort * rShort + wLong * rLong) / denom).coerceIn(0.0, 1.0)
+        }
+        return DualRetrievability(rDual = rDual, rShort = rShort, rLong = rLong)
+    }
+
+    /**
+     * Official FSRS-7 dual-stability blended retrievability.
      */
     fun dualRetrievability(
         elapsedDays: Double,
@@ -87,26 +122,13 @@ object Fsrs7Math {
         stabilityShort: Double,
         difficulty: Double = 5.0,
         w: DoubleArray = DEFAULT_WEIGHTS
-    ): Double {
-        val safeT = max(0.0, elapsedDays)
-        val safeLong = max(S_MIN, stabilityLong)
-        val safeShort = max(S_MIN, stabilityShort)
-        val safeD = difficulty.coerceIn(D_MIN, D_MAX)
-
-        val dShort = (w[23] * safeShort.pow(w[33] - 0.3)).coerceAtLeast(S_MIN)
-        val dLong = w[24].coerceAtLeast(S_MIN)
-        val fShort = (exp(w[25]) - 1.0) / dShort
-        val fLong = (exp(w[26]) - 1.0) / dLong
-
-        val rShortCurve = (1.0 + max(0.0, fShort) * (safeT / safeShort)).pow(-dShort)
-        val rLongCurve = (1.0 + max(0.0, fLong) * (safeT / safeLong)).pow(-dLong) *
-            exp((w[32] - 0.3) * (safeD - 5.0)).coerceIn(0.5, 1.5)
-
-        val mixRaw = (w[30] + w[31] * (safeShort / (safeShort + safeLong))).coerceIn(0.0, 1.0)
-        val basePower = forgettingCurve(safeT, safeLong, w)
-        val dualBlend = ((1.0 - mixRaw) * rLongCurve + mixRaw * rShortCurve).coerceIn(0.0, 1.0)
-        return (0.5 * basePower + 0.5 * dualBlend).coerceIn(0.0, 1.0)
-    }
+    ): Double = dualRetrievabilityComponents(
+        elapsedDays = elapsedDays,
+        stabilityLong = stabilityLong,
+        stabilityShort = stabilityShort,
+        difficulty = difficulty,
+        w = w
+    ).rDual
 
     /**
      * Unclamped initial difficulty dInitRaw(g) = w[4] - exp(w[5] * (g - 1)) + 1.0.
@@ -117,34 +139,67 @@ object Fsrs7Math {
     }
 
     /**
-     * Mean-reverting difficulty update using unclamped dInitRaw(4).
+     * FSRS-7 difficulty update with the L lapse term and fixed 0.01 / 0.99 mean reversion.
      */
     fun updateDifficulty(
         currentDifficulty: Double,
         rating: Int,
+        retrievability: Double = 0.9,
         w: DoubleArray = DEFAULT_WEIGHTS
     ): Double {
         val d = currentDifficulty.coerceIn(D_MIN, D_MAX)
-        val deltaD = -w[6] * (rating - 3)
-        val dPrime = d + deltaD * (D_MAX - d) / 9.0
-        val nextD = w[8] * dInitRaw(4, w) + (1.0 - w[8]) * dPrime
+        val l = if (rating == 1) retrievability.coerceIn(0.0, 1.0) + 0.1 else 1.0
+        val deltaD = -w[6] * (rating - 3) * (D_MAX - d) / 9.0 * l
+        val nextD = 0.01 * dInitRaw(4, w) + 0.99 * (d + deltaD)
         return nextD.coerceIn(D_MIN, D_MAX)
     }
 
     /**
-     * Solves forgettingCurve(t, sLong) = desiredRetention for t in whole days (>= 1).
+     * Numerically inverts dualRetrievability(t, sLong, sShort, difficulty) = desiredRetention
+     * via 50-iteration bisection over [0.0, max(10.0 * sLong, 36500.0)], rounded to >= 1 day.
+     */
+    fun nextIntervalDays(
+        stabilityLong: Double,
+        stabilityShort: Double,
+        difficulty: Double,
+        desiredRetention: Double = DEFAULT_RETENTION,
+        w: DoubleArray = DEFAULT_WEIGHTS
+    ): Int {
+        val safeLong = max(S_MIN, stabilityLong)
+        val safeShort = max(S_MIN, stabilityShort)
+        val safeD = difficulty.coerceIn(D_MIN, D_MAX)
+        val safeR = desiredRetention.coerceIn(0.50, 0.99)
+
+        var low = 0.0
+        var high = max(10.0 * safeLong, 36500.0)
+        repeat(50) {
+            val mid = 0.5 * (low + high)
+            val r = dualRetrievability(mid, safeLong, safeShort, safeD, w)
+            if (r > safeR) {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return (0.5 * (low + high)).roundToInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Backwards-compatible overload using initial sShort = 0.8 * sLong and neutral difficulty.
      */
     fun nextIntervalDays(
         stabilityLong: Double,
         desiredRetention: Double = DEFAULT_RETENTION,
         w: DoubleArray = DEFAULT_WEIGHTS
     ): Int {
-        val safeS = max(S_MIN, stabilityLong)
-        val safeR = desiredRetention.coerceIn(0.50, 0.99)
-        val decay = w[20]
-        val factor = forgettingFactor(w)
-        val exactDays = safeS * (safeR.pow(-1.0 / decay) - 1.0) / factor
-        return exactDays.roundToInt().coerceAtLeast(1)
+        val safeLong = max(S_MIN, stabilityLong)
+        return nextIntervalDays(
+            stabilityLong = safeLong,
+            stabilityShort = max(S_MIN, 0.8 * safeLong),
+            difficulty = 5.0,
+            desiredRetention = desiredRetention,
+            w = w
+        )
     }
 
     /**
@@ -163,7 +218,7 @@ object Fsrs7Math {
 
         if (state.cardState == FlashcardCardState.NEW) {
             val sLong = max(S_MIN, w[g - 1])
-            val sShort = max(S_MIN, sLong * w[16])
+            val sShort = max(S_MIN, 0.8 * sLong)
             val difficulty = dInitRaw(g, w).coerceIn(D_MIN, D_MAX)
 
             if (rating == FlashcardRating.AGAIN) {
@@ -189,7 +244,7 @@ object Fsrs7Math {
                 nextDifficulty = difficulty,
                 nextReps = nextReps,
                 nextLapses = state.lapses,
-                nextIntervalDays = nextIntervalDays(sLong, desiredRetention, w),
+                nextIntervalDays = nextIntervalDays(sLong, sShort, difficulty, desiredRetention, w),
                 nextIsLeech = state.isLeech,
                 isIntradayRequeue = false
             )
@@ -199,27 +254,23 @@ object Fsrs7Math {
         val currentShort = max(S_MIN, state.stabilityShort)
         val currentDifficulty = state.difficulty.coerceIn(D_MIN, D_MAX)
 
-        val rLong = forgettingCurve(safeElapsed, currentLong, w)
-        val rShort = forgettingCurve(safeElapsed, currentShort, w)
-        val nextDifficulty = updateDifficulty(currentDifficulty, g, w)
+        val components = dualRetrievabilityComponents(
+            elapsedDays = safeElapsed,
+            stabilityLong = currentLong,
+            stabilityShort = currentShort,
+            difficulty = currentDifficulty,
+            w = w
+        )
+        val r = components.rDual
+        val rShort = components.rShort
+        val nextDifficulty = updateDifficulty(currentDifficulty, g, r, w)
 
         if (rating == FlashcardRating.AGAIN) {
-            val sLongFail = (
-                w[11] *
-                    currentDifficulty.pow(-w[12]) *
-                    ((currentLong + 1.0).pow(w[13]) - 1.0) *
-                    exp(w[14] * (1.0 - rLong))
-                ).coerceIn(S_MIN, currentLong)
-
-            val sShortRawFail = (
-                w[11] *
-                    currentDifficulty.pow(-w[12]) *
-                    ((currentShort + 1.0).pow(w[13]) - 1.0) *
-                    exp(w[14] * (1.0 - rShort))
-                ).coerceAtLeast(S_MIN)
-
-            // Critical FSRS-7 invariant: cap S_short' <= 0.8 * S_long' after a lapse.
-            val sShortFail = min(sShortRawFail, 0.8 * sLongFail).coerceAtLeast(S_MIN)
+            val sLongFail = sFail(7, currentLong, r, w).coerceIn(S_MIN, currentLong)
+            val sShortFail = min(
+                sFail(15, currentShort, rShort, w),
+                min(currentShort, 0.8 * sLongFail)
+            ).coerceAtLeast(S_MIN)
             val nextLapses = state.lapses + 1
             val nextIsLeech = state.isLeech || nextLapses >= LEECH_THRESHOLD
 
@@ -236,31 +287,21 @@ object Fsrs7Math {
             )
         }
 
-        // In DEFAULT_WEIGHTS, w[18] = 0.4416 (< 1.0) is the Hard penalty and
-        // w[17] = 3.8668 (> 1.0) is the Easy bonus, preserving Hard < Good < Easy.
-        val ratingMultiplier = when (rating) {
-            FlashcardRating.HARD -> w[18]
-            FlashcardRating.GOOD -> 1.0
-            FlashcardRating.EASY -> w[17]
-            FlashcardRating.AGAIN -> 1.0
-        }
-
-        // Critical FSRS-7 term: exp(w[a] - 1.5), NOT exp(w[a]).
-        // a = 7 for S_long (using R_long), a = 15 for S_short (using R_short).
+        // a = 7 for S_long (using combined dual r), a = 15 for S_short (using rShort).
         val sIncLong = recallStabilityIncrement(
-            scaleWeight = w[7],
+            a = 7,
             stability = currentLong,
             difficulty = currentDifficulty,
-            retrievability = rLong,
-            ratingMultiplier = ratingMultiplier,
+            retrievability = r,
+            rating = rating,
             w = w
         )
         val sIncShort = recallStabilityIncrement(
-            scaleWeight = w[15],
+            a = 15,
             stability = currentShort,
             difficulty = currentDifficulty,
             retrievability = rShort,
-            ratingMultiplier = ratingMultiplier,
+            rating = rating,
             w = w
         )
 
@@ -274,25 +315,30 @@ object Fsrs7Math {
             nextDifficulty = nextDifficulty,
             nextReps = nextReps,
             nextLapses = state.lapses,
-            nextIntervalDays = nextIntervalDays(nextLong, desiredRetention, w),
+            nextIntervalDays = nextIntervalDays(nextLong, nextShort, nextDifficulty, desiredRetention, w),
             nextIsLeech = state.isLeech,
             isIntradayRequeue = false
         )
     }
 
+    private fun sFail(a: Int, s: Double, r: Double, w: DoubleArray): Double {
+        return w[a + 3] * ((s + 1.0).pow(w[a + 4]) - 1.0) * exp((1.0 - r) * w[a + 5])
+    }
+
     private fun recallStabilityIncrement(
-        scaleWeight: Double,
+        a: Int,
         stability: Double,
         difficulty: Double,
         retrievability: Double,
-        ratingMultiplier: Double,
+        rating: FlashcardRating,
         w: DoubleArray
     ): Double {
-        return exp(scaleWeight - 1.5) *
-            (11.0 - difficulty).pow(w[22]) *
-            stability.pow(-w[24]) *
-            (exp(w[20] * (1.0 - retrievability)) - 1.0) *
-            ratingMultiplier
+        val h = if (rating == FlashcardRating.HARD) w[a + 6] else 1.0
+        val e = if (rating == FlashcardRating.EASY) w[a + 7] else 1.0
+        return exp(w[a] - 1.5) *
+            (11.0 - difficulty) *
+            stability.pow(-w[a + 1]) *
+            (exp((1.0 - retrievability) * w[a + 2]) - 1.0) * h * e
     }
 
     fun formatInterval(days: Int, isIntradayAgain: Boolean, language: AppLanguage): String {
@@ -352,7 +398,9 @@ class Fsrs7Scheduler(
         val dueEpochMs = if (out.isIntradayRequeue) {
             nowEpochMs + Fsrs7Math.TEN_MINUTES_MS
         } else {
-            nowEpochMs + out.nextIntervalDays.toLong() * Fsrs7Math.ONE_DAY_MS
+            LocalDayUtil.studyDayRangeMillis(
+                LocalDayUtil.studyDayEpochDay(nowEpochMs) + out.nextIntervalDays.toLong()
+            ).first
         }
 
         return FlashcardScheduleResult(
