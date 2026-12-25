@@ -540,6 +540,159 @@ class FlashcardRepository(
     }
 
     /**
+     * Activates (`"В карточки"`) a single word from the dictionary list row menu.
+     * Creates the flashcard entry first if it does not yet exist.
+     */
+    suspend fun activateWordFromDictionary(
+        headword: String,
+        meaning: String = "",
+        pronunciation: String? = null,
+        exampleKo: String = "",
+        articleId: String = "",
+        articleTitle: String = "",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanHeadword = headword.trim()
+        val normalizedKey = FlashcardNormalizer.normalize(cleanHeadword)
+        if (cleanHeadword.isBlank() || normalizedKey.isBlank()) return
+        val cleanArticleId = articleId.trim()
+        val cleanExampleKo = exampleKo.trim()
+        val newExample = if (cleanExampleKo.isNotBlank()) {
+            FlashcardExample(
+                ko = cleanExampleKo,
+                ru = "",
+                en = "",
+                articleId = cleanArticleId,
+                articleTitle = articleTitle.trim()
+            )
+        } else {
+            null
+        }
+        database.withTransaction {
+            val result = saveFromArticleInTransaction(
+                cleanHeadword = cleanHeadword,
+                normalizedKey = normalizedKey,
+                meaningRu = meaning,
+                meaningEn = meaning,
+                pronunciation = pronunciation,
+                hanja = null,
+                levelTag = null,
+                newExample = newExample,
+                cleanArticleId = cleanArticleId,
+                nowEpochMs = nowEpochMs
+            )
+            val entity = flashcardDao.getById(result.cardId) ?: return@withTransaction
+            flashcardDao.updateFlashcard(
+                entity.copy(
+                    status = FlashcardEntity.STATUS_ACTIVE,
+                    updatedAtEpochMs = nowEpochMs
+                )
+            )
+        }
+    }
+
+    /**
+     * Updates multiple dictionary words in ONE Room transaction and returns an undo snapshot
+     * that restores previous status/priorityBoost (or deletes newly created cards).
+     */
+    suspend fun bulkUpdateFromDictionary(
+        items: List<DictionaryWordInput>,
+        action: FlashcardBulkAction,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): FlashcardBulkUndoSnapshot {
+        if (items.isEmpty()) {
+            return FlashcardBulkUndoSnapshot(updatedCount = 0, previousEntities = emptyList(), createdCardIds = emptyList())
+        }
+        val previousEntities = mutableListOf<FlashcardEntity>()
+        val createdCardIds = mutableListOf<Long>()
+        val seenKeys = mutableSetOf<String>()
+        var updatedCount = 0
+
+        database.withTransaction {
+            for (item in items) {
+                val cleanHeadword = item.headword.trim()
+                val normalizedKey = FlashcardNormalizer.normalize(cleanHeadword)
+                if (cleanHeadword.isBlank() || normalizedKey.isBlank()) continue
+                if (!seenKeys.add(normalizedKey)) continue
+
+                val existingBefore = flashcardDao.getByNormalizedKey(normalizedKey)
+                val cleanArticleId = item.articleId.trim()
+                val cleanExampleKo = item.exampleKo.trim()
+                val newExample = if (cleanExampleKo.isNotBlank()) {
+                    FlashcardExample(
+                        ko = cleanExampleKo,
+                        ru = "",
+                        en = "",
+                        articleId = cleanArticleId,
+                        articleTitle = item.articleTitle.trim()
+                    )
+                } else {
+                    null
+                }
+
+                val result = saveFromArticleInTransaction(
+                    cleanHeadword = cleanHeadword,
+                    normalizedKey = normalizedKey,
+                    meaningRu = item.meaning,
+                    meaningEn = item.meaning,
+                    pronunciation = item.pronunciation,
+                    hanja = null,
+                    levelTag = null,
+                    newExample = newExample,
+                    cleanArticleId = cleanArticleId,
+                    nowEpochMs = nowEpochMs
+                )
+
+                val entity = flashcardDao.getById(result.cardId) ?: continue
+                if (existingBefore != null) {
+                    previousEntities.add(existingBefore)
+                } else {
+                    createdCardIds.add(entity.id)
+                }
+
+                val updated = when (action) {
+                    FlashcardBulkAction.ACTIVATE -> entity.copy(
+                        status = FlashcardEntity.STATUS_ACTIVE,
+                        updatedAtEpochMs = nowEpochMs
+                    )
+                    FlashcardBulkAction.PRIORITIZE -> entity.copy(
+                        status = FlashcardEntity.STATUS_ACTIVE,
+                        priorityBoost = 1,
+                        updatedAtEpochMs = nowEpochMs
+                    )
+                    FlashcardBulkAction.ARCHIVE -> entity.copy(
+                        status = FlashcardEntity.STATUS_ARCHIVED,
+                        updatedAtEpochMs = nowEpochMs
+                    )
+                }
+                flashcardDao.updateFlashcard(updated)
+                updatedCount++
+            }
+        }
+
+        return FlashcardBulkUndoSnapshot(
+            updatedCount = updatedCount,
+            previousEntities = previousEntities,
+            createdCardIds = createdCardIds
+        )
+    }
+
+    /**
+     * Reverts a bulk dictionary update inside ONE Room transaction.
+     */
+    suspend fun restoreBulkSnapshot(snapshot: FlashcardBulkUndoSnapshot) {
+        if (snapshot.previousEntities.isEmpty() && snapshot.createdCardIds.isEmpty()) return
+        database.withTransaction {
+            for (entity in snapshot.previousEntities) {
+                flashcardDao.updateFlashcard(entity)
+            }
+            if (snapshot.createdCardIds.isNotEmpty()) {
+                flashcardDao.deleteFlashcardsByIds(snapshot.createdCardIds)
+            }
+        }
+    }
+
+    /**
      * Resets seeded cards back to due NEW state only when explicitly replaying an empty session.
      */
     suspend fun replayAllActiveCardsIfNoneDue(nowEpochMs: Long = System.currentTimeMillis()) {
@@ -779,3 +932,25 @@ class FlashcardRepository(
         const val TAG = "FlashcardRepository"
     }
 }
+
+enum class FlashcardBulkAction {
+    ACTIVATE,
+    PRIORITIZE,
+    ARCHIVE
+}
+
+data class DictionaryWordInput(
+    val headword: String,
+    val meaning: String = "",
+    val pronunciation: String? = null,
+    val exampleKo: String = "",
+    val articleId: String = "",
+    val articleTitle: String = ""
+)
+
+data class FlashcardBulkUndoSnapshot(
+    val updatedCount: Int,
+    val previousEntities: List<FlashcardEntity>,
+    val createdCardIds: List<Long>
+)
+

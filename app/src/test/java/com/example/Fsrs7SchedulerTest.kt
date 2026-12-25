@@ -52,23 +52,27 @@ class Fsrs7SchedulerTest {
     fun newCardRatedGoodSixTimes_at90And85Retention_expandsCleanly() {
         // NOTE: Using the verbatim FSRS-7 dualRetrievability formula
         //   timeScale = exp((w[32] - 0.3) * (safeD - 5.0))
-        // with the fixed DEFAULT_WEIGHTS w[0..33] yields:
+        // with the fixed DEFAULT_WEIGHTS w[0..33] and 10-year safety cap (3650d) yields:
         //   R = 0.90 -> intervals [5, 27, 94, 298, 900, 2652] (sLong [3.9, 11.1, 31.1, 87.2, 245.1, 691.3])
-        //   R = 0.85 -> intervals [15, 98, 453, 1895, 7598, 29914] (sLong [3.9, 14.8, 56.2, 213.6, 815.3, 3121.7])
+        //   R = 0.85 -> intervals [15, 98, 453, 1895, 3650, 3650] (capped at MAX_INTERVAL_DAYS = 3650)
         // (Flipping timeScale's sign would violate R(D=10) <= R(D=1) for t >= 5.)
         val expected90 = listOf(5, 27, 94, 298, 900, 2652)
-        val expected85 = listOf(15, 98, 453, 1895, 7598, 29914)
+        val expected85 = listOf(15, 98, 453, 1895, 3650, 3650)
 
         val actual90 = simulateSixGoodIntervals(desiredRetention = 0.90)
         val actual85 = simulateSixGoodIntervals(desiredRetention = 0.85)
 
         for (i in 1 until actual90.size) {
             assertTrue("R=0.90 interval should strictly expand at step $i: $actual90", actual90[i] > actual90[i - 1])
-            assertTrue("R=0.85 interval should strictly expand at step $i: $actual85", actual85[i] > actual85[i - 1])
+            assertTrue(
+                "R=0.85 interval should expand (or plateau at cap ${Fsrs7Math.MAX_INTERVAL_DAYS}) at step $i: $actual85",
+                actual85[i] > actual85[i - 1] || actual85[i] == Fsrs7Math.MAX_INTERVAL_DAYS
+            )
         }
         for (i in expected90.indices) {
             assertEquals("R=0.90 step ${i + 1} mismatch in $actual90", expected90[i], actual90[i])
             assertEquals("R=0.85 step ${i + 1} mismatch in $actual85", expected85[i], actual85[i])
+            assertTrue("Interval must never exceed ${Fsrs7Math.MAX_INTERVAL_DAYS}: ${actual85[i]}", actual85[i] <= Fsrs7Math.MAX_INTERVAL_DAYS)
             assertTrue("R=0.85 (${actual85[i]}) must be strictly longer than R=0.90 (${actual90[i]})", actual85[i] > actual90[i])
         }
     }

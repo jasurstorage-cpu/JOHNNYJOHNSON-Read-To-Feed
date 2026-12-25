@@ -115,4 +115,7 @@ interface FlashcardDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertReviewLogsIgnore(logs: List<ReviewLogEntity>): List<Long>
+
+    @Query("DELETE FROM flashcards WHERE id IN (:ids)")
+    suspend fun deleteFlashcardsByIds(ids: List<Long>)
 }

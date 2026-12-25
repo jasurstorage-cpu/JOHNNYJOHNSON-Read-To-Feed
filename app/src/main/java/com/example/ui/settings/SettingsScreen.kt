@@ -10,6 +10,7 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +79,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
+import com.example.data.local.FlashcardStudySettings
 import com.example.notifications.NotificationHelper
 import com.example.notifications.ReminderPolicy
 import com.example.data.remote.firebase.LeaderboardAuthUser
@@ -129,8 +131,10 @@ fun SettingsScreen(
     val weeklyCookieTarget by viewModel.weeklyCookieTarget.collectAsStateWithLifecycle()
     val reminderPrefs by viewModel.reminderPreferences.collectAsStateWithLifecycle()
     val isLeaderboardEnabled by viewModel.leaderboardEnabled.collectAsStateWithLifecycle()
+    val flashcardSettings by viewModel.flashcardSettings.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
+    var flashcardSettingsExpanded by rememberSaveable { mutableStateOf(false) }
 
     var hasNotificationPermission by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
@@ -1324,6 +1328,15 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            // 7) FLASHCARDS (quiet, collapsed by default)
+            FlashcardsSettingsSection(
+                settings = flashcardSettings,
+                expanded = flashcardSettingsExpanded,
+                onToggleExpanded = { flashcardSettingsExpanded = !flashcardSettingsExpanded },
+                onSelectDailyNewLimit = viewModel::setFlashcardDailyNewLimit,
+                onSelectDesiredRetention = viewModel::setFlashcardDesiredRetention
+            )
         }
     }
 
@@ -2075,4 +2088,202 @@ private fun themeLabelRes(theme: AppTheme): Int = when (theme) {
     AppTheme.CRISP_CREAM -> R.string.settings_theme_crisp_cream
     AppTheme.WARM_CHARCOAL -> R.string.settings_theme_warm_charcoal
 }
+
+@Composable
+private fun FlashcardsSettingsSection(
+    settings: FlashcardStudySettings,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onSelectDailyNewLimit: (Int) -> Unit,
+    onSelectDesiredRetention: (Double) -> Unit
+) {
+    val colors = ReedTheme.colors
+    val unlimitedLabel = stringResource(R.string.vocab_hub_settings_unlimited)
+    val limitLabel = if (settings.dailyNewLimit == FlashcardStudySettings.UNLIMITED_NEW_LIMIT) {
+        unlimitedLabel
+    } else {
+        settings.dailyNewLimit.toString()
+    }
+    val retentionPercent = (settings.desiredRetention * 100).toInt()
+    val highlightFill = Color(0xFFDDD4C1)
+    val highlightInk = Color(0xFF141210)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .testTag("settings_flashcards_section")
+    ) {
+        ReedSurface(
+            onClick = onToggleExpanded,
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_flashcards_toggle")
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        ReedText(
+                            text = stringResource(R.string.settings_flashcards_section),
+                            style = ReedTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.4.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ReedText(
+                            text = stringResource(
+                                R.string.settings_flashcards_summary,
+                                limitLabel,
+                                retentionPercent
+                            ),
+                            style = ReedTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    ReedIcon(
+                        imageVector = if (expanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = stringResource(R.string.settings_flashcards_section),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                AnimatedVisibility(visible = expanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ReedDivider(color = colors.cardBorder)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReedText(
+                                text = stringResource(R.string.vocab_hub_settings_daily_new),
+                                style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FlashcardStudySettings.NEW_LIMIT_OPTIONS.forEach { option ->
+                                    val selected = settings.dailyNewLimit == option
+                                    val optionText = if (option == FlashcardStudySettings.UNLIMITED_NEW_LIMIT) {
+                                        unlimitedLabel
+                                    } else {
+                                        option.toString()
+                                    }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .clickable(
+                                                role = Role.Button,
+                                                onClick = { onSelectDailyNewLimit(option) }
+                                            )
+                                            .testTag("settings_flashcards_new_limit_$option")
+                                    ) {
+                                        ReedSurface(
+                                            shape = CircleShape,
+                                            color = if (selected) highlightFill else colors.background,
+                                            border = if (selected) null else BorderStroke(1.dp, colors.cardBorder),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                ReedText(
+                                                    text = optionText,
+                                                    style = ReedTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
+                                                    color = if (selected) highlightInk else colors.textSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReedText(
+                                text = stringResource(R.string.vocab_hub_settings_retention),
+                                style = ReedTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.textPrimary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FlashcardStudySettings.RETENTION_OPTIONS.forEach { option ->
+                                    val selected = kotlin.math.abs(settings.desiredRetention - option) < 0.01
+                                    val pct = (option * 100).toInt()
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .clickable(
+                                                role = Role.Button,
+                                                onClick = { onSelectDesiredRetention(option) }
+                                            )
+                                            .testTag("settings_flashcards_retention_$pct")
+                                    ) {
+                                        ReedSurface(
+                                            shape = CircleShape,
+                                            color = if (selected) highlightFill else colors.background,
+                                            border = if (selected) null else BorderStroke(1.dp, colors.cardBorder),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                ReedText(
+                                                    text = "$pct%",
+                                                    style = ReedTheme.typography.labelMedium.copy(
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        fontFeatureSettings = "tnum"
+                                                    ),
+                                                    color = if (selected) highlightInk else colors.textSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            ReedText(
+                                text = stringResource(R.string.vocab_hub_settings_retention_hint),
+                                style = ReedTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

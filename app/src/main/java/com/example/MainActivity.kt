@@ -447,7 +447,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel = homeViewModel,
                                     onReadingClick = onReadingClick,
                                     onCreateClick = navigator::openCreateFromHome,
-                                    onSavedClick = navigator::openVocabHubFromHome,
+                                    onSavedClick = navigator::openSavedFromHome,
                                     onHistoryClick = navigator::openHistoryFromHome,
                                     onSettingsClick = navigator::openSettingsFromHome,
                                     onCookieJarClick = navigator::openCookieJarFromHome,
@@ -682,31 +682,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(Routes.VOCAB_HUB) {
-                            com.example.ui.navigation.SlidingSheetEdge(scope = this) {
-                                com.example.ui.flashcards.VocabHubScreen(
-                                    dueCount = dueFlashcardCount,
-                                    inboxCount = inboxFlashcardCount,
-                                    dailyNewLimit = flashcardSettings.dailyNewLimit,
-                                    desiredRetention = flashcardSettings.desiredRetention,
-                                    onSelectDailyNewLimit = { limit ->
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            settingsDataStore.saveFlashcardDailyNewLimit(limit)
-                                        }
-                                    },
-                                    onSelectDesiredRetention = { retention ->
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            settingsDataStore.saveFlashcardDesiredRetention(retention)
-                                        }
-                                    },
-                                    onBackClick = navigator::popBackStack,
-                                    onReviewNowClick = navigator::openFlashcardReview,
-                                    onOpenTriageClick = navigator::openFlashcardTriage,
-                                    onOpenDictionaryClick = navigator::openSavedArticles
-                                )
-                            }
-                        }
-
                         composable(Routes.FLASHCARD_REVIEW) {
                             com.example.ui.navigation.SlidingSheetEdge(scope = this) {
                                 val reviewViewModel: com.example.ui.flashcards.FlashcardReviewViewModel = viewModel(
@@ -718,7 +693,7 @@ class MainActivity : ComponentActivity() {
                                 com.example.ui.flashcards.FlashcardReviewScreen(
                                     viewModel = reviewViewModel,
                                     onBackClick = navigator::popBackStack,
-                                    onToDictionaryClick = navigator::openSavedArticles
+                                    onToDictionaryClick = navigator::returnToWordListFromReview
                                 )
                             }
                         }
@@ -741,7 +716,9 @@ class MainActivity : ComponentActivity() {
                             SavedArticlesScreen(
                                 viewModel = savedVocabularyViewModel,
                                 onBackClick = navigator::popBackStack,
-                                onArticleClick = navigator::openArticleVocabulary
+                                onArticleClick = navigator::openArticleVocabulary,
+                                dueFlashcardCount = dueFlashcardCount,
+                                onStudyCardsClick = navigator::openFlashcardReview
                             )
                         }
 
@@ -1048,7 +1025,6 @@ private fun WinterSnowOverlay(navController: androidx.navigation.NavHostControll
             currentRoute == Routes.ADMIN_PANEL ||
             currentRoute == Routes.EXAM_SESSION ||
             currentRoute == Routes.EXAM_RESULTS ||
-            currentRoute == Routes.VOCAB_HUB ||
             currentRoute == Routes.FLASHCARD_REVIEW ||
             currentRoute == Routes.FLASHCARD_TRIAGE ||
             currentRoute.startsWith("reader_screen/") ||

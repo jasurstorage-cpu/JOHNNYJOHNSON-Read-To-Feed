@@ -9,8 +9,13 @@ import com.example.domain.model.SavedArticleSummary
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TranslationStatus
 import com.example.domain.model.Vocabulary
+import com.example.data.repository.DictionaryWordInput
+import com.example.data.repository.FlashcardBulkAction
+import com.example.data.repository.FlashcardBulkUndoSnapshot
 import com.example.data.repository.FlashcardRepository
 import com.example.domain.flashcards.FlashcardDomain
+import com.example.domain.flashcards.FlashcardNormalizer
+import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.repository.ReadingRepository
 import com.example.domain.repository.VocabularyFilter
 import com.example.domain.repository.VocabularyRepository
@@ -42,8 +47,17 @@ enum class SavedVocabViewMode {
 
 enum class SavedArticleFilter {
     ALL,
-    PINNED
+    PINNED,
+    IN_CARDS
 }
+
+@Immutable
+data class SavedBulkBannerState(
+    val action: FlashcardBulkAction,
+    val count: Int,
+    val snapshot: FlashcardBulkUndoSnapshot,
+    val timestampMs: Long = System.currentTimeMillis()
+)
 
 @Immutable
 data class ArticleVocabularyGroupUiModel(
@@ -129,6 +143,9 @@ class SavedVocabularyViewModel(
             initialValue = emptyMap()
         ) ?: MutableStateFlow(emptyMap())
 
+    private val _bulkBanner = MutableStateFlow<SavedBulkBannerState?>(null)
+    val bulkBanner: StateFlow<SavedBulkBannerState?> = _bulkBanner.asStateFlow()
+
     private fun vocabPageLimitFor(readingId: String): MutableStateFlow<Int> =
         vocabPageLimits.getOrPut(readingId) { MutableStateFlow(VOCAB_PAGE_SIZE) }
 
@@ -166,8 +183,9 @@ class SavedVocabularyViewModel(
     val savedScreenState: StateFlow<SavedVocabularyScreenUiState> = combine(
         readingRepository.getReadingSummaries(Int.MAX_VALUE),
         vocabularyRepository.getVocabulary(),
-        filterInputsFlow
-    ) { readingSummaries, allVocabulary, inputs ->
+        filterInputsFlow,
+        flashcardStatusByKey
+    ) { readingSummaries, allVocabulary, inputs, flashcardsByKey ->
         val readingsMap = readingSummaries.associateBy { it.id }
         val normalizedQuery = inputs.searchQuery.trim().lowercase(Locale.ROOT)
         val isSearching = normalizedQuery.isNotEmpty()
@@ -189,10 +207,17 @@ class SavedVocabularyViewModel(
                 return@mapNotNull null
             }
 
+            val filteredWords = when (inputs.filter) {
+                SavedArticleFilter.IN_CARDS -> groupWords.filter { vocab ->
+                    flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status == FlashcardStatus.ACTIVE
+                }
+                else -> groupWords
+            }
+
             val matchingWords = if (isSearching) {
-                groupWords.filter { it.matchesSearchQuery(normalizedQuery) }
+                filteredWords.filter { it.matchesSearchQuery(normalizedQuery) }
             } else {
-                groupWords
+                filteredWords
             }
             if (matchingWords.isEmpty()) {
                 return@mapNotNull null
@@ -221,6 +246,11 @@ class SavedVocabularyViewModel(
             val reading = if (sourceId.isNotEmpty()) readingsMap[sourceId] else null
 
             if (inputs.filter == SavedArticleFilter.PINNED && reading?.isPinned != true) {
+                return@mapNotNull null
+            }
+            if (inputs.filter == SavedArticleFilter.IN_CARDS &&
+                flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status != FlashcardStatus.ACTIVE
+            ) {
                 return@mapNotNull null
             }
             if (isSearching && !vocab.matchesSearchQuery(normalizedQuery)) {
@@ -448,6 +478,108 @@ class SavedVocabularyViewModel(
                 articleTitle = articleTitle
             )
         }
+    }
+
+    fun activateWord(vocab: Vocabulary, articleTitle: String = "") {
+        val repo = flashcardRepository ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.activateWordFromDictionary(
+                headword = vocab.word,
+                meaning = vocab.translation,
+                pronunciation = vocab.transcription.takeIf { it.isNotBlank() },
+                exampleKo = vocab.example,
+                articleId = vocab.sourceReadingId.orEmpty(),
+                articleTitle = articleTitle
+            )
+        }
+    }
+
+    fun activateAllInArticle(group: ArticleVocabularyGroupUiModel) {
+        val repo = flashcardRepository ?: return
+        val statusMap = flashcardStatusByKey.value
+        val candidates = group.words.filter { vocab ->
+            statusMap[FlashcardNormalizer.normalize(vocab.word)]?.status != FlashcardStatus.ARCHIVED
+        }
+        if (candidates.isEmpty()) return
+        val inputs = candidates.map { vocab ->
+            DictionaryWordInput(
+                headword = vocab.word,
+                meaning = vocab.translation,
+                pronunciation = vocab.transcription.takeIf { it.isNotBlank() },
+                exampleKo = vocab.example,
+                articleId = vocab.sourceReadingId.orEmpty(),
+                articleTitle = group.title
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val snapshot = repo.bulkUpdateFromDictionary(inputs, FlashcardBulkAction.ACTIVATE)
+            if (snapshot.updatedCount > 0) {
+                _bulkBanner.value = SavedBulkBannerState(
+                    action = FlashcardBulkAction.ACTIVATE,
+                    count = snapshot.updatedCount,
+                    snapshot = snapshot
+                )
+            }
+        }
+    }
+
+    fun bulkUpdateSelectedWords(
+        selectedIds: Set<String>,
+        action: FlashcardBulkAction
+    ) {
+        val repo = flashcardRepository ?: return
+        if (selectedIds.isEmpty()) return
+        val state = savedScreenState.value
+        val titleByReadingId = state.groups.associate { it.groupId to it.title }
+        val candidates = mutableListOf<Vocabulary>()
+        val seenIds = mutableSetOf<String>()
+        for (group in state.groups) {
+            for (word in group.words) {
+                if (word.id in selectedIds && seenIds.add(word.id)) {
+                    candidates.add(word)
+                }
+            }
+        }
+        for (row in state.allWordRows) {
+            if (row.vocab.id in selectedIds && seenIds.add(row.vocab.id)) {
+                candidates.add(row.vocab)
+            }
+        }
+        if (candidates.isEmpty()) return
+        val inputs = candidates.map { vocab ->
+            val articleId = vocab.sourceReadingId.orEmpty()
+            DictionaryWordInput(
+                headword = vocab.word,
+                meaning = vocab.translation,
+                pronunciation = vocab.transcription.takeIf { it.isNotBlank() },
+                exampleKo = vocab.example,
+                articleId = articleId,
+                articleTitle = titleByReadingId[articleId].orEmpty()
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val snapshot = repo.bulkUpdateFromDictionary(inputs, action)
+            if (snapshot.updatedCount > 0) {
+                _bulkBanner.value = SavedBulkBannerState(
+                    action = action,
+                    count = snapshot.updatedCount,
+                    snapshot = snapshot
+                )
+            }
+        }
+    }
+
+    fun undoBulkAction() {
+        val repo = flashcardRepository ?: return
+        val banner = _bulkBanner.value ?: return
+        _bulkBanner.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.restoreBulkSnapshot(banner.snapshot)
+        }
+    }
+
+    fun dismissBulkBanner() {
+        _bulkBanner.value = null
     }
 
     class Factory(

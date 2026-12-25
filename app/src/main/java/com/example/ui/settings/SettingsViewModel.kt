@@ -8,6 +8,7 @@ import com.example.data.backup.BackupManager
 import com.example.data.backup.BackupPayload
 import com.example.data.local.ApiKeyDataStore
 import com.example.data.local.AppLanguage
+import com.example.data.local.FlashcardStudySettings
 import com.example.data.local.ReaderTextSize
 import com.example.data.local.ThemeMode
 import com.example.domain.model.WeeklyCookieTarget
@@ -151,6 +152,12 @@ class SettingsViewModel(
         initialValue = true
     )
 
+    val flashcardSettings: StateFlow<FlashcardStudySettings> = dataStore.flashcardSettingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = FlashcardStudySettings()
+    )
+
     private val _showSavedFeedback = MutableStateFlow(false)
     val showSavedFeedback: StateFlow<Boolean> = _showSavedFeedback.asStateFlow()
 
@@ -234,6 +241,18 @@ class SettingsViewModel(
     fun setLeaderboardEnabled(enabled: Boolean) {
         viewModelScope.launch {
             dataStore.saveLeaderboardEnabled(enabled)
+        }
+    }
+
+    fun setFlashcardDailyNewLimit(limit: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dataStore.saveFlashcardDailyNewLimit(limit)
+        }
+    }
+
+    fun setFlashcardDesiredRetention(retention: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dataStore.saveFlashcardDesiredRetention(retention)
         }
     }
 

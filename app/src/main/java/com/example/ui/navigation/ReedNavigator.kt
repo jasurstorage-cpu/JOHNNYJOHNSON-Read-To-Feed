@@ -225,6 +225,13 @@ class ReedNavigator(
         navigateSingleTop(Routes.SAVED_ARTICLES)
     }
 
+    fun returnToWordListFromReview() {
+        val popped = navController.popBackStack(Routes.SAVED_ARTICLES, inclusive = false)
+        if (!popped) {
+            navigateSingleTop(Routes.SAVED_ARTICLES)
+        }
+    }
+
     fun openHistoryFromHome() {
         navigateFromHome(Routes.HISTORY)
     }

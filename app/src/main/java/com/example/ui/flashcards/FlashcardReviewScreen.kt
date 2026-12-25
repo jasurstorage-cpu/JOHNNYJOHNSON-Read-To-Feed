@@ -2,6 +2,8 @@ package com.example.ui.flashcards
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -30,11 +32,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -47,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -291,10 +296,27 @@ private fun HandednessToggle(
     onToggle: () -> Unit
 ) {
     val toggleDesc = stringResource(R.string.flashcards_hand_toggle_desc)
+    val thumbOffset by animateDpAsState(
+        targetValue = if (isRightHanded) 26.dp else 0.dp,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "hand_toggle_thumb_offset"
+    )
+    val leftInk by animateColorAsState(
+        targetValue = if (!isRightHanded) palette.highlightInk else palette.textSecondary,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "hand_toggle_left_ink"
+    )
+    val rightInk by animateColorAsState(
+        targetValue = if (isRightHanded) palette.highlightInk else palette.textSecondary,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "hand_toggle_right_ink"
+    )
+
     Box(
         contentAlignment = Alignment.CenterEnd,
         modifier = Modifier
             .reedMinTouchTarget()
+            .wrapContentWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -304,61 +326,68 @@ private fun HandednessToggle(
             )
             .testTag("flashcards_hand_toggle")
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .widthIn(min = 54.dp)
-                .height(IntrinsicSize.Min)
+                .widthIn(min = 56.dp)
+                .width(56.dp)
                 .heightIn(min = 28.dp)
+                .height(28.dp)
                 .clip(CircleShape)
                 .background(palette.toggleBg)
                 .border(1.dp, palette.toggleBorder, CircleShape)
-                .padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(2.dp)
         ) {
-            HandToggleSegment(
-                label = stringResource(R.string.flashcards_hand_left),
-                selected = !isRightHanded,
-                palette = palette,
+            // Smoothly sliding cream pill thumb (no weight(1f))
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                    .offset(x = thumbOffset)
+                    .width(26.dp)
+                    .height(24.dp)
+                    .clip(CircleShape)
+                    .background(palette.highlightFill)
             )
-            HandToggleSegment(
-                label = stringResource(R.string.flashcards_hand_right),
-                selected = isRightHanded,
-                palette = palette,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .width(26.dp)
+                        .height(24.dp)
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.flashcards_hand_left),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (!isRightHanded) FontWeight.Bold else FontWeight.Medium,
+                            color = leftInk,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .width(26.dp)
+                        .height(24.dp)
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.flashcards_hand_right),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (isRightHanded) FontWeight.Bold else FontWeight.Medium,
+                            color = rightInk,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun HandToggleSegment(
-    label: String,
-    selected: Boolean,
-    palette: FlashcardPalette,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(CircleShape)
-            .background(if (selected) palette.highlightFill else Color.Transparent)
-    ) {
-        BasicText(
-            text = label,
-            style = ReedTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) palette.highlightInk else palette.textSecondary,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
-            ),
-            maxLines = 1,
-            softWrap = false
-        )
     }
 }
 
@@ -689,15 +718,25 @@ private fun ThumbZoneStaircase(
     onRate: (FlashcardRating) -> Unit,
     onUndo: () -> Unit
 ) {
-    val stackAlignment = if (state.isRightHanded) Alignment.End else Alignment.Start
-    val undoAlignment = if (state.isRightHanded) Alignment.BottomStart else Alignment.BottomEnd
+    val stackBias by animateFloatAsState(
+        targetValue = if (state.isRightHanded) 1f else -1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "staircase_side_bias"
+    )
+    val undoBias by animateFloatAsState(
+        targetValue = if (state.isRightHanded) -1f else 1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "undo_side_bias"
+    )
+    val stackAlignment = BiasAlignment.Horizontal(stackBias)
+    val undoAlignment = BiasAlignment(undoBias, 1f)
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth()
     ) {
         val availableWidth = maxWidth
 
-        // Undo sits strictly in the opposite bottom corner
+        // Undo glides smoothly to the opposite bottom corner
         ReedIconButton(
             onClick = onUndo,
             enabled = state.canUndo,
@@ -730,7 +769,7 @@ private fun ThumbZoneStaircase(
                 (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 8 }) togetherWith
                     fadeOut(tween(120))
             },
-            contentAlignment = if (state.isRightHanded) Alignment.BottomEnd else Alignment.BottomStart,
+            contentAlignment = BiasAlignment(stackBias, 1f),
             modifier = Modifier.fillMaxWidth(),
             label = "flashcard_staircase_transition"
         ) { revealed ->

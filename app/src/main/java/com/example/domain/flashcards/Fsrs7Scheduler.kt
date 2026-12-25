@@ -19,6 +19,7 @@ object Fsrs7Math {
     const val LEECH_THRESHOLD = 6
     const val DEFAULT_RETENTION = 0.85
     const val HIGH_RETENTION = 0.90
+    const val MAX_INTERVAL_DAYS = 3650
     const val TEN_MINUTES_MS = 10L * 60L * 1000L
     const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
@@ -181,7 +182,7 @@ object Fsrs7Math {
                 high = mid
             }
         }
-        return (0.5 * (low + high)).roundToInt().coerceAtLeast(1)
+        return (0.5 * (low + high)).roundToInt().coerceIn(1, MAX_INTERVAL_DAYS)
     }
 
     /**

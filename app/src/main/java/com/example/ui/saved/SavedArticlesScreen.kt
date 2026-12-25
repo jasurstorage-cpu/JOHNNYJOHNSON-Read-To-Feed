@@ -3,19 +3,31 @@ package com.example.ui.saved
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,13 +38,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +64,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -56,14 +75,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AppLanguage
+import com.example.data.repository.FlashcardBulkAction
 import com.example.domain.flashcards.FlashcardDomain
 import com.example.domain.flashcards.FlashcardNormalizer
 import com.example.domain.model.Vocabulary
 import com.example.ui.common.DateFormatUtil
 import com.example.ui.common.DeleteArticleConfirmationDialog
-import com.example.ui.common.EditorialFilterChip
 import com.example.ui.common.PinnedArticleBadge
-import com.example.ui.theme.FestivePineSprig
+import com.example.ui.theme.BitterFontFamily
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -73,7 +92,6 @@ import com.example.ui.theme.ReedSurface
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTextField
 import com.example.ui.theme.ReedTheme
-import com.example.ui.theme.WarmCharcoalBottomSnowdrift
 import com.example.ui.theme.festiveGoldColor
 import com.example.ui.theme.reedMinTouchTarget
 import com.example.ui.theme.reedTogglePop
@@ -84,13 +102,53 @@ import kotlinx.coroutines.withContext
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
-private object SavedEditorialColors {
-    val Background: Color @Composable get() = ReedTheme.colors.background
-    val CardWhite: Color @Composable get() = ReedTheme.colors.surface
-    val CharcoalBlack: Color @Composable get() = ReedTheme.colors.accentDark
-    val OnCharcoal: Color @Composable get() = ReedTheme.colors.onAccentDark
-    val MutedGray: Color @Composable get() = ReedTheme.colors.textSecondary
-    val GraphiteBorder: Color @Composable get() = ReedTheme.colors.cardBorder
+@Immutable
+private data class WordListPalette(
+    val background: Color,
+    val card: Color,
+    val cardBorder: Color,
+    val barBorder: Color,
+    val divider: Color,
+    val creamFill: Color,
+    val creamInk: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val mutedGold: Color,
+    val mutedPillFill: Color,
+    val pillBorder: Color
+)
+
+@Composable
+private fun wordListPalette(): WordListPalette = if (ReedTheme.colors.isDark) {
+    WordListPalette(
+        background = Color(0xFF11100E),
+        card = Color(0xFF1C1A17),
+        cardBorder = Color(0xFF2D2924),
+        barBorder = Color(0xFF353028),
+        divider = Color(0xFF2D2924),
+        creamFill = Color(0xFFDDD4C1),
+        creamInk = Color(0xFF141210),
+        textPrimary = Color(0xFFE8E0CC),
+        textSecondary = Color(0xFF9A9080),
+        mutedGold = Color(0xFFC89D54),
+        mutedPillFill = Color(0xFF24211D),
+        pillBorder = Color(0xFF3A352E)
+    )
+} else {
+    WordListPalette(
+        background = ReedTheme.colors.background,
+        card = ReedTheme.colors.surface,
+        cardBorder = ReedTheme.colors.cardBorder,
+        barBorder = ReedTheme.colors.borderStrong,
+        divider = ReedTheme.colors.cardBorder,
+        creamFill = Color(0xFFDDD4C1),
+        creamInk = Color(0xFF141210),
+        textPrimary = ReedTheme.colors.textPrimary,
+        textSecondary = ReedTheme.colors.textSecondary,
+        mutedGold = Color(0xFFB5893D),
+        mutedPillFill = ReedTheme.colors.surfaceSoft,
+        pillBorder = ReedTheme.colors.borderStrong
+    )
 }
 
 private enum class SavedCsvFeedback {
@@ -98,15 +156,20 @@ private enum class SavedCsvFeedback {
     ERROR
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SavedArticlesScreen(
     viewModel: SavedVocabularyViewModel,
     onBackClick: () -> Unit,
-    onArticleClick: (readingId: String, readingTitle: String) -> Unit
+    onArticleClick: (readingId: String, readingTitle: String) -> Unit,
+    dueFlashcardCount: Int = 0,
+    onStudyCardsClick: () -> Unit = {}
 ) {
     val uiState by viewModel.savedScreenState.collectAsStateWithLifecycle()
     val liveSearchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val flashcardMap by viewModel.flashcardStatusByKey.collectAsStateWithLifecycle()
+    val bulkBanner by viewModel.bulkBanner.collectAsStateWithLifecycle()
+
+    val palette = wordListPalette()
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,12 +181,55 @@ fun SavedArticlesScreen(
     var actionTarget by remember { mutableStateOf<Pair<Vocabulary, String>?>(null) }
     var pendingDeleteGroup by remember { mutableStateOf<ArticleVocabularyGroupUiModel?>(null) }
     var exportFeedback by remember { mutableStateOf<SavedCsvFeedback?>(null) }
-    val flashcardMap by viewModel.flashcardStatusByKey.collectAsStateWithLifecycle()
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectedWordIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showUndoneToast by remember { mutableStateOf(false) }
+
+    val visibleWordIds by remember(uiState) {
+        derivedStateOf {
+            when (uiState.viewMode) {
+                SavedVocabViewMode.BY_ARTICLE -> uiState.groups.flatMap { g -> g.words.map { it.id } }.toSet()
+                SavedVocabViewMode.ALL_WORDS -> uiState.allWordRows.map { it.vocab.id }.toSet()
+            }
+        }
+    }
+
+    val exitSelectionMode = {
+        isSelectionMode = false
+        selectedWordIds = emptySet()
+    }
+
+    val toggleWordSelection: (String) -> Unit = { wordId ->
+        selectedWordIds = if (wordId in selectedWordIds) {
+            selectedWordIds - wordId
+        } else {
+            selectedWordIds + wordId
+        }
+    }
+
+    val enterSelectionWithWords: (Set<String>) -> Unit = { ids ->
+        isSelectionMode = true
+        selectedWordIds = ids
+    }
 
     LaunchedEffect(exportFeedback) {
         if (exportFeedback != null) {
             delay(3_000L)
             exportFeedback = null
+        }
+    }
+
+    LaunchedEffect(bulkBanner?.timestampMs) {
+        if (bulkBanner != null) {
+            delay(4_500L)
+            viewModel.dismissBulkBanner()
+        }
+    }
+
+    LaunchedEffect(showUndoneToast) {
+        if (showUndoneToast) {
+            delay(2_200L)
+            showUndoneToast = false
         }
     }
 
@@ -167,6 +273,7 @@ fun SavedArticlesScreen(
             actionTarget != null -> actionTarget = null
             editingVocab != null -> editingVocab = null
             pendingDeleteGroup != null -> pendingDeleteGroup = null
+            isSelectionMode -> exitSelectionMode()
             else -> onBackClick()
         }
     }
@@ -174,125 +281,228 @@ fun SavedArticlesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SavedEditorialColors.Background)
+            .background(palette.background)
     ) {
-        WarmCharcoalBottomSnowdrift(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(104.dp)
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            // Top bar: compact circle back arrow (left) + sleek CSV pill & optional Done (right)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ReedIconButton(
-                    onClick = onBackClick,
+                    onClick = {
+                        if (isSelectionMode) exitSelectionMode() else onBackClick()
+                    },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("saved_articles_back_btn")
                 ) {
-                    ReedIcon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = SavedEditorialColors.CharcoalBlack
-                    )
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = palette.card,
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            ReedIcon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.common_back),
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val exportEnabled = uiState.visibleWordsCount > 0
-                    ReedSurface(
-                        onClick = {
-                            if (exportEnabled) {
-                                val launched = runCatching {
-                                    createDocumentLauncher.launch("topik_saved_vocabulary_anki.csv")
-                                }
-                                if (launched.isFailure) {
-                                    exportFeedback = SavedCsvFeedback.ERROR
+                    if (isSelectionMode) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .reedMinTouchTarget()
+                                .clickable(
+                                    role = Role.Button,
+                                    onClick = exitSelectionMode
+                                )
+                                .testTag("saved_selection_done_btn")
+                        ) {
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = palette.creamFill,
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    BasicText(
+                                        text = stringResource(R.string.saved_selection_done),
+                                        style = ReedTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.creamInk,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
-                        },
-                        enabled = exportEnabled,
-                        shape = CircleShape,
-                        color = if (exportEnabled) {
-                            SavedEditorialColors.CharcoalBlack
-                        } else {
-                            SavedEditorialColors.CharcoalBlack.copy(alpha = 0.45f)
-                        },
-                        modifier = Modifier
-                            .reedMinTouchTarget()
-                            .testTag("saved_export_csv_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        }
+                    } else {
+                        val exportEnabled = uiState.visibleWordsCount > 0
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .reedMinTouchTarget()
+                                .clickable(
+                                    enabled = exportEnabled,
+                                    role = Role.Button,
+                                    onClick = {
+                                        val launched = runCatching {
+                                            createDocumentLauncher.launch("topik_saved_vocabulary_anki.csv")
+                                        }
+                                        if (launched.isFailure) {
+                                            exportFeedback = SavedCsvFeedback.ERROR
+                                        }
+                                    }
+                                )
+                                .padding(end = 4.dp)
+                                .testTag("saved_export_csv_btn")
                         ) {
-                            ReedIcon(
-                                imageVector = ReedIcons.FileDownload,
-                                contentDescription = stringResource(R.string.saved_export_all_csv_desc),
-                                tint = SavedEditorialColors.OnCharcoal,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            ReedText(
-                                text = stringResource(R.string.article_vocab_export_csv),
-                                style = ReedTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = if (exportEnabled) palette.card else palette.card.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (exportEnabled) palette.pillBorder else palette.cardBorder.copy(alpha = 0.5f)
                                 ),
-                                color = SavedEditorialColors.OnCharcoal,
-                                maxLines = 1
-                            )
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ReedIcon(
+                                        imageVector = ReedIcons.FileDownload,
+                                        contentDescription = stringResource(R.string.saved_export_all_csv_desc),
+                                        tint = if (exportEnabled) palette.textPrimary else palette.textSecondary.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    BasicText(
+                                        text = stringResource(R.string.article_vocab_export_csv),
+                                        style = ReedTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (exportEnabled) palette.textPrimary else palette.textSecondary.copy(alpha = 0.55f),
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
-
-                    FestivePineSprig(
-                        mirrored = true,
-                        color = SavedEditorialColors.CharcoalBlack,
-                        tag = "festive_saved_header_sprig",
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .size(20.dp)
-                    )
                 }
             }
 
+            // Serif heading "Список слов" / "Word list"
             ReedText(
                 text = stringResource(R.string.saved_articles_title),
-                style = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) {
-                    ReedTheme.typography.headlineLarge
-                } else {
-                    ReedTheme.typography.headlineLarge.copy(
-                        fontSize = 32.sp,
-                        letterSpacing = (-0.8).sp
-                    )
-                },
-                color = SavedEditorialColors.CharcoalBlack,
+                style = ReedTheme.typography.headlineLarge.copy(
+                    fontFamily = BitterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (LocalAppLanguage.current == AppLanguage.RUSSIAN) 28.sp else 30.sp,
+                    letterSpacing = (-0.5).sp
+                ),
+                color = palette.textPrimary,
                 modifier = Modifier
-                    .padding(horizontal = 24.dp, vertical = 4.dp)
+                    .padding(horizontal = 20.dp)
                     .testTag("saved_articles_title")
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // Quiet selection counter + select all / clear toggle
+            AnimatedVisibility(visible = isSelectionMode) {
+                val allVisibleSelected = visibleWordIds.isNotEmpty() && selectedWordIds.containsAll(visibleWordIds)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.saved_selection_count_format, selectedWordIds.size),
+                        style = ReedTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = palette.textSecondary,
+                        modifier = Modifier.testTag("saved_selection_count_text")
+                    )
+                    ReedText(
+                        text = "·",
+                        style = ReedTheme.typography.bodySmall,
+                        color = palette.textSecondary.copy(alpha = 0.6f)
+                    )
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .reedMinTouchTarget()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = {
+                                    selectedWordIds = if (allVisibleSelected) {
+                                        emptySet()
+                                    } else {
+                                        visibleWordIds
+                                    }
+                                }
+                            )
+                            .testTag("saved_selection_toggle_all_btn")
+                    ) {
+                        ReedText(
+                            text = stringResource(
+                                if (allVisibleSelected) {
+                                    R.string.saved_selection_clear_all
+                                } else {
+                                    R.string.saved_selection_select_all
+                                }
+                            ),
+                            style = ReedTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = palette.creamFill
+                        )
+                    }
+                }
+            }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Rounded search capsule
             ReedTextField(
                 value = liveSearchQuery,
                 onValueChange = viewModel::setSearchQuery,
                 singleLine = true,
                 shape = CircleShape,
-                textStyle = ReedTheme.typography.bodyMedium,
+                textStyle = ReedTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 placeholder = {
@@ -303,13 +513,13 @@ fun SavedArticlesScreen(
                         ReedIcon(
                             imageVector = ReedIcons.Search,
                             contentDescription = null,
-                            tint = SavedEditorialColors.MutedGray,
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         ReedText(
                             text = stringResource(R.string.saved_search_placeholder),
                             style = ReedTheme.typography.bodyMedium,
-                            color = SavedEditorialColors.MutedGray,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -326,7 +536,7 @@ fun SavedArticlesScreen(
                             ReedIcon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.saved_search_clear),
-                                tint = SavedEditorialColors.MutedGray,
+                                tint = palette.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -340,55 +550,75 @@ fun SavedArticlesScreen(
                     .testTag("saved_search_input")
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            FlowRow(
+            // Clean 2-row filter pills (uniform 34.dp visual height, single-line)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                EditorialFilterChip(
-                    label = stringResource(R.string.saved_view_by_article),
-                    selected = uiState.viewMode == SavedVocabViewMode.BY_ARTICLE,
-                    onClick = { viewModel.setViewMode(SavedVocabViewMode.BY_ARTICLE) },
-                    modifier = Modifier.testTag("saved_mode_by_article")
-                )
-                EditorialFilterChip(
-                    label = stringResource(R.string.saved_view_all_words),
-                    selected = uiState.viewMode == SavedVocabViewMode.ALL_WORDS,
-                    onClick = { viewModel.setViewMode(SavedVocabViewMode.ALL_WORDS) },
-                    modifier = Modifier.testTag("saved_mode_all_words")
-                )
-                EditorialFilterChip(
-                    label = stringResource(R.string.filter_all),
-                    selected = uiState.filter == SavedArticleFilter.ALL,
-                    onClick = { viewModel.setFilter(SavedArticleFilter.ALL) },
-                    modifier = Modifier.testTag("saved_filter_all")
-                )
-                EditorialFilterChip(
-                    label = stringResource(R.string.filter_pinned),
-                    selected = uiState.filter == SavedArticleFilter.PINNED,
-                    showGoldPinIcon = true,
-                    onClick = { viewModel.setFilter(SavedArticleFilter.PINNED) },
-                    modifier = Modifier.testTag("saved_filter_pinned")
-                )
+                // Row 1: "По статьям" | "Все слова"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactWordListFilterPill(
+                        label = stringResource(R.string.saved_view_by_article),
+                        selected = uiState.viewMode == SavedVocabViewMode.BY_ARTICLE,
+                        palette = palette,
+                        onClick = { viewModel.setViewMode(SavedVocabViewMode.BY_ARTICLE) },
+                        modifier = Modifier.testTag("saved_mode_by_article")
+                    )
+                    CompactWordListFilterPill(
+                        label = stringResource(R.string.saved_view_all_words),
+                        selected = uiState.viewMode == SavedVocabViewMode.ALL_WORDS,
+                        palette = palette,
+                        onClick = { viewModel.setViewMode(SavedVocabViewMode.ALL_WORDS) },
+                        modifier = Modifier.testTag("saved_mode_all_words")
+                    )
+                }
+
+                // Row 2: "Все" | "Закреплённые" | "В карточках"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactWordListFilterPill(
+                        label = stringResource(R.string.filter_all),
+                        selected = uiState.filter == SavedArticleFilter.ALL,
+                        palette = palette,
+                        onClick = { viewModel.setFilter(SavedArticleFilter.ALL) },
+                        modifier = Modifier.testTag("saved_filter_all")
+                    )
+                    CompactWordListFilterPill(
+                        label = stringResource(R.string.filter_pinned),
+                        selected = uiState.filter == SavedArticleFilter.PINNED,
+                        palette = palette,
+                        showPinIcon = true,
+                        onClick = { viewModel.setFilter(SavedArticleFilter.PINNED) },
+                        modifier = Modifier.testTag("saved_filter_pinned")
+                    )
+                    CompactWordListFilterPill(
+                        label = stringResource(R.string.saved_filter_in_cards),
+                        selected = uiState.filter == SavedArticleFilter.IN_CARDS,
+                        palette = palette,
+                        onClick = { viewModel.setFilter(SavedArticleFilter.IN_CARDS) },
+                        modifier = Modifier.testTag("saved_filter_in_cards")
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            ReedDivider(color = SavedEditorialColors.GraphiteBorder)
+            Spacer(modifier = Modifier.height(6.dp))
+            ReedDivider(color = palette.divider)
 
             val feedback = exportFeedback
             if (feedback != null) {
                 ReedSurface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (feedback == SavedCsvFeedback.ERROR) {
-                        ReedTheme.colors.surfaceSoft
-                    } else {
-                        SavedEditorialColors.CardWhite
-                    },
-                    border = BorderStroke(1.dp, SavedEditorialColors.GraphiteBorder),
+                    color = palette.card,
+                    border = BorderStroke(1.dp, palette.cardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 10.dp)
@@ -401,7 +631,7 @@ fun SavedArticlesScreen(
                             stringResource(R.string.article_vocab_export_error)
                         },
                         style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = SavedEditorialColors.CharcoalBlack,
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
@@ -417,18 +647,19 @@ fun SavedArticlesScreen(
                     uiState.totalSavedWordsCount == 0 -> stringResource(R.string.saved_articles_empty)
                     liveSearchQuery.isNotBlank() -> stringResource(R.string.saved_search_empty)
                     uiState.filter == SavedArticleFilter.PINNED -> stringResource(R.string.saved_pinned_empty)
+                    uiState.filter == SavedArticleFilter.IN_CARDS -> stringResource(R.string.saved_in_cards_empty)
                     else -> stringResource(R.string.saved_articles_empty)
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp),
+                        .padding(start = 24.dp, end = 24.dp, bottom = 92.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     ReedText(
                         text = emptyText,
                         style = ReedTheme.typography.bodyMedium,
-                        color = SavedEditorialColors.MutedGray,
+                        color = palette.textSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("saved_articles_empty")
                     )
@@ -440,7 +671,12 @@ fun SavedArticlesScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("saved_vocab_list"),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 14.dp,
+                        bottom = 112.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     when (uiState.viewMode) {
@@ -453,6 +689,7 @@ fun SavedArticlesScreen(
                                     SavedArticleGroupHeaderCard(
                                         group = group,
                                         locale = locale,
+                                        palette = palette,
                                         onOpenArticle = {
                                             onArticleClick(group.groupId, group.title)
                                         },
@@ -464,6 +701,15 @@ fun SavedArticlesScreen(
                                         },
                                         onDeleteClick = {
                                             pendingDeleteGroup = group
+                                        },
+                                        onSelectArticleWords = {
+                                            if (!group.isExpanded) {
+                                                viewModel.toggleGroupExpanded(group.groupId)
+                                            }
+                                            enterSelectionWithWords(group.words.map { it.id }.toSet())
+                                        },
+                                        onAddAllToCards = {
+                                            viewModel.activateAllInArticle(group)
                                         }
                                     )
                                 }
@@ -478,7 +724,23 @@ fun SavedArticlesScreen(
                                         SavedInlineWordCard(
                                             vocab = word,
                                             flashcard = flashcard,
-                                            onClick = { editingVocab = word },
+                                            palette = palette,
+                                            isSelectionMode = isSelectionMode,
+                                            isSelected = word.id in selectedWordIds,
+                                            onClick = {
+                                                if (isSelectionMode) {
+                                                    toggleWordSelection(word.id)
+                                                } else {
+                                                    editingVocab = word
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!isSelectionMode) {
+                                                    enterSelectionWithWords(setOf(word.id))
+                                                } else {
+                                                    toggleWordSelection(word.id)
+                                                }
+                                            },
                                             onActionsClick = { actionTarget = word to group.title }
                                         )
                                     }
@@ -496,12 +758,223 @@ fun SavedArticlesScreen(
                                 SavedFlatWordCard(
                                     row = row,
                                     flashcard = flashcard,
-                                    onClick = { editingVocab = row.vocab },
+                                    palette = palette,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = row.vocab.id in selectedWordIds,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleWordSelection(row.vocab.id)
+                                        } else {
+                                            editingVocab = row.vocab
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (!isSelectionMode) {
+                                            enterSelectionWithWords(setOf(row.vocab.id))
+                                        } else {
+                                            toggleWordSelection(row.vocab.id)
+                                        }
+                                    },
                                     onActionsClick = {
                                         actionTarget = row.vocab to row.articleTitle.orEmpty()
                                     }
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom sticky CTA or floating 3-pill bulk bar + Undo snackbar
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val activeBanner = bulkBanner
+            AnimatedVisibility(
+                visible = activeBanner != null || showUndoneToast,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 2 },
+                exit = fadeOut(tween(150)) + slideOutVertically(tween(160)) { it / 2 }
+            ) {
+                ReedSurface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.card,
+                    border = BorderStroke(1.dp, palette.barBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("saved_bulk_undo_snackbar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val message = when {
+                            activeBanner != null -> when (activeBanner.action) {
+                                FlashcardBulkAction.ACTIVATE -> stringResource(
+                                    R.string.saved_bulk_added_message,
+                                    activeBanner.count
+                                )
+                                FlashcardBulkAction.PRIORITIZE -> stringResource(
+                                    R.string.saved_bulk_prioritized_message,
+                                    activeBanner.count
+                                )
+                                FlashcardBulkAction.ARCHIVE -> stringResource(
+                                    R.string.saved_bulk_archived_message,
+                                    activeBanner.count
+                                )
+                            }
+                            else -> stringResource(R.string.saved_bulk_undone_message)
+                        }
+                        ReedText(
+                            text = message,
+                            style = ReedTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp
+                            ),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (activeBanner != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .reedMinTouchTarget()
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClick = {
+                                            viewModel.undoBulkAction()
+                                            showUndoneToast = true
+                                        }
+                                    )
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("saved_bulk_undo_btn")
+                            ) {
+                                BasicText(
+                                    text = stringResource(R.string.saved_bulk_undo_action),
+                                    style = ReedTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.creamFill,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = isSelectionMode,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                        (fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 3 })
+                },
+                label = "saved_bottom_bar_mode"
+            ) { selecting ->
+                if (!selecting) {
+                    val ctaLabel = if (dueFlashcardCount > 0) {
+                        stringResource(R.string.saved_study_cards_cta, dueFlashcardCount)
+                    } else {
+                        stringResource(R.string.saved_study_cards_cta_plain)
+                    }
+                    ReedSurface(
+                        onClick = onStudyCardsClick,
+                        shape = CircleShape,
+                        color = palette.creamFill,
+                        pressScale = 0.98f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("saved_study_cards_cta")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            BasicText(
+                                text = ctaLabel,
+                                style = ReedTheme.typography.labelLarge.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                    color = palette.creamInk,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else {
+                    val hasSelection = selectedWordIds.isNotEmpty()
+                    ReedSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = palette.card,
+                        border = BorderStroke(1.dp, palette.barBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("saved_bulk_action_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BulkActionPill(
+                                label = stringResource(R.string.saved_bulk_learn),
+                                enabled = hasSelection,
+                                fillColor = palette.creamFill,
+                                borderColor = null,
+                                textColor = palette.creamInk,
+                                onClick = {
+                                    viewModel.bulkUpdateSelectedWords(selectedWordIds, FlashcardBulkAction.ACTIVATE)
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("saved_bulk_learn_btn")
+                            )
+                            BulkActionPill(
+                                label = stringResource(R.string.saved_bulk_front),
+                                enabled = hasSelection,
+                                fillColor = palette.card,
+                                borderColor = palette.mutedGold,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    viewModel.bulkUpdateSelectedWords(selectedWordIds, FlashcardBulkAction.PRIORITIZE)
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("saved_bulk_front_btn")
+                            )
+                            BulkActionPill(
+                                label = stringResource(R.string.saved_bulk_archive),
+                                enabled = hasSelection,
+                                fillColor = palette.mutedPillFill,
+                                borderColor = palette.cardBorder,
+                                textColor = palette.textSecondary,
+                                onClick = {
+                                    viewModel.bulkUpdateSelectedWords(selectedWordIds, FlashcardBulkAction.ARCHIVE)
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("saved_bulk_archive_btn")
+                            )
                         }
                     }
                 }
@@ -536,11 +1009,16 @@ fun SavedArticlesScreen(
                 }
             )
         }
+
         val currentAction = actionTarget
         if (currentAction != null) {
             WordFlashcardActionsModal(
                 vocab = currentAction.first,
                 onDismiss = { actionTarget = null },
+                onActivate = {
+                    viewModel.activateWord(currentAction.first, currentAction.second)
+                    actionTarget = null
+                },
                 onPrioritize = {
                     viewModel.prioritizeWord(currentAction.first, currentAction.second)
                     actionTarget = null
@@ -554,15 +1032,116 @@ fun SavedArticlesScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompactWordListFilterPill(
+    label: String,
+    selected: Boolean,
+    palette: WordListPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showPinIcon: Boolean = false
+) {
+    val gold = festiveGoldColor()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+    ) {
+        ReedSurface(
+            shape = CircleShape,
+            color = if (selected) palette.creamFill else palette.card,
+            border = if (selected) null else BorderStroke(1.dp, palette.cardBorder),
+            modifier = Modifier.height(34.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 13.dp)
+            ) {
+                if (showPinIcon) {
+                    ReedIcon(
+                        imageVector = ReedIcons.PushPinFilled,
+                        contentDescription = null,
+                        tint = if (selected) palette.creamInk else gold,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                BasicText(
+                    text = label,
+                    style = ReedTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) palette.creamInk else palette.textPrimary,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkActionPill(
+    label: String,
+    enabled: Boolean,
+    fillColor: Color,
+    borderColor: Color?,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alpha = if (enabled) 1f else 0.42f
+    ReedSurface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = fillColor.copy(alpha = if (fillColor == Color.Transparent) 0f else alpha),
+        border = borderColor?.let { BorderStroke(1.dp, it.copy(alpha = alpha)) },
+        pressScale = 0.97f,
+        modifier = modifier.height(48.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp)
+        ) {
+            BasicText(
+                text = label,
+                style = ReedTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor.copy(alpha = alpha),
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 @Composable
 private fun SavedArticleGroupHeaderCard(
     group: ArticleVocabularyGroupUiModel,
     locale: Locale,
+    palette: WordListPalette,
     onOpenArticle: () -> Unit,
     onToggleExpand: () -> Unit,
     onTogglePin: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    onSelectArticleWords: () -> Unit,
+    onAddAllToCards: () -> Unit
 ) {
     val gold = festiveGoldColor()
     val displayTitle = if (group.isUnlinkedGeneral) {
@@ -571,22 +1150,18 @@ private fun SavedArticleGroupHeaderCard(
         group.title
     }
     val dateLabel = remember(group.createdAt, group.isUnlinkedGeneral, locale) {
-        if (group.isUnlinkedGeneral) {
-            null
-        } else {
-            DateFormatUtil.formatEditorialDate(group.createdAt, locale)
-        }
+        if (group.isUnlinkedGeneral) null else DateFormatUtil.formatEditorialDate(group.createdAt, locale)
     }
 
     ReedSurface(
         onClick = onOpenArticle,
-        shape = RoundedCornerShape(24.dp),
-        color = SavedEditorialColors.CardWhite,
+        shape = RoundedCornerShape(20.dp),
+        color = palette.card,
         border = BorderStroke(
             width = 1.dp,
-            color = if (group.isPinned) gold.copy(alpha = 0.55f) else SavedEditorialColors.GraphiteBorder
+            color = if (group.isPinned) gold.copy(alpha = 0.55f) else palette.cardBorder
         ),
-        pressScale = 0.985f,
+        pressScale = 0.99f,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("saved_article_card_${group.groupId}")
@@ -594,71 +1169,59 @@ private fun SavedArticleGroupHeaderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 10.dp)
+                .padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
         ) {
+            // Top micro-row: "58 слов · 3급" + pin badge + date
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 8.dp),
+                    .padding(end = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                FlowRow(
+                Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    ReedText(
-                        text = pluralStringResource(
-                            R.plurals.saved_words_count,
-                            group.wordCount,
-                            group.wordCount
-                        ),
-                        style = ReedTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = SavedEditorialColors.CharcoalBlack,
-                        modifier = Modifier.align(Alignment.CenterVertically)
+                    val countText = pluralStringResource(
+                        R.plurals.saved_words_short_count,
+                        group.wordCount,
+                        group.wordCount
                     )
-
-                    if (group.level != null) {
-                        ReedSurface(
-                            shape = CircleShape,
-                            color = ReedTheme.colors.surfaceSoft,
-                            border = BorderStroke(1.dp, ReedTheme.colors.borderSubtle)
-                        ) {
-                            ReedText(
-                                text = group.level.displayName,
-                                style = ReedTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = SavedEditorialColors.CharcoalBlack,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                    val metaText = if (group.level != null) {
+                        "$countText · ${group.level.displayName}"
+                    } else {
+                        countText
                     }
-
+                    ReedText(
+                        text = metaText,
+                        style = ReedTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (group.isPinned) {
                         PinnedArticleBadge(
                             testTag = "saved_pinned_badge_${group.groupId}"
                         )
                     }
                 }
-
                 if (dateLabel != null) {
                     ReedText(
                         text = dateLabel,
-                        style = ReedTheme.typography.labelSmall,
-                        color = SavedEditorialColors.MutedGray,
+                        style = ReedTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = palette.textSecondary.copy(alpha = 0.8f),
                         maxLines = 1
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             ReedText(
                 text = displayTitle,
@@ -666,32 +1229,42 @@ private fun SavedArticleGroupHeaderCard(
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 22.sp
                 ),
-                color = SavedEditorialColors.CharcoalBlack,
+                color = palette.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 8.dp)
+                modifier = Modifier.padding(end = 10.dp)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
+            // Inline compact pills: "Выбрать" | "Все в карточки" + pin/delete/expand controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ReedText(
-                    text = stringResource(R.string.saved_group_open),
-                    style = ReedTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = SavedEditorialColors.CharcoalBlack,
-                    maxLines = 1
-                )
-
                 Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.weight(1f)
                 ) {
+                    InlineArticlePill(
+                        label = stringResource(R.string.saved_article_select),
+                        palette = palette,
+                        isPrimary = false,
+                        onClick = onSelectArticleWords,
+                        modifier = Modifier.testTag("saved_article_select_btn_${group.groupId}")
+                    )
+                    InlineArticlePill(
+                        label = stringResource(R.string.saved_article_add_all_to_cards),
+                        palette = palette,
+                        isPrimary = true,
+                        onClick = onAddAllToCards,
+                        modifier = Modifier.testTag("saved_article_add_all_btn_${group.groupId}")
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!group.isUnlinkedGeneral) {
                         ReedIconButton(
                             onClick = onTogglePin,
@@ -708,9 +1281,9 @@ private fun SavedArticleGroupHeaderCard(
                                 contentDescription = stringResource(
                                     if (group.isPinned) R.string.action_unpin else R.string.action_pin
                                 ),
-                                tint = if (group.isPinned) gold else SavedEditorialColors.MutedGray,
+                                tint = if (group.isPinned) gold else palette.textSecondary,
                                 modifier = Modifier
-                                    .size(18.dp)
+                                    .size(17.dp)
                                     .reedTogglePop(group.isPinned)
                             )
                         }
@@ -724,8 +1297,8 @@ private fun SavedArticleGroupHeaderCard(
                             ReedIcon(
                                 imageVector = ReedIcons.DeleteOutline,
                                 contentDescription = stringResource(R.string.action_delete_article),
-                                tint = SavedEditorialColors.MutedGray,
-                                modifier = Modifier.size(18.dp)
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
@@ -749,7 +1322,7 @@ private fun SavedArticleGroupHeaderCard(
                                     R.string.saved_group_expand_desc
                                 }
                             ),
-                            tint = SavedEditorialColors.CharcoalBlack,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -760,106 +1333,182 @@ private fun SavedArticleGroupHeaderCard(
 }
 
 @Composable
-private fun SavedInlineWordCard(
-    vocab: Vocabulary,
-    flashcard: FlashcardDomain?,
+private fun InlineArticlePill(
+    label: String,
+    palette: WordListPalette,
+    isPrimary: Boolean,
     onClick: () -> Unit,
-    onActionsClick: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    ReedSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = SavedEditorialColors.Background,
-        border = BorderStroke(1.dp, SavedEditorialColors.GraphiteBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp)
-            .testTag("saved_inline_word_${vocab.id}")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
+        ReedSurface(
+            shape = CircleShape,
+            color = if (isPrimary) palette.mutedPillFill else Color.Transparent,
+            border = BorderStroke(
+                1.dp,
+                if (isPrimary) palette.pillBorder else palette.cardBorder
+            ),
+            modifier = Modifier.height(30.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ReedText(
-                        text = vocab.word,
-                        style = ReedTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = SavedEditorialColors.CharcoalBlack,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    WordFlashcardStatusBadge(flashcard = flashcard)
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (vocab.transcription.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        ReedText(
-                            text = vocab.transcription,
-                            style = ReedTheme.typography.labelSmall,
-                            color = SavedEditorialColors.MutedGray,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    ReedIconButton(
-                        onClick = onActionsClick,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("saved_inline_word_actions_${vocab.id}")
-                    ) {
-                        ReedText(
-                            text = "⋮",
-                            style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = SavedEditorialColors.MutedGray
-                        )
-                    }
-                }
-            }
-
-            if (vocab.translation.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                ReedText(
-                    text = vocab.translation,
-                    style = ReedTheme.typography.bodyMedium,
-                    color = SavedEditorialColors.CharcoalBlack,
-                    modifier = Modifier.padding(end = 12.dp)
-                )
-            }
-
-            if (vocab.example.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                ReedText(
-                    text = vocab.example,
-                    style = ReedTheme.typography.bodySmall,
-                    color = SavedEditorialColors.MutedGray,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 12.dp)
+                BasicText(
+                    text = label,
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isPrimary) palette.creamFill else palette.textSecondary,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SavedInlineWordCard(
+    vocab: Vocabulary,
+    flashcard: FlashcardDomain?,
+    palette: WordListPalette,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onActionsClick: () -> Unit
+) {
+    ReedSurface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.card,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) palette.creamFill.copy(alpha = 0.7f) else palette.cardBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .testTag("saved_inline_word_${vocab.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (isSelectionMode) 14.dp else 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isSelectionMode) {
+                SelectionCircleCheckbox(
+                    selected = isSelected,
+                    palette = palette
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ReedText(
+                            text = vocab.word,
+                            style = ReedTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        WordFlashcardStatusBadge(flashcard = flashcard)
+                    }
+
+                    if (!isSelectionMode) {
+                        ReedIconButton(
+                            onClick = onActionsClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("saved_inline_word_actions_${vocab.id}")
+                        ) {
+                            ReedText(
+                                text = "⋮",
+                                style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textSecondary
+                            )
+                        }
+                    } else if (vocab.transcription.isNotBlank()) {
+                        ReedText(
+                            text = vocab.transcription,
+                            style = ReedTheme.typography.labelSmall,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 12.dp)
+                        )
+                    }
+                }
+
+                if (vocab.translation.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = vocab.translation,
+                        style = ReedTheme.typography.bodyMedium,
+                        color = palette.textPrimary.copy(alpha = 0.92f),
+                        modifier = Modifier.padding(end = 12.dp)
+                    )
+                }
+
+                if (vocab.example.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    ReedText(
+                        text = vocab.example,
+                        style = ReedTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SavedFlatWordCard(
     row: SavedVocabularyWordRowUiModel,
     flashcard: FlashcardDomain?,
+    palette: WordListPalette,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onActionsClick: () -> Unit
 ) {
     val vocab = row.vocab
@@ -868,113 +1517,157 @@ private fun SavedFlatWordCard(
         ?: stringResource(R.string.saved_unlinked_group_title)
 
     ReedSurface(
-        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = SavedEditorialColors.CardWhite,
-        border = BorderStroke(1.dp, SavedEditorialColors.GraphiteBorder),
+        color = palette.card,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) palette.creamFill.copy(alpha = 0.7f) else palette.cardBorder
+        ),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .testTag("saved_flat_word_${vocab.id}")
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 16.dp)
+                .padding(start = if (isSelectionMode) 14.dp else 18.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ReedText(
-                        text = vocab.word,
-                        style = ReedTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = SavedEditorialColors.CharcoalBlack,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    WordFlashcardStatusBadge(flashcard = flashcard)
-                }
+            if (isSelectionMode) {
+                SelectionCircleCheckbox(
+                    selected = isSelected,
+                    palette = palette
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (vocab.transcription.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ReedText(
+                            text = vocab.word,
+                            style = ReedTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        WordFlashcardStatusBadge(flashcard = flashcard)
+                    }
+
+                    if (!isSelectionMode) {
+                        ReedIconButton(
+                            onClick = onActionsClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("saved_flat_word_actions_${vocab.id}")
+                        ) {
+                            ReedText(
+                                text = "⋮",
+                                style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textSecondary
+                            )
+                        }
+                    } else if (vocab.transcription.isNotBlank()) {
                         ReedText(
                             text = vocab.transcription,
                             style = ReedTheme.typography.labelMedium,
-                            color = SavedEditorialColors.MutedGray,
+                            color = palette.textSecondary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    ReedIconButton(
-                        onClick = onActionsClick,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("saved_flat_word_actions_${vocab.id}")
-                    ) {
-                        ReedText(
-                            text = "⋮",
-                            style = ReedTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = SavedEditorialColors.MutedGray
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 12.dp)
                         )
                     }
                 }
-            }
 
-            if (vocab.translation.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                ReedText(
-                    text = vocab.translation,
-                    style = ReedTheme.typography.bodyMedium,
-                    color = SavedEditorialColors.CharcoalBlack,
-                    modifier = Modifier.padding(end = 12.dp)
-                )
-            }
-
-            if (vocab.example.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                ReedText(
-                    text = vocab.example,
-                    style = ReedTheme.typography.bodySmall,
-                    color = SavedEditorialColors.MutedGray,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (row.isArticlePinned) {
-                    ReedIcon(
-                        imageVector = ReedIcons.PushPinFilled,
-                        contentDescription = null,
-                        tint = gold,
-                        modifier = Modifier.size(12.dp)
+                if (vocab.translation.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    ReedText(
+                        text = vocab.translation,
+                        style = ReedTheme.typography.bodyMedium,
+                        color = palette.textPrimary.copy(alpha = 0.92f),
+                        modifier = Modifier.padding(end = 12.dp)
                     )
                 }
-                ReedText(
-                    text = articleLabel,
-                    style = ReedTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = SavedEditorialColors.MutedGray,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+
+                if (vocab.example.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    ReedText(
+                        text = vocab.example,
+                        style = ReedTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (row.isArticlePinned) {
+                        ReedIcon(
+                            imageVector = ReedIcons.PushPinFilled,
+                            contentDescription = null,
+                            tint = gold,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    ReedText(
+                        text = articleLabel,
+                        style = ReedTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun SelectionCircleCheckbox(
+    selected: Boolean,
+    palette: WordListPalette
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(if (selected) palette.creamFill else Color.Transparent)
+            .border(
+                width = 1.5.dp,
+                color = if (selected) palette.creamFill else palette.textSecondary.copy(alpha = 0.65f),
+                shape = CircleShape
+            )
+    ) {
+        if (selected) {
+            ReedIcon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = palette.creamInk,
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }

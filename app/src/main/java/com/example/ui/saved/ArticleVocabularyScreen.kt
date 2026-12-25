@@ -355,6 +355,10 @@ fun ArticleVocabularyScreen(
             WordFlashcardActionsModal(
                 vocab = currentActionTarget,
                 onDismiss = { actionTargetVocab = null },
+                onActivate = {
+                    viewModel.activateWord(currentActionTarget, displayTitle)
+                    actionTargetVocab = null
+                },
                 onPrioritize = {
                     viewModel.prioritizeWord(currentActionTarget, displayTitle)
                     actionTargetVocab = null
@@ -470,37 +474,77 @@ internal fun WordFlashcardStatusBadge(
     modifier: Modifier = Modifier
 ) {
     if (flashcard == null) return
-    val labelRes = when {
-        flashcard.status == FlashcardStatus.ARCHIVED -> R.string.flashcards_badge_archived
-        flashcard.priorityBoost > 0 -> R.string.flashcards_badge_prioritized
-        else -> return
-    }
-    val borderColor = if (flashcard.priorityBoost > 0) {
-        Color(0xFFC89D54).copy(alpha = 0.65f)
-    } else {
-        ReedTheme.colors.cardBorder
-    }
-    val textColor = if (flashcard.priorityBoost > 0) {
-        Color(0xFFC89D54)
-    } else {
-        ReedTheme.colors.textSecondary
-    }
-    ReedSurface(
-        shape = CircleShape,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, borderColor),
+    val showPriority = flashcard.priorityBoost > 0 && flashcard.status != FlashcardStatus.ARCHIVED
+    val showInCards = flashcard.status == FlashcardStatus.ACTIVE
+    val showArchived = flashcard.status == FlashcardStatus.ARCHIVED
+    if (!showPriority && !showInCards && !showArchived) return
+
+    val goldColor = Color(0xFFC89D54)
+    val creamInk = Color(0xFF141210)
+    val creamFill = Color(0xFFDDD4C1)
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
-        ReedText(
-            text = stringResource(labelRes),
-            style = ReedTheme.typography.labelSmall.copy(
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = textColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-        )
+        if (showInCards) {
+            ReedSurface(
+                shape = CircleShape,
+                color = if (ReedTheme.colors.isDark) Color(0xFF26221C) else creamFill.copy(alpha = 0.55f),
+                border = BorderStroke(
+                    1.dp,
+                    if (ReedTheme.colors.isDark) Color(0xFF3E3830) else ReedTheme.colors.cardBorder
+                )
+            ) {
+                ReedText(
+                    text = stringResource(R.string.saved_badge_in_cards),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (ReedTheme.colors.isDark) Color(0xFFDDD4C1) else creamInk,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+        if (showPriority) {
+            ReedSurface(
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, goldColor.copy(alpha = 0.65f))
+            ) {
+                ReedText(
+                    text = stringResource(R.string.flashcards_badge_prioritized),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = goldColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+        if (showArchived) {
+            ReedSurface(
+                shape = CircleShape,
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder)
+            ) {
+                ReedText(
+                    text = stringResource(R.string.flashcards_badge_archived),
+                    style = ReedTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = ReedTheme.colors.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
     }
 }
 
@@ -508,22 +552,28 @@ internal fun WordFlashcardStatusBadge(
 internal fun WordFlashcardActionsModal(
     vocab: Vocabulary,
     onDismiss: () -> Unit,
+    onActivate: (() -> Unit)? = null,
     onPrioritize: () -> Unit,
     onArchive: () -> Unit
 ) {
+    val creamFill = Color(0xFFDDD4C1)
+    val creamInk = Color(0xFF141210)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
+            .background(Color.Black.copy(alpha = 0.56f))
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
             .padding(horizontal = 24.dp)
             .testTag("word_actions_backdrop")
     ) {
         ReedSurface(
             shape = RoundedCornerShape(20.dp),
-            color = ArticleVocabColors.Surface,
-            border = BorderStroke(1.dp, ArticleVocabColors.CardBorder),
+            color = if (ReedTheme.colors.isDark) Color(0xFF1C1A17) else ArticleVocabColors.Surface,
+            border = BorderStroke(
+                1.dp,
+                if (ReedTheme.colors.isDark) Color(0xFF2D2924) else ArticleVocabColors.CardBorder
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 360.dp)
@@ -544,11 +594,32 @@ internal fun WordFlashcardActionsModal(
                     overflow = TextOverflow.Ellipsis
                 )
 
+                if (onActivate != null) {
+                    ReedSurface(
+                        onClick = onActivate,
+                        shape = CircleShape,
+                        color = creamFill,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("word_action_activate_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            ReedText(
+                                text = stringResource(R.string.saved_menu_to_cards),
+                                style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = creamInk,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 ReedSurface(
                     onClick = onPrioritize,
                     shape = CircleShape,
-                    color = ArticleVocabColors.Background,
-                    border = BorderStroke(1.dp, Color(0xFFC89D54).copy(alpha = 0.55f)),
+                    color = if (ReedTheme.colors.isDark) Color(0xFF141210) else ArticleVocabColors.Background,
+                    border = BorderStroke(1.dp, Color(0xFFC89D54).copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)

@@ -46,7 +46,7 @@
     <string name="home_menu_open">Открыть меню</string>
     <string name="home_menu_close">Закрыть меню</string>
     <string name="home_menu_create">Создать...</string>
-    <string name="home_menu_saved">Словарь</string>
+    <string name="home_menu_saved">Карточки</string>
     <string name="home_menu_history">История</string>
     <string name="home_menu_settings">Настройки</string>
     <string name="home_study_stage_1">Этап 1 · Бумажный малыш</string>
@@ -276,7 +276,7 @@
     <string name="delete_article_confirm">Удалить</string>
 
     <!-- Сохранённые тексты и словарь -->
-    <string name="saved_articles_title">Словарь</string>
+    <string name="saved_articles_title">Список слов</string>
     <string name="saved_articles_empty">Сохранённых слов пока нет.\nНажмите на любое слово при чтении, чтобы сохранить его.</string>
     <plurals name="saved_words_count">
         <item quantity="one">%d слово сохранено</item>
@@ -842,4 +842,26 @@
     <string name="flashcards_leech_note_placeholder">Короткая ассоциация или подсказка…</string>
     <string name="flashcards_leech_save_note">Сохранить заметку</string>
     <string name="flashcards_leech_archive">Отложить</string>
+    <string name="saved_filter_in_cards">В карточках</string>
+    <string name="saved_in_cards_empty">В карточках пока нет слов.</string>
+    <string name="saved_study_cards_cta">Учить карточки · %1$d</string>
+    <string name="saved_study_cards_cta_plain">Учить карточки</string>
+    <string name="saved_article_select">Выбрать</string>
+    <string name="saved_article_add_all_to_cards">Все в карточки</string>
+    <string name="saved_badge_in_cards">В карточках</string>
+    <string name="saved_menu_to_cards">В карточки</string>
+    <string name="saved_selection_done">Готово</string>
+    <string name="saved_selection_count_format">Выбрано: %1$d</string>
+    <string name="saved_selection_select_all">Выбрать все</string>
+    <string name="saved_selection_clear_all">Снять</string>
+    <string name="saved_bulk_learn">Учить</string>
+    <string name="saved_bulk_front">В начало</string>
+    <string name="saved_bulk_archive">Отложить</string>
+    <string name="saved_bulk_undo_action">Отменить</string>
+    <string name="saved_bulk_added_message">В карточки: %1$d</string>
+    <string name="saved_bulk_prioritized_message">В начало очереди: %1$d</string>
+    <string name="saved_bulk_archived_message">Отложено: %1$d</string>
+    <string name="saved_bulk_undone_message">Изменения отменены</string>
+    <string name="settings_flashcards_section">КАРТОЧКИ</string>
+    <string name="settings_flashcards_summary">%1$s / день · %2$d%%</string>
 </resources>
