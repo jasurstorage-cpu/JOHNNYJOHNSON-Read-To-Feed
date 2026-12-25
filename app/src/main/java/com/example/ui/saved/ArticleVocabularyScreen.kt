@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -221,48 +223,57 @@ fun ArticleVocabularyScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 val exportEnabled = uiState.totalCount > 0 || uiState.words.isNotEmpty()
-                ReedSurface(
-                    onClick = {
-                        if (exportEnabled) {
-                            val safeName = displayTitle
-                                .take(24)
-                                .replace(Regex("[^a-zA-Z0-9а-яА-ЯёЁ가-힣_-]"), "_")
-                                .trim('_')
-                                .ifBlank { "vocab" }
-                            val launched = runCatching {
-                                createDocumentLauncher.launch("topik_${safeName}_anki.csv")
-                            }
-                            if (launched.isFailure) {
-                                exportFeedback = CsvExportFeedback.ERROR
-                            }
-                        }
-                    },
-                    enabled = exportEnabled,
-                    shape = CircleShape,
-                    color = if (exportEnabled) ArticleVocabColors.Accent else ArticleVocabColors.Accent.copy(alpha = 0.45f),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .padding(end = 8.dp)
                         .reedMinTouchTarget()
+                        .clickable(
+                            enabled = exportEnabled,
+                            role = Role.Button,
+                            onClick = {
+                                val safeName = displayTitle
+                                    .take(24)
+                                    .replace(Regex("[^a-zA-Z0-9а-яА-ЯёЁ가-힣_-]"), "_")
+                                    .trim('_')
+                                    .ifBlank { "vocab" }
+                                val launched = runCatching {
+                                    createDocumentLauncher.launch("topik_${safeName}_anki.csv")
+                                }
+                                if (launched.isFailure) {
+                                    exportFeedback = CsvExportFeedback.ERROR
+                                }
+                            }
+                        )
                         .testTag("export_csv_btn")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ReedSurface(
+                        shape = CircleShape,
+                        color = if (exportEnabled) ArticleVocabColors.Accent else ArticleVocabColors.Accent.copy(alpha = 0.45f),
+                        modifier = Modifier.height(34.dp)
                     ) {
-                        ReedIcon(
-                            imageVector = ReedIcons.FileDownload,
-                            contentDescription = stringResource(R.string.article_vocab_export_csv),
-                            tint = ArticleVocabColors.OnAccent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        ReedText(
-                            text = stringResource(R.string.article_vocab_export_csv),
-                            style = ReedTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = ArticleVocabColors.OnAccent
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                        ) {
+                            ReedIcon(
+                                imageVector = ReedIcons.FileDownload,
+                                contentDescription = stringResource(R.string.article_vocab_export_csv),
+                                tint = ArticleVocabColors.OnAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            ReedText(
+                                text = stringResource(R.string.article_vocab_export_csv),
+                                style = ReedTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = ArticleVocabColors.OnAccent,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

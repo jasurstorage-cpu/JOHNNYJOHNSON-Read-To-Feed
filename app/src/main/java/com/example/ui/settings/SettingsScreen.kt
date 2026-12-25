@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -959,37 +960,48 @@ fun SettingsScreen(
                         val activeFreq = ReminderPolicy.normalizeFrequency(reminderPrefs.frequencyPerDay)
                         ReminderPolicy.ALLOWED_FREQUENCIES.forEach { freq ->
                             val selected = activeFreq == freq
-                            ReedSurface(
-                                onClick = { viewModel.setReminderFrequency(freq) },
-                                shape = CircleShape,
-                                color = if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.background,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.cardBorder
-                                ),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = { viewModel.setReminderFrequency(freq) }
+                                    )
                                     .testTag("reminder_frequency_pill_$freq")
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                                ReedSurface(
+                                    shape = CircleShape,
+                                    color = if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.background,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) ReedTheme.colors.accentDark else ReedTheme.colors.cardBorder
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 12.dp)
+                                        .height(40.dp)
                                 ) {
-                                    ReedText(
-                                        text = freq.toString(),
-                                        style = ReedTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = if (selected) {
-                                            ReedTheme.colors.onAccentDark
-                                        } else {
-                                            ReedTheme.colors.textPrimary
-                                        }
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        ReedText(
+                                            text = freq.toString(),
+                                            style = ReedTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = if (selected) {
+                                                ReedTheme.colors.onAccentDark
+                                            } else {
+                                                ReedTheme.colors.textPrimary
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1049,28 +1061,41 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            ReedSurface(
-                                onClick = { timePickerMode = 0 },
-                                shape = CircleShape,
-                                color = ReedTheme.colors.background,
-                                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
+                                    .reedMinTouchTarget()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = { timePickerMode = 0 }
+                                    )
                                     .testTag("notification_window_start_btn")
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ReedSurface(
+                                    shape = CircleShape,
+                                    color = ReedTheme.colors.background,
+                                    border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                                    modifier = Modifier.height(36.dp)
                                 ) {
-                                    ReedText(
-                                        text = formattedStartTime,
-                                        style = ReedTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = ReedTheme.colors.textPrimary,
-                                        modifier = Modifier.testTag("notification_time_value")
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 12.dp)
+                                    ) {
+                                        ReedText(
+                                            text = formattedStartTime,
+                                            style = ReedTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = ReedTheme.colors.textPrimary,
+                                            maxLines = 1,
+                                            modifier = Modifier.testTag("notification_time_value")
+                                        )
+                                    }
                                 }
                             }
                             ReedText(
@@ -1078,27 +1103,40 @@ fun SettingsScreen(
                                 style = ReedTheme.typography.bodyMedium,
                                 color = ReedTheme.colors.textSecondary
                             )
-                            ReedSurface(
-                                onClick = { timePickerMode = 1 },
-                                shape = CircleShape,
-                                color = ReedTheme.colors.background,
-                                border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
+                                    .reedMinTouchTarget()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = { timePickerMode = 1 }
+                                    )
                                     .testTag("notification_window_end_btn")
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ReedSurface(
+                                    shape = CircleShape,
+                                    color = ReedTheme.colors.background,
+                                    border = BorderStroke(1.dp, ReedTheme.colors.cardBorder),
+                                    modifier = Modifier.height(36.dp)
                                 ) {
-                                    ReedText(
-                                        text = formattedEndTime,
-                                        style = ReedTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        color = ReedTheme.colors.textPrimary
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 12.dp)
+                                    ) {
+                                        ReedText(
+                                            text = formattedEndTime,
+                                            style = ReedTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = ReedTheme.colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

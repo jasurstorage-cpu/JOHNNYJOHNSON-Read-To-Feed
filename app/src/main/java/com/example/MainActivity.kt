@@ -1017,6 +1017,7 @@ private fun WinterSnowOverlay(navController: androidx.navigation.NavHostControll
         currentRoute == Routes.READER ||
             currentRoute == Routes.SESSION_REVIEW ||
             currentRoute == Routes.HISTORY_DETAIL ||
+            currentRoute == Routes.SAVED_ARTICLES ||
             currentRoute == Routes.ARTICLE_VOCABULARY ||
             currentRoute == Routes.CREATE_READING ||
             currentRoute == Routes.COOKIE_JAR ||
@@ -1030,6 +1031,7 @@ private fun WinterSnowOverlay(navController: androidx.navigation.NavHostControll
             currentRoute.startsWith("reader_screen/") ||
             currentRoute.startsWith("session_review/") ||
             currentRoute.startsWith("history_detail/") ||
+            currentRoute.startsWith("saved_articles") ||
             currentRoute.startsWith("article_vocabulary/") ||
             currentRoute.startsWith("cookie_jar") ||
             currentRoute.startsWith("leaderboard_profile_screen/") ||

@@ -415,104 +415,113 @@ private fun FlashcardSurfaceCard(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            // Card header: level pill, source pill, quiet leech badge, muted speaker placeholder
-            Row(
+            // Card header: level pill, actual source article title (+N), quiet leech badge
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    val levelTag = card.levelTag?.takeIf { it.isNotBlank() }
-                    if (levelTag != null) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .clip(CircleShape)
-                                .background(palette.highlightFill)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            ReedText(
-                                text = levelTag,
-                                style = ReedTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = palette.highlightInk,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
+                val levelTag = card.levelTag?.takeIf { it.isNotBlank() }
+                if (levelTag != null) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.CenterVertically)
                             .clip(CircleShape)
-                            .border(1.dp, palette.cardBorder, CircleShape)
+                            .background(palette.highlightFill)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         ReedText(
-                            text = stringResource(R.string.flashcards_source_article),
+                            text = levelTag,
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = palette.highlightInk,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                val sourceArticleTitle = remember(card.examples) {
+                    card.examples.firstOrNull { it.articleTitle.isNotBlank() }?.articleTitle?.trim()
+                }
+                val extraArticleCount = (card.sourceArticleIds.size - 1).coerceAtLeast(0)
+                val fallbackSourceLabel = stringResource(R.string.flashcards_source_article)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .clip(CircleShape)
+                        .border(1.dp, palette.cardBorder, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("flashcard_source_pill")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ReedText(
+                            text = sourceArticleTitle ?: fallbackSourceLabel,
                             style = ReedTheme.typography.labelSmall.copy(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             color = palette.textSecondary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                    }
-
-                    if (card.isLeech) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.CenterVertically)
-                                .reedMinTouchTarget()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClick = onLeechClick
-                                )
-                                .testTag("flashcard_leech_badge")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(palette.leechFill)
-                                    .border(1.dp, palette.leechBorder, CircleShape)
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                BasicText(
-                                    text = stringResource(R.string.flashcards_leech_badge),
-                                    style = ReedTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = palette.leechText,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                        if (sourceArticleTitle != null && extraArticleCount > 0) {
+                            ReedText(
+                                text = " +$extraArticleCount",
+                                style = ReedTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = palette.textSecondary.copy(alpha = 0.85f),
+                                maxLines = 1
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                ReedIcon(
-                    imageVector = ReedIcons.VolumeUp,
-                    contentDescription = stringResource(R.string.flashcards_speaker_desc),
-                    tint = palette.textSecondary.copy(alpha = 0.55f),
-                    modifier = Modifier.size(19.dp)
-                )
+                if (card.isLeech) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .reedMinTouchTarget()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onLeechClick
+                            )
+                            .testTag("flashcard_leech_badge")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.leechFill)
+                                .border(1.dp, palette.leechBorder, CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            BasicText(
+                                text = stringResource(R.string.flashcards_leech_badge),
+                                style = ReedTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.leechText,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
             }
 
             // Smooth cross-fade flip (no heavy 3D rotation)

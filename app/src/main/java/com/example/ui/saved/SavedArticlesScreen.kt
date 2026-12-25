@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -340,11 +342,13 @@ fun SavedArticlesScreen(
                             ReedSurface(
                                 shape = CircleShape,
                                 color = palette.creamFill,
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.height(34.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 14.dp)
                                 ) {
                                     BasicText(
                                         text = stringResource(R.string.saved_selection_done),
@@ -388,12 +392,14 @@ fun SavedArticlesScreen(
                                     1.dp,
                                     if (exportEnabled) palette.pillBorder else palette.cardBorder.copy(alpha = 0.5f)
                                 ),
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.height(34.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                                 ) {
                                     ReedIcon(
                                         imageVector = ReedIcons.FileDownload,
@@ -559,7 +565,7 @@ fun SavedArticlesScreen(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                // Row 1: "По статьям" | "Все слова"
+                // Row 1: "По статьям" | "Все слова" (34.dp inner pill, 14.dp horizontal padding)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -568,6 +574,8 @@ fun SavedArticlesScreen(
                         label = stringResource(R.string.saved_view_by_article),
                         selected = uiState.viewMode == SavedVocabViewMode.BY_ARTICLE,
                         palette = palette,
+                        pillHeight = 34.dp,
+                        horizontalPadding = 14.dp,
                         onClick = { viewModel.setViewMode(SavedVocabViewMode.BY_ARTICLE) },
                         modifier = Modifier.testTag("saved_mode_by_article")
                     )
@@ -575,12 +583,14 @@ fun SavedArticlesScreen(
                         label = stringResource(R.string.saved_view_all_words),
                         selected = uiState.viewMode == SavedVocabViewMode.ALL_WORDS,
                         palette = palette,
+                        pillHeight = 34.dp,
+                        horizontalPadding = 14.dp,
                         onClick = { viewModel.setViewMode(SavedVocabViewMode.ALL_WORDS) },
                         modifier = Modifier.testTag("saved_mode_all_words")
                     )
                 }
 
-                // Row 2: "Все" | "Закреплённые" | "В карточках"
+                // Row 2: "Все" | "Закреплённые" | "В карточках" (32.dp inner pill, 12.dp horizontal padding)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -589,6 +599,8 @@ fun SavedArticlesScreen(
                         label = stringResource(R.string.filter_all),
                         selected = uiState.filter == SavedArticleFilter.ALL,
                         palette = palette,
+                        pillHeight = 32.dp,
+                        horizontalPadding = 12.dp,
                         onClick = { viewModel.setFilter(SavedArticleFilter.ALL) },
                         modifier = Modifier.testTag("saved_filter_all")
                     )
@@ -596,6 +608,8 @@ fun SavedArticlesScreen(
                         label = stringResource(R.string.filter_pinned),
                         selected = uiState.filter == SavedArticleFilter.PINNED,
                         palette = palette,
+                        pillHeight = 32.dp,
+                        horizontalPadding = 12.dp,
                         showPinIcon = true,
                         onClick = { viewModel.setFilter(SavedArticleFilter.PINNED) },
                         modifier = Modifier.testTag("saved_filter_pinned")
@@ -604,6 +618,8 @@ fun SavedArticlesScreen(
                         label = stringResource(R.string.saved_filter_in_cards),
                         selected = uiState.filter == SavedArticleFilter.IN_CARDS,
                         palette = palette,
+                        pillHeight = 32.dp,
+                        horizontalPadding = 12.dp,
                         onClick = { viewModel.setFilter(SavedArticleFilter.IN_CARDS) },
                         modifier = Modifier.testTag("saved_filter_in_cards")
                     )
@@ -898,7 +914,7 @@ fun SavedArticlesScreen(
                         pressScale = 0.98f,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .testTag("saved_study_cards_cta")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -1039,13 +1055,15 @@ private fun CompactWordListFilterPill(
     palette: WordListPalette,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pillHeight: Dp = 34.dp,
+    horizontalPadding: Dp = 14.dp,
     showPinIcon: Boolean = false
 ) {
     val gold = festiveGoldColor()
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .reedMinTouchTarget()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1057,12 +1075,14 @@ private fun CompactWordListFilterPill(
             shape = CircleShape,
             color = if (selected) palette.creamFill else palette.card,
             border = if (selected) null else BorderStroke(1.dp, palette.cardBorder),
-            modifier = Modifier.height(34.dp)
+            modifier = Modifier.height(pillHeight)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.padding(horizontal = 13.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(horizontal = horizontalPadding)
             ) {
                 if (showPinIcon) {
                     ReedIcon(
@@ -1343,7 +1363,7 @@ private fun InlineArticlePill(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .reedMinTouchTarget()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1358,11 +1378,13 @@ private fun InlineArticlePill(
                 1.dp,
                 if (isPrimary) palette.pillBorder else palette.cardBorder
             ),
-            modifier = Modifier.height(30.dp)
+            modifier = Modifier.height(32.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 10.dp)
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(horizontal = 12.dp)
             ) {
                 BasicText(
                     text = label,
