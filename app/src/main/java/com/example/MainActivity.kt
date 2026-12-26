@@ -51,7 +51,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -160,18 +162,23 @@ object Routes {
         "exam_results/${Uri.encode(examId)}?attemptId=${Uri.encode(attemptId)}"
 }
 
+private sealed interface NotificationDeepLink {
+    data class OpenHome(val openToReadTab: Boolean = false) : NotificationDeepLink
+    data object OpenFlashcards : NotificationDeepLink
+    data class OpenReading(val readingId: String, val fallbackToReadTab: Boolean = true) : NotificationDeepLink
+}
+
 class MainActivity : ComponentActivity() {
     private val pendingWidgetDestination = MutableStateFlow<String?>(null)
-    private val pendingOpenHomeFromNotification = MutableStateFlow(false)
+    private val pendingNotificationDeepLink = MutableStateFlow<NotificationDeepLink?>(null)
+    private val pendingOpenToReadTabSignal = MutableStateFlow(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
-            if (intent?.getBooleanExtra(com.example.notifications.NotificationHelper.EXTRA_OPEN_HOME, false) == true) {
-                pendingOpenHomeFromNotification.value = true
-            }
+            pendingNotificationDeepLink.value = extractNotificationDeepLink(intent)
         }
         val readingRepository = TopikDataLocator.provideReadingRepository(applicationContext)
         val vocabularyRepository = TopikDataLocator.provideVocabularyRepository(applicationContext)
@@ -269,18 +276,57 @@ class MainActivity : ComponentActivity() {
                         val navController = rememberNavController()
                         val navigator = remember(navController) { ReedNavigator(navController) }
                         val queuedWidgetDestination by pendingWidgetDestination.collectAsStateWithLifecycle()
-                        val openHomeRequested by pendingOpenHomeFromNotification.collectAsStateWithLifecycle()
+                        val notificationDeepLink by pendingNotificationDeepLink.collectAsStateWithLifecycle()
+                        val openToReadTabSignal by pendingOpenToReadTabSignal.collectAsStateWithLifecycle()
 
-                        LaunchedEffect(onboardingGateState, openHomeRequested) {
-                            if (openHomeRequested && onboardingGateState == OnboardingGateState.COMPLETED) {
-                                navigator.popToHome()
-                                if (navController.currentDestination?.route != Routes.HOME) {
-                                    navController.navigate(Routes.HOME) {
-                                        launchSingleTop = true
+                        LaunchedEffect(onboardingGateState, notificationDeepLink) {
+                            val link = notificationDeepLink ?: return@LaunchedEffect
+                            if (onboardingGateState != OnboardingGateState.COMPLETED) return@LaunchedEffect
+                            when (link) {
+                                NotificationDeepLink.OpenFlashcards -> {
+                                    if (navController.currentDestination?.route != Routes.FLASHCARD_REVIEW) {
+                                        navController.navigate(Routes.FLASHCARD_REVIEW) {
+                                            popUpTo(Routes.HOME) { inclusive = false }
+                                            launchSingleTop = true
+                                        }
                                     }
                                 }
-                                pendingOpenHomeFromNotification.value = false
+                                is NotificationDeepLink.OpenReading -> {
+                                    val exists = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            readingRepository.getReadingWithQuestions(link.readingId).firstOrNull() != null
+                                        }.getOrDefault(false)
+                                    }
+                                    if (exists) {
+                                        navController.navigate(Routes.reader(link.readingId)) {
+                                            popUpTo(Routes.HOME) { inclusive = false }
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        navigator.popToHome()
+                                        if (navController.currentDestination?.route != Routes.HOME) {
+                                            navController.navigate(Routes.HOME) {
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                        if (link.fallbackToReadTab) {
+                                            pendingOpenToReadTabSignal.value += 1
+                                        }
+                                    }
+                                }
+                                is NotificationDeepLink.OpenHome -> {
+                                    navigator.popToHome()
+                                    if (navController.currentDestination?.route != Routes.HOME) {
+                                        navController.navigate(Routes.HOME) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    if (link.openToReadTab) {
+                                        pendingOpenToReadTabSignal.value += 1
+                                    }
+                                }
                             }
+                            pendingNotificationDeepLink.value = null
                         }
 
                         LaunchedEffect(onboardingGateState, queuedWidgetDestination, startDestination) {
@@ -465,7 +511,8 @@ class MainActivity : ComponentActivity() {
                                     onOpenExamAttempt = { examId, attemptId ->
                                         navigator.openExamResults(examId, attemptId, replaceCurrent = false)
                                     },
-                                    dueFlashcardCount = dueFlashcardCount
+                                    dueFlashcardCount = dueFlashcardCount,
+                                    openToReadTabSignal = openToReadTabSignal
                                 )
                             }
 
@@ -995,17 +1042,44 @@ class MainActivity : ComponentActivity() {
         ReadToFeedWidgetContract.destinationFromIntent(intent)?.let { destination ->
             pendingWidgetDestination.value = destination
         }
-        if (intent.getBooleanExtra(com.example.notifications.NotificationHelper.EXTRA_OPEN_HOME, false)) {
-            pendingOpenHomeFromNotification.value = true
+        extractNotificationDeepLink(intent)?.let { link ->
+            pendingNotificationDeepLink.value = link
         }
+    }
+
+    private fun extractNotificationDeepLink(intent: Intent?): NotificationDeepLink? {
+        intent ?: return null
+        val helper = com.example.notifications.NotificationHelper
+        if (intent.getBooleanExtra(helper.EXTRA_OPEN_FLASHCARDS, false)) {
+            return NotificationDeepLink.OpenFlashcards
+        }
+        val openToReadTab = intent.getStringExtra(helper.EXTRA_OPEN_HOME_TAB) == helper.EXTRA_OPEN_HOME_TAB_TO_READ
+        val readingId = intent.getStringExtra(helper.EXTRA_OPEN_READING_ID)?.trim().orEmpty()
+        if (readingId.isNotEmpty()) {
+            return NotificationDeepLink.OpenReading(
+                readingId = readingId,
+                fallbackToReadTab = openToReadTab
+            )
+        }
+        if (intent.getBooleanExtra(helper.EXTRA_OPEN_HOME, false) || openToReadTab) {
+            return NotificationDeepLink.OpenHome(openToReadTab = openToReadTab)
+        }
+        return null
     }
 
     override fun onStart() {
         super.onStart()
+        com.example.notifications.NotificationHelper.onAppStarted()
         ReadToFeedWidgetUpdater.refreshAllAsync(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
-            TopikDataLocator.provideReminderScheduler(applicationContext).syncScheduleAfterSystemEvent()
+            TopikDataLocator.provideReminderScheduler(applicationContext)
+                .syncScheduleAfterSystemEvent(forceReschedule = false)
         }
+    }
+
+    override fun onStop() {
+        com.example.notifications.NotificationHelper.onAppStopped()
+        super.onStop()
     }
 }
 

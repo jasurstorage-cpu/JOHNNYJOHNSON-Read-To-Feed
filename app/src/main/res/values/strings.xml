@@ -190,6 +190,25 @@
     <string name="notif_body_rotate_7">Read for a bit and we\'ll stay quiet today.</string>
     <string name="notif_action_read">Read</string>
     <string name="notif_action_snooze_1h">In 1h</string>
+    <string name="notif_channel_flashcards_name">Flashcard reviews</string>
+    <string name="notif_channel_flashcards_description">Gentle reminders when Korean flashcards are due for review.</string>
+    <string name="notif_channel_offline_ready_name">Offline articles</string>
+    <string name="notif_channel_offline_ready_description">Alerts when a queued article finishes generating in the background.</string>
+    <string name="notif_channel_weekly_recap_name">Weekly recap</string>
+    <string name="notif_channel_weekly_recap_description">Quiet Sunday evening summary of your reading week.</string>
+    <plurals name="notif_flashcards_title">
+        <item quantity="one">%1$d card waiting</item>
+        <item quantity="other">%1$d cards waiting</item>
+    </plurals>
+    <string name="notif_flashcards_body">Remember “%1$s”? Takes a couple minutes.</string>
+    <string name="notif_streak_saver_title">Keep your %1$d-day streak</string>
+    <string name="notif_streak_saver_body">5 minutes of reading today saves it.</string>
+    <string name="notif_offline_ready_title">Article ready</string>
+    <string name="notif_offline_ready_body">“%1$s” is ready in To read.</string>
+    <string name="notif_weekly_recap_title">Weekly recap</string>
+    <string name="notif_weekly_recap_body">%1$d / %2$d cookies · %3$d articles · %4$d reviews.</string>
+    <string name="notif_cooldown_title">Ready for a quick read?</string>
+    <string name="notif_cooldown_body">Want to tackle one short 3-minute article?</string>
 
     <!-- Create Reading -->
     <string name="create_title">Story or history?</string>

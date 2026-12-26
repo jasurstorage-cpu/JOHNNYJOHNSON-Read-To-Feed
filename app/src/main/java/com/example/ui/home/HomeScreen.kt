@@ -214,13 +214,19 @@ fun HomeScreen(
     examPersistenceState: ExamPersistenceState = ExamPersistenceState(),
     onStartExam: (examId: String, mode: ExamMode, restart: Boolean) -> Unit = { _, _, _ -> },
     onOpenExamAttempt: (examId: String, attemptId: String) -> Unit = { _, _ -> },
-    dueFlashcardCount: Int = 0
+    dueFlashcardCount: Int = 0,
+    openToReadTabSignal: Int = 0
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     var isMenuExpanded by remember { mutableStateOf(false) }
     var activeTabName by rememberSaveable { mutableStateOf(HomeSheetTab.HISTORY.name) }
+    LaunchedEffect(openToReadTabSignal) {
+        if (openToReadTabSignal > 0) {
+            activeTabName = HomeSheetTab.TO_READ.name
+        }
+    }
     val activeTab = remember(activeTabName) {
         runCatching { HomeSheetTab.valueOf(activeTabName) }.getOrDefault(HomeSheetTab.HISTORY)
     }

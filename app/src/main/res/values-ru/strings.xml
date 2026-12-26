@@ -200,6 +200,27 @@
     <string name="notif_body_rotate_7">Прочитай немного — и напоминания замолкнут.</string>
     <string name="notif_action_read">Читать</string>
     <string name="notif_action_snooze_1h">Через час</string>
+    <string name="notif_channel_flashcards_name">Повторение карточек</string>
+    <string name="notif_channel_flashcards_description">Напоминания, когда пора повторить корейские слова.</string>
+    <string name="notif_channel_offline_ready_name">Офлайн-статьи</string>
+    <string name="notif_channel_offline_ready_description">Сообщения о готовых статьях, созданных в фоне.</string>
+    <string name="notif_channel_weekly_recap_name">Итоги недели</string>
+    <string name="notif_channel_weekly_recap_description">Тихая воскресная сводка твоего чтения за неделю.</string>
+    <plurals name="notif_flashcards_title">
+        <item quantity="one">%1$d слово ждёт повторения</item>
+        <item quantity="few">%1$d слова ждут повторения</item>
+        <item quantity="many">%1$d слов ждут повторения</item>
+        <item quantity="other">%1$d слов ждут повторения</item>
+    </plurals>
+    <string name="notif_flashcards_body">Помнишь «%1$s»? Займёт пару минут.</string>
+    <string name="notif_streak_saver_title">Серия %1$d дн. под угрозой</string>
+    <string name="notif_streak_saver_body">Хватит 5 минут чтения сегодня, чтобы её сохранить.</string>
+    <string name="notif_offline_ready_title">Статья готова</string>
+    <string name="notif_offline_ready_body">«%1$s» уже ждёт в разделе К чтению.</string>
+    <string name="notif_weekly_recap_title">Итоги недели</string>
+    <string name="notif_weekly_recap_body">%1$d / %2$d печенек · %3$d статей · %4$d повторов.</string>
+    <string name="notif_cooldown_title">Давно не читали</string>
+    <string name="notif_cooldown_body">Возьмём одну короткую статью на 3 минуты?</string>
 
     <!-- Создание текста -->
     <string name="create_title">История или рассказ?</string>

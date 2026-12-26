@@ -282,6 +282,16 @@ interface ReadingDao {
     @Query("SELECT COUNT(*) FROM readings WHERE quizBonusClaimed = 0 AND id != :excludedId")
     suspend fun getUnreadQueuedCount(excludedId: String): Int
 
+    @Query(
+        """
+        SELECT id FROM readings
+        WHERE quizBonusClaimed = 0 AND id != :excludedId
+        ORDER BY isPinned DESC, createdAt ASC
+        LIMIT 1
+        """
+    )
+    suspend fun getFirstUnreadQueuedReadingId(excludedId: String): String?
+
     @Query("SELECT * FROM readings ORDER BY createdAt ASC")
     suspend fun getAllReadingsOnce(): List<ReadingEntity>
 

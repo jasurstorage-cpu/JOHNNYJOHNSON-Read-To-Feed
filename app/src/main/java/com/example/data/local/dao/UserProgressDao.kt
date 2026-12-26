@@ -34,6 +34,9 @@ interface UserProgressDao {
     @Query("SELECT * FROM user_progress ORDER BY completedAt ASC")
     suspend fun getAllProgressOnce(): List<UserProgressEntity>
 
+    @Query("SELECT COUNT(*) FROM user_progress WHERE completedAt >= :startMillis AND completedAt < :endMillisExclusive")
+    suspend fun countCompletedInRange(startMillis: Long, endMillisExclusive: Long): Int
+
     @Query("DELETE FROM user_progress")
     suspend fun deleteAllProgress()
 }

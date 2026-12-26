@@ -89,10 +89,15 @@ object TopikDataLocator {
     fun provideReminderScheduler(context: Context): ReminderScheduler {
         return reminderScheduler ?: synchronized(this) {
             val appCtx = context.applicationContext
+            val db = provideDatabase(appCtx)
             reminderScheduler ?: ReminderScheduler(
                 context = appCtx,
                 dataStore = provideSettingsDataStore(appCtx),
-                studyStatsDao = provideDatabase(appCtx).studyStatsDao()
+                studyStatsDao = db.studyStatsDao(),
+                flashcardDao = db.flashcardDao(),
+                flashcardRepository = provideFlashcardRepository(appCtx),
+                userProgressDao = db.userProgressDao(),
+                readingDao = db.readingDao()
             ).also { reminderScheduler = it }
         }
     }
@@ -130,6 +135,12 @@ object TopikDataLocator {
                 runInTransaction = { block -> db.withTransaction { block() } },
                 onStudyStatsUpdated = {
                     com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(appCtx)
+                },
+                onReadingGenerated = { reading ->
+                    provideReminderScheduler(appCtx).notifyOfflineArticleReady(
+                        readingId = reading.id,
+                        articleTitle = reading.title.ifBlank { reading.topic }
+                    )
                 }
             ).also { readingRepository = it }
         }

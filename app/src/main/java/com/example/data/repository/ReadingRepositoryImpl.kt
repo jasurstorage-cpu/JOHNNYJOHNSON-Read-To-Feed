@@ -42,7 +42,8 @@ class ReadingRepositoryImpl(
     private val geminiApiClient: GeminiApiClient,
     private val studyStatsDao: StudyStatsDao? = null,
     private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
-    private val onStudyStatsUpdated: (() -> Unit)? = null
+    private val onStudyStatsUpdated: (() -> Unit)? = null,
+    private val onReadingGenerated: (suspend (Reading) -> Unit)? = null
 ) : ReadingRepository {
 
     @Volatile
@@ -158,6 +159,7 @@ class ReadingRepositoryImpl(
         }
 
         cacheReading(readingWithQuestions)
+        onReadingGenerated?.invoke(readingWithQuestions.reading)
         return Result.success(readingWithQuestions)
     }
 

@@ -272,6 +272,17 @@ class ApiKeyDataStore(private val context: Context) {
     private val lastReadingActivityAtPref = longPreferencesKey("last_reading_activity_at")
     private val lastReminderSentAtPref = longPreferencesKey("last_reminder_sent_at")
     private val nextReminderTriggerAtPref = longPreferencesKey("next_reminder_trigger_at")
+    private val flashcardNotifStudyDayPref = stringPreferencesKey("notif_flashcard_study_day")
+    private val flashcardNotifSentCountPref = intPreferencesKey("notif_flashcard_sent_count")
+    private val flashcardNotifLastSlotIndexPref = intPreferencesKey("notif_flashcard_last_slot_index")
+    private val lastStreakSaverStudyDayPref = stringPreferencesKey("notif_last_streak_saver_study_day")
+    private val lastWeeklyRecapWeekIdPref = stringPreferencesKey("notif_last_weekly_recap_week_id")
+    private val lastOfflineReadyReadingIdPref = stringPreferencesKey("notif_last_offline_ready_reading_id")
+    private val scheduledDailySlotsSignaturePref = stringPreferencesKey("notif_scheduled_daily_slots_signature")
+    private val nextFlashcardSlot0TriggerAtPref = longPreferencesKey("notif_next_flashcard_slot0_trigger_at")
+    private val nextFlashcardSlot1TriggerAtPref = longPreferencesKey("notif_next_flashcard_slot1_trigger_at")
+    private val nextStreakSaverTriggerAtPref = longPreferencesKey("notif_next_streak_saver_trigger_at")
+    private val nextWeeklyRecapTriggerAtPref = longPreferencesKey("notif_next_weekly_recap_trigger_at")
 
     private val leaderboardEnabledPref = booleanPreferencesKey("leaderboard_enabled")
     private val hasSeenLeaderboardPromptPref = booleanPreferencesKey("has_seen_leaderboard_prompt")
@@ -754,10 +765,23 @@ class ApiKeyDataStore(private val context: Context) {
             prefs[lastReadingActivityAtPref] = updated.lastReadingActivityAt
             prefs[lastReminderSentAtPref] = updated.lastReminderSentAt
             prefs[nextReminderTriggerAtPref] = updated.nextScheduledTriggerAt
+            prefs[flashcardNotifStudyDayPref] = updated.flashcardNotifStudyDay
+            prefs[flashcardNotifSentCountPref] = updated.flashcardNotifSentCount.coerceAtLeast(0)
+            prefs[flashcardNotifLastSlotIndexPref] = updated.flashcardNotifLastSlotIndex
+            prefs[lastStreakSaverStudyDayPref] = updated.lastStreakSaverStudyDay
+            prefs[lastWeeklyRecapWeekIdPref] = updated.lastWeeklyRecapWeekId
+            prefs[lastOfflineReadyReadingIdPref] = updated.lastOfflineReadyReadingId
+            prefs[scheduledDailySlotsSignaturePref] = updated.scheduledDailySlotsSignature
+            prefs[nextFlashcardSlot0TriggerAtPref] = updated.nextFlashcardSlot0TriggerAt.coerceAtLeast(0L)
+            prefs[nextFlashcardSlot1TriggerAtPref] = updated.nextFlashcardSlot1TriggerAt.coerceAtLeast(0L)
+            prefs[nextStreakSaverTriggerAtPref] = updated.nextStreakSaverTriggerAt.coerceAtLeast(0L)
+            prefs[nextWeeklyRecapTriggerAtPref] = updated.nextWeeklyRecapTriggerAt.coerceAtLeast(0L)
             result = updated
         }
         return result
     }
+
+    suspend fun getWeeklyCookieTarget(): WeeklyCookieTarget = weeklyCookieTargetFlow.first()
 
     /**
      * Exports non-sensitive user preferences for local JSON backup.
@@ -890,7 +914,18 @@ class ApiKeyDataStore(private val context: Context) {
             isPausedDueToInactivity = prefs[reminderPausedPref] ?: false,
             lastReadingActivityAt = prefs[lastReadingActivityAtPref] ?: 0L,
             lastReminderSentAt = prefs[lastReminderSentAtPref] ?: 0L,
-            nextScheduledTriggerAt = prefs[nextReminderTriggerAtPref] ?: 0L
+            nextScheduledTriggerAt = prefs[nextReminderTriggerAtPref] ?: 0L,
+            flashcardNotifStudyDay = prefs[flashcardNotifStudyDayPref].orEmpty(),
+            flashcardNotifSentCount = (prefs[flashcardNotifSentCountPref] ?: 0).coerceAtLeast(0),
+            flashcardNotifLastSlotIndex = prefs[flashcardNotifLastSlotIndexPref] ?: -1,
+            lastStreakSaverStudyDay = prefs[lastStreakSaverStudyDayPref].orEmpty(),
+            lastWeeklyRecapWeekId = prefs[lastWeeklyRecapWeekIdPref].orEmpty(),
+            lastOfflineReadyReadingId = prefs[lastOfflineReadyReadingIdPref].orEmpty(),
+            scheduledDailySlotsSignature = prefs[scheduledDailySlotsSignaturePref].orEmpty(),
+            nextFlashcardSlot0TriggerAt = prefs[nextFlashcardSlot0TriggerAtPref] ?: 0L,
+            nextFlashcardSlot1TriggerAt = prefs[nextFlashcardSlot1TriggerAtPref] ?: 0L,
+            nextStreakSaverTriggerAt = prefs[nextStreakSaverTriggerAtPref] ?: 0L,
+            nextWeeklyRecapTriggerAt = prefs[nextWeeklyRecapTriggerAtPref] ?: 0L
         )
     }
 

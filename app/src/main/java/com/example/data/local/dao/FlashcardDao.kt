@@ -86,6 +86,9 @@ interface FlashcardDao {
     @Query("SELECT COUNT(*) FROM review_logs WHERE studyDayKey = :studyDayKey")
     fun observeReviewCountForStudyDay(studyDayKey: String): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM review_logs WHERE studyDayKey >= :startDayKey AND studyDayKey <= :endDayKey")
+    suspend fun countReviewsInStudyDayRange(startDayKey: String, endDayKey: String): Int
+
     @Query("SELECT COUNT(DISTINCT cardId) FROM review_logs WHERE studyDayKey = :studyDayKey AND prevState = 'NEW'")
     suspend fun countNewCardsReviewedForStudyDay(studyDayKey: String): Int
 
