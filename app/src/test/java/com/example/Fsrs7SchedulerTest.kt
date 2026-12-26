@@ -20,6 +20,7 @@ import org.junit.Test
 import java.text.Normalizer
 import java.util.Calendar
 import java.util.TimeZone
+import kotlin.math.roundToInt
 
 class Fsrs7SchedulerTest {
 
@@ -69,12 +70,127 @@ class Fsrs7SchedulerTest {
                 actual85[i] > actual85[i - 1] || actual85[i] == Fsrs7Math.MAX_INTERVAL_DAYS
             )
         }
+        assertEquals(Fsrs7Math.MAX_INTERVAL_DAYS, actual85[4])
+        assertEquals(Fsrs7Math.MAX_INTERVAL_DAYS, actual85[5])
         for (i in expected90.indices) {
             assertEquals("R=0.90 step ${i + 1} mismatch in $actual90", expected90[i], actual90[i])
             assertEquals("R=0.85 step ${i + 1} mismatch in $actual85", expected85[i], actual85[i])
             assertTrue("Interval must never exceed ${Fsrs7Math.MAX_INTERVAL_DAYS}: ${actual85[i]}", actual85[i] <= Fsrs7Math.MAX_INTERVAL_DAYS)
             assertTrue("R=0.85 (${actual85[i]}) must be strictly longer than R=0.90 (${actual90[i]})", actual85[i] > actual90[i])
         }
+    }
+
+    @Test
+    fun applyFuzz_respectsBoundsSmallIntervalsNegativeHashesAndCap() {
+        assertEquals(1, Fsrs7Math.applyFuzz(baseDays = 1, cardId = 42L, reps = 3))
+        assertEquals(2, Fsrs7Math.applyFuzz(baseDays = 2, cardId = 42L, reps = 3))
+        assertEquals(1, Fsrs7Math.applyFuzz(baseDays = 0, cardId = 42L, reps = 3))
+        assertEquals(1, Fsrs7Math.applyFuzz(baseDays = -5, cardId = 42L, reps = 3))
+
+        val testBases = listOf(3, 4, 10, 20, 100, 365, 3650, 5000)
+        val testSeeds = listOf(
+            -9_999_999L to 0,
+            Long.MIN_VALUE to 7,
+            Long.MAX_VALUE to Int.MAX_VALUE,
+            0L to 0,
+            12345L to 99
+        )
+        for (base in testBases) {
+            val clampedBase = base.coerceIn(1, Fsrs7Math.MAX_INTERVAL_DAYS)
+            val expectedSpread = kotlin.math.max(1, (clampedBase * 0.05).roundToInt())
+            for ((cardId, reps) in testSeeds) {
+                val fuzzed = Fsrs7Math.applyFuzz(baseDays = base, cardId = cardId, reps = reps)
+                assertTrue("Fuzzed $fuzzed must be in [1, ${Fsrs7Math.MAX_INTERVAL_DAYS}]", fuzzed in 1..Fsrs7Math.MAX_INTERVAL_DAYS)
+                val delta = fuzzed - clampedBase
+                assertTrue(
+                    "base=$base cardId=$cardId reps=$reps gave delta=$delta exceeding ±$expectedSpread",
+                    kotlin.math.abs(delta) <= expectedSpread
+                )
+            }
+        }
+        // Determinism: same seed always returns the same value.
+        val first = Fsrs7Math.applyFuzz(100, cardId = 77L, reps = 5)
+        val second = Fsrs7Math.applyFuzz(100, cardId = 77L, reps = 5)
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun withFuzzEnabled_previewIntervalsMatchesScheduledDayCount() {
+        val fuzzedScheduler = Fsrs7Scheduler(enableFuzz = true)
+        val now = LocalDayUtil.studyDayRangeMillis(LocalDayUtil.studyDayEpochDay(1_700_000_000_000L)).first + 3_600_000L
+        val nowStudyDay = LocalDayUtil.studyDayEpochDay(now)
+
+        for (cardId in 1L..30L) {
+            val card = sampleCard(
+                id = cardId,
+                cardState = FlashcardCardState.REVIEW,
+                stabilityLong = 20.0 + cardId * 3.0,
+                stabilityShort = 15.0 + cardId,
+                difficulty = 4.5,
+                reps = (cardId % 7L).toInt(),
+                lastReviewEpochMs = now - 20L * oneDayMs,
+                dueEpochMs = now
+            )
+            val labels = fuzzedScheduler.previewIntervals(card, now, AppLanguage.ENGLISH, desiredRetention = 0.85)
+            val hardRes = fuzzedScheduler.schedule(card, FlashcardRating.HARD, now, desiredRetention = 0.85)
+            val goodRes = fuzzedScheduler.schedule(card, FlashcardRating.GOOD, now, desiredRetention = 0.85)
+            val easyRes = fuzzedScheduler.schedule(card, FlashcardRating.EASY, now, desiredRetention = 0.85)
+
+            val hardDays = (LocalDayUtil.studyDayEpochDay(hardRes.nextDueEpochMs) - nowStudyDay).toInt()
+            val goodDays = (LocalDayUtil.studyDayEpochDay(goodRes.nextDueEpochMs) - nowStudyDay).toInt()
+            val easyDays = (LocalDayUtil.studyDayEpochDay(easyRes.nextDueEpochMs) - nowStudyDay).toInt()
+
+            assertEquals("cardId=$cardId HARD label mismatch", Fsrs7Math.formatInterval(hardDays, false, AppLanguage.ENGLISH), labels.hard)
+            assertEquals("cardId=$cardId GOOD label mismatch", Fsrs7Math.formatInterval(goodDays, false, AppLanguage.ENGLISH), labels.good)
+            assertEquals("cardId=$cardId EASY label mismatch", Fsrs7Math.formatInterval(easyDays, false, AppLanguage.ENGLISH), labels.easy)
+            assertTrue("cardId=$cardId monotonicity hard<=good failed", hardDays <= goodDays)
+            assertTrue("cardId=$cardId monotonicity good<=easy failed", goodDays <= easyDays)
+        }
+    }
+
+    @Test
+    fun queueBuilder_appendsLearnAheadWithin20MinAndExcludesLaterCards() {
+        val now = 1_700_000_000_000L
+        val dueRelearn = sampleCard(id = 1L, cardState = FlashcardCardState.RELEARNING, dueEpochMs = now - 60_000L)
+        val dueReview = sampleCard(
+            id = 2L,
+            cardState = FlashcardCardState.REVIEW,
+            stabilityLong = 10.0,
+            stabilityShort = 8.0,
+            difficulty = 5.0,
+            lastReviewEpochMs = now - 10L * oneDayMs,
+            dueEpochMs = now
+        )
+        val newCard = sampleCard(id = 3L, cardState = FlashcardCardState.NEW)
+        val aheadIn8Min = sampleCard(
+            id = 4L,
+            cardState = FlashcardCardState.RELEARNING,
+            dueEpochMs = now + 8L * 60L * 1000L
+        )
+        val aheadIn2Min = sampleCard(
+            id = 5L,
+            cardState = FlashcardCardState.LEARNING,
+            dueEpochMs = now + 2L * 60L * 1000L
+        )
+        val excludedIn25Min = sampleCard(
+            id = 6L,
+            cardState = FlashcardCardState.RELEARNING,
+            dueEpochMs = now + 25L * 60L * 1000L
+        )
+
+        val queue = FlashcardQueueBuilder.build(
+            activeCards = listOf(excludedIn25Min, aheadIn8Min, newCard, dueReview, aheadIn2Min, dueRelearn),
+            nowEpochMs = now,
+            dailyNewLimit = 10,
+            todayBonus = 0,
+            newReviewedToday = 0,
+            scheduler = scheduler
+        )
+
+        val ids = queue.sessionCards.map { it.id }
+        assertEquals(listOf(1L, 2L, 3L, 5L, 4L), ids)
+        assertEquals(ids.size, ids.toSet().size)
+        assertFalse(6L in ids)
     }
 
     @Test
@@ -495,36 +611,36 @@ class Fsrs7SchedulerTest {
     }
 
     private fun simulateSixGoodIntervals(desiredRetention: Double): List<Int> {
-        var state = Fsrs7Math.MemoryState(
-            cardState = FlashcardCardState.NEW,
-            stabilityLong = 0.0,
-            stabilityShort = 0.0,
-            difficulty = 0.0
-        )
-        var elapsed = 0.0
+        val exactScheduler = Fsrs7Scheduler(enableFuzz = false)
+        var now = LocalDayUtil.studyDayRangeMillis(LocalDayUtil.studyDayEpochDay(1_700_000_000_000L)).first + 3_600_000L
+        var card = sampleCard(id = 1L, cardState = FlashcardCardState.NEW)
         val intervals = mutableListOf<Int>()
 
         repeat(6) {
-            val out = Fsrs7Math.step(
-                state = state,
+            val startDay = LocalDayUtil.studyDayEpochDay(now)
+            val result = exactScheduler.schedule(
+                card = card,
                 rating = FlashcardRating.GOOD,
-                elapsedDays = elapsed,
+                nowEpochMs = now,
                 desiredRetention = desiredRetention
             )
-            assertEquals(FlashcardCardState.REVIEW, out.nextState)
-            assertFalse(out.isIntradayRequeue)
-            intervals.add(out.nextIntervalDays)
+            assertEquals(FlashcardCardState.REVIEW, result.nextState)
+            assertFalse(result.isIntradayRequeue)
+            val intervalDays = (LocalDayUtil.studyDayEpochDay(result.nextDueEpochMs) - startDay).toInt()
+            intervals.add(intervalDays)
 
-            state = Fsrs7Math.MemoryState(
-                cardState = out.nextState,
-                stabilityLong = out.nextStabilityLong,
-                stabilityShort = out.nextStabilityShort,
-                difficulty = out.nextDifficulty,
-                reps = out.nextReps,
-                lapses = out.nextLapses,
-                isLeech = out.nextIsLeech
+            card = card.copy(
+                cardState = result.nextState,
+                stabilityLong = result.nextStabilityLong,
+                stabilityShort = result.nextStabilityShort,
+                difficulty = result.nextDifficulty,
+                reps = result.nextReps,
+                lapses = result.nextLapses,
+                isLeech = result.nextIsLeech,
+                lastReviewEpochMs = now,
+                dueEpochMs = result.nextDueEpochMs
             )
-            elapsed = out.nextIntervalDays.toDouble()
+            now += intervalDays.toLong() * oneDayMs
         }
         return intervals
     }

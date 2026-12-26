@@ -186,6 +186,21 @@ object Fsrs7Math {
     }
 
     /**
+     * Anki-style deterministic fuzz (±5%, minimum ±1 day) for intervals >= 3 days,
+     * seeded with cardId and current reps so previews always match scheduled due dates.
+     */
+    fun applyFuzz(baseDays: Int, cardId: Long, reps: Int): Int {
+        val clamped = baseDays.coerceIn(1, MAX_INTERVAL_DAYS)
+        if (clamped < 3) return clamped
+        val spread = max(1, (clamped * 0.05).roundToInt())
+        val range = spread.toLong() * 2L + 1L
+        val raw = (cardId * 31L + reps.toLong()) * 1103515245L + 12345L
+        val bucket = (((raw ushr 16) % range) + range) % range
+        val delta = (bucket - spread.toLong()).toInt()
+        return (clamped + delta).coerceIn(1, MAX_INTERVAL_DAYS)
+    }
+
+    /**
      * Backwards-compatible overload using initial sShort = 0.8 * sLong and neutral difficulty.
      */
     fun nextIntervalDays(
@@ -364,7 +379,8 @@ object Fsrs7Math {
 }
 
 class Fsrs7Scheduler(
-    private val weights: DoubleArray = Fsrs7Math.DEFAULT_WEIGHTS
+    private val weights: DoubleArray = Fsrs7Math.DEFAULT_WEIGHTS,
+    private val enableFuzz: Boolean = true
 ) : FlashcardScheduler {
 
     override fun previewIntervals(
@@ -380,11 +396,15 @@ class Fsrs7Scheduler(
         val good = Fsrs7Math.step(memory, FlashcardRating.GOOD, elapsedDays, desiredRetention, weights)
         val easy = Fsrs7Math.step(memory, FlashcardRating.EASY, elapsedDays, desiredRetention, weights)
 
+        val hardDays = resolveIntervalDays(hard.nextIntervalDays, card.id, card.reps)
+        val goodDays = max(resolveIntervalDays(good.nextIntervalDays, card.id, card.reps), hardDays)
+        val easyDays = max(resolveIntervalDays(easy.nextIntervalDays, card.id, card.reps), goodDays)
+
         return FlashcardIntervalLabels(
             again = Fsrs7Math.formatInterval(0, isIntradayAgain = true, language = language),
-            hard = Fsrs7Math.formatInterval(hard.nextIntervalDays, isIntradayAgain = false, language = language),
-            good = Fsrs7Math.formatInterval(good.nextIntervalDays, isIntradayAgain = false, language = language),
-            easy = Fsrs7Math.formatInterval(easy.nextIntervalDays, isIntradayAgain = false, language = language)
+            hard = Fsrs7Math.formatInterval(hardDays, isIntradayAgain = false, language = language),
+            good = Fsrs7Math.formatInterval(goodDays, isIntradayAgain = false, language = language),
+            easy = Fsrs7Math.formatInterval(easyDays, isIntradayAgain = false, language = language)
         )
     }
 
@@ -395,12 +415,22 @@ class Fsrs7Scheduler(
         desiredRetention: Double
     ): FlashcardScheduleResult {
         val elapsedDays = elapsedDaysFor(card, nowEpochMs)
-        val out = Fsrs7Math.step(card.toMemoryState(), rating, elapsedDays, desiredRetention, weights)
+        val memory = card.toMemoryState()
+        val out = Fsrs7Math.step(memory, rating, elapsedDays, desiredRetention, weights)
         val dueEpochMs = if (out.isIntradayRequeue) {
             nowEpochMs + Fsrs7Math.TEN_MINUTES_MS
         } else {
+            val intervalDays = resolveMonotonicIntervalDays(
+                memory = memory,
+                elapsedDays = elapsedDays,
+                rating = rating,
+                rawDays = out.nextIntervalDays,
+                cardId = card.id,
+                reps = card.reps,
+                desiredRetention = desiredRetention
+            )
             LocalDayUtil.studyDayRangeMillis(
-                LocalDayUtil.studyDayEpochDay(nowEpochMs) + out.nextIntervalDays.toLong()
+                LocalDayUtil.studyDayEpochDay(nowEpochMs) + intervalDays.toLong()
             ).first
         }
 
@@ -415,6 +445,39 @@ class Fsrs7Scheduler(
             nextIsLeech = out.nextIsLeech,
             isIntradayRequeue = out.isIntradayRequeue
         )
+    }
+
+    private fun resolveIntervalDays(rawDays: Int, cardId: Long, reps: Int): Int {
+        val clamped = rawDays.coerceIn(1, Fsrs7Math.MAX_INTERVAL_DAYS)
+        return if (enableFuzz) Fsrs7Math.applyFuzz(clamped, cardId, reps) else clamped
+    }
+
+    private fun resolveMonotonicIntervalDays(
+        memory: Fsrs7Math.MemoryState,
+        elapsedDays: Double,
+        rating: FlashcardRating,
+        rawDays: Int,
+        cardId: Long,
+        reps: Int,
+        desiredRetention: Double
+    ): Int {
+        val direct = resolveIntervalDays(rawDays, cardId, reps)
+        if (!enableFuzz) return direct
+        return when (rating) {
+            FlashcardRating.AGAIN, FlashcardRating.HARD -> direct
+            FlashcardRating.GOOD -> {
+                val hardRaw = Fsrs7Math.step(memory, FlashcardRating.HARD, elapsedDays, desiredRetention, weights).nextIntervalDays
+                val hardDays = resolveIntervalDays(hardRaw, cardId, reps)
+                max(direct, hardDays)
+            }
+            FlashcardRating.EASY -> {
+                val hardRaw = Fsrs7Math.step(memory, FlashcardRating.HARD, elapsedDays, desiredRetention, weights).nextIntervalDays
+                val goodRaw = Fsrs7Math.step(memory, FlashcardRating.GOOD, elapsedDays, desiredRetention, weights).nextIntervalDays
+                val hardDays = resolveIntervalDays(hardRaw, cardId, reps)
+                val goodDays = max(resolveIntervalDays(goodRaw, cardId, reps), hardDays)
+                max(direct, goodDays)
+            }
+        }
     }
 
     override fun retrievability(card: FlashcardDomain, nowEpochMs: Long): Double {

@@ -10,12 +10,16 @@ data class FlashcardDailyQueue(
 
 /**
  * Pure Kotlin daily queue builder:
- * 1. RELEARNING / LEARNING cards due now first.
- * 2. REVIEW cards due now (dueEpochMs <= now), sorted by lowest retrievability R first.
+ * 1. RELEARNING / LEARNING cards due now (dueEpochMs <= nowEpochMs).
+ * 2. REVIEW cards due now (dueEpochMs <= nowEpochMs), sorted by lowest retrievability R first.
  * 3. ACTIVE NEW cards up to remaining daily limit (dailyNewLimit + todayBonus - newReviewedToday),
  *    sorted by sourceArticleIds.size DESC, priorityBoost DESC, createdAtEpochMs DESC.
+ * 4. LEARNING / RELEARNING cards in the 20-minute learn-ahead window
+ *    (dueEpochMs > nowEpochMs && dueEpochMs <= nowEpochMs + LEARN_AHEAD_MS), sorted by dueEpochMs ASC.
  */
 object FlashcardQueueBuilder {
+
+    const val LEARN_AHEAD_MS = 20L * 60L * 1000L
 
     fun build(
         activeCards: List<FlashcardDomain>,
@@ -68,8 +72,17 @@ object FlashcardQueueBuilder {
         val selectedNew = allNewSorted.take(effectiveNewAllowance)
         val remainingNewCount = (allNewSorted.size - selectedNew.size).coerceAtLeast(0)
 
+        val learnAheadLimitMs = nowEpochMs + LEARN_AHEAD_MS
+        val learnAhead = eligibleCards
+            .filter {
+                (it.cardState == FlashcardCardState.RELEARNING || it.cardState == FlashcardCardState.LEARNING) &&
+                    it.dueEpochMs > nowEpochMs &&
+                    it.dueEpochMs <= learnAheadLimitMs
+            }
+            .sortedBy { it.dueEpochMs }
+
         return FlashcardDailyQueue(
-            sessionCards = learningDue + reviewDue + selectedNew,
+            sessionCards = learningDue + reviewDue + selectedNew + learnAhead,
             remainingNewCount = remainingNewCount
         )
     }
