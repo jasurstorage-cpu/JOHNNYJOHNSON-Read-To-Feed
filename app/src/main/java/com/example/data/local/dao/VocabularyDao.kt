@@ -201,6 +201,18 @@ interface VocabularyDao {
     @Query("DELETE FROM vocabulary WHERE id = :id")
     suspend fun deleteVocabularyById(id: String)
 
+    @Query("SELECT * FROM vocabulary WHERE sourceReadingId = :readingId")
+    suspend fun getVocabularyByReadingIdOnce(readingId: String): List<VocabularyEntity>
+
+    @Query("SELECT * FROM vocabulary WHERE id IN (:ids)")
+    suspend fun getVocabularyByIdsOnce(ids: List<String>): List<VocabularyEntity>
+
+    @Query("DELETE FROM vocabulary WHERE id IN (:ids)")
+    suspend fun deleteVocabularyByIds(ids: List<String>)
+
+    @Query("DELETE FROM vocabulary WHERE sourceReadingId = :readingId")
+    suspend fun deleteVocabularyByReadingId(readingId: String)
+
     @Query("SELECT COUNT(*) FROM vocabulary")
     fun getVocabularyCount(): Flow<Int>
 }

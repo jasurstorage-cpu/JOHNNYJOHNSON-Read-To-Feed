@@ -18,9 +18,29 @@ object CsvExporter {
     val HEADER_COLUMNS_RU: List<String> = listOf("Перевод", "Корейский")
     val HEADER_COLUMNS: List<String> = HEADER_COLUMNS_EN
 
+    val HEADER_COLUMNS_WITH_EXAMPLES_EN: List<String> = listOf(
+        "Korean",
+        "Translation",
+        "Transcription",
+        "Example",
+        "Example Translation"
+    )
+    val HEADER_COLUMNS_WITH_EXAMPLES_RU: List<String> = listOf(
+        "Корейский",
+        "Перевод",
+        "Транскрипция",
+        "Пример",
+        "Перевод примера"
+    )
+
     fun headerColumnsFor(language: AppLanguage): List<String> = when (language) {
         AppLanguage.ENGLISH -> HEADER_COLUMNS_EN
         AppLanguage.RUSSIAN -> HEADER_COLUMNS_RU
+    }
+
+    fun headerColumnsWithExamplesFor(language: AppLanguage): List<String> = when (language) {
+        AppLanguage.ENGLISH -> HEADER_COLUMNS_WITH_EXAMPLES_EN
+        AppLanguage.RUSSIAN -> HEADER_COLUMNS_WITH_EXAMPLES_RU
     }
 
     /**
@@ -64,6 +84,53 @@ object CsvExporter {
         words = words,
         delimiter = delimiter,
         headerColumns = headerColumnsFor(language)
+    )
+
+    /**
+     * Formats [words] into RFC 4180 UTF-8 CSV prefixed with BOM (`\uFEFF`) including examples,
+     * ready for AnkiDroid and Excel.
+     */
+    fun formatVocabularyWithExamplesCsv(
+        words: List<Vocabulary>,
+        delimiter: Char = DEFAULT_DELIMITER,
+        headerColumns: List<String> = HEADER_COLUMNS_WITH_EXAMPLES_EN
+    ): String {
+        val effectiveHeader = if (headerColumns.size == 5) {
+            headerColumns
+        } else {
+            HEADER_COLUMNS_WITH_EXAMPLES_EN
+        }
+        val sb = StringBuilder(words.size * 96 + 64)
+        sb.append(UTF8_BOM)
+        appendRow(
+            sb = sb,
+            cells = effectiveHeader,
+            delimiter = delimiter
+        )
+        for (item in words) {
+            appendRow(
+                sb = sb,
+                cells = listOf(
+                    item.word,
+                    item.translation,
+                    item.transcription,
+                    item.example,
+                    item.exampleTranslation
+                ),
+                delimiter = delimiter
+            )
+        }
+        return sb.toString()
+    }
+
+    fun formatVocabularyWithExamplesCsv(
+        words: List<Vocabulary>,
+        language: AppLanguage,
+        delimiter: Char = DEFAULT_DELIMITER
+    ): String = formatVocabularyWithExamplesCsv(
+        words = words,
+        delimiter = delimiter,
+        headerColumns = headerColumnsWithExamplesFor(language)
     )
 
     private val FORMULA_TRIGGER_CHARS = setOf('=', '+', '-', '@', '\t', '\r', '\n')

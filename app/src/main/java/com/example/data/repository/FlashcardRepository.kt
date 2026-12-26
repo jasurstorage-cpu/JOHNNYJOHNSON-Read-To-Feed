@@ -7,6 +7,7 @@ import com.example.data.local.TopikDatabase
 import com.example.data.local.dao.FlashcardDao
 import com.example.data.local.entity.FlashcardEntity
 import com.example.data.local.entity.ReviewLogEntity
+import com.example.data.local.entity.VocabularyEntity
 import com.example.domain.flashcards.FlashcardCardState
 import com.example.domain.flashcards.FlashcardDomain
 import com.example.domain.flashcards.FlashcardExample
@@ -693,6 +694,176 @@ class FlashcardRepository(
     }
 
     /**
+     * Moves matching ACTIVE flashcards back to INBOX without deleting vocabulary rows or articles.
+     */
+    suspend fun removeWordsFromCards(
+        headwords: List<String>,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (headwords.isEmpty()) return 0
+        var removedCount = 0
+        val seenKeys = mutableSetOf<String>()
+        database.withTransaction {
+            for (raw in headwords) {
+                val key = FlashcardNormalizer.normalize(raw)
+                if (key.isBlank() || !seenKeys.add(key)) continue
+                val entity = flashcardDao.getByNormalizedKey(key) ?: continue
+                if (entity.status == FlashcardEntity.STATUS_ACTIVE) {
+                    flashcardDao.updateFlashcard(
+                        entity.copy(
+                            status = FlashcardEntity.STATUS_INBOX,
+                            updatedAtEpochMs = nowEpochMs
+                        )
+                    )
+                    removedCount++
+                }
+            }
+        }
+        return removedCount
+    }
+
+    /**
+     * Safely deletes all saved vocabulary rows for [readingId] in ONE Room transaction,
+     * removing [readingId] from matching flashcards' `sourceArticleIdsJson` and deleting
+     * a flashcard ONLY when no other source articles remain.
+     * NEVER deletes the `readings` row, progress, or cookies.
+     */
+    suspend fun deleteArticleWordsSafely(
+        readingId: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Int {
+        val cleanReadingId = readingId.trim()
+        if (cleanReadingId.isBlank()) return 0
+        return database.withTransaction {
+            val vocabDao = database.vocabularyDao()
+            val targets = vocabDao.getVocabularyByReadingIdOnce(cleanReadingId)
+            if (targets.isEmpty()) return@withTransaction 0
+            deleteVocabularyTargetsInTransaction(
+                targets = targets,
+                nowEpochMs = nowEpochMs
+            )
+        }
+    }
+
+    /**
+     * Safely deletes the supplied vocabulary row IDs in ONE Room transaction,
+     * applying the multi-article `sourceArticleIdsJson` pruning rule to matching flashcards.
+     * NEVER deletes any `readings` row, progress, or cookies.
+     */
+    suspend fun deleteVocabularyWordsSafely(
+        vocabIds: List<String>,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Int {
+        val distinctIds = vocabIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        if (distinctIds.isEmpty()) return 0
+        return database.withTransaction {
+            val vocabDao = database.vocabularyDao()
+            val targets = mutableListOf<VocabularyEntity>()
+            distinctIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                targets.addAll(vocabDao.getVocabularyByIdsOnce(chunk))
+            }
+            if (targets.isEmpty()) return@withTransaction 0
+            deleteVocabularyTargetsInTransaction(
+                targets = targets,
+                nowEpochMs = nowEpochMs
+            )
+        }
+    }
+
+    private suspend fun deleteVocabularyTargetsInTransaction(
+        targets: List<VocabularyEntity>,
+        nowEpochMs: Long
+    ): Int {
+        val vocabDao = database.vocabularyDao()
+        val targetIds = targets.map { it.id }.distinct()
+        val targetIdSet = targetIds.toSet()
+
+        // Group removed sourceReadingIds per normalized headword
+        val removedReadingIdsByKey = mutableMapOf<String, MutableSet<String>>()
+        val affectedReadingIds = mutableSetOf<String>()
+        for (vocab in targets) {
+            val key = FlashcardNormalizer.normalize(vocab.word)
+            if (key.isBlank()) continue
+            val rid = vocab.sourceReadingId?.trim().orEmpty()
+            val set = removedReadingIdsByKey.getOrPut(key) { mutableSetOf() }
+            if (rid.isNotEmpty()) {
+                set.add(rid)
+                affectedReadingIds.add(rid)
+            }
+        }
+
+        // Delete target vocabulary rows first so we can check whether any duplicate row
+        // for the same (readingId, normalizedKey) still remains.
+        targetIds.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+            vocabDao.deleteVocabularyByIds(chunk)
+        }
+
+        // Identify any (readingId -> set of still-present normalizedKeys) among affected articles
+        val remainingKeysByReadingId = mutableMapOf<String, Set<String>>()
+        for (rid in affectedReadingIds) {
+            val stillPresent = vocabDao.getVocabularyByReadingIdOnce(rid)
+                .asSequence()
+                .filter { it.id !in targetIdSet }
+                .map { FlashcardNormalizer.normalize(it.word) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            remainingKeysByReadingId[rid] = stillPresent
+        }
+
+        val flashcardIdsToDelete = mutableListOf<Long>()
+        for ((key, removedRids) in removedReadingIdsByKey) {
+            val entity = flashcardDao.getByNormalizedKey(key) ?: continue
+            val decodedArticleIds = decodeArticleIdsChecked(entity.sourceArticleIdsJson)
+            if (decodedArticleIds.parseFailed) {
+                continue
+            }
+
+            // Only strip readingIds that no longer have any saved vocab row for this word
+            val actuallyRemovedRids = removedRids.filter { rid ->
+                key !in remainingKeysByReadingId[rid].orEmpty()
+            }.toSet()
+
+            val remainingArticleIds = if (actuallyRemovedRids.isNotEmpty()) {
+                decodedArticleIds.items.filter { it.trim() !in actuallyRemovedRids }
+            } else {
+                decodedArticleIds.items
+            }
+
+            if (remainingArticleIds.isEmpty()) {
+                // Only delete if there wasn't an unlinked readingId keeping another row alive
+                if (removedRids.isEmpty() || actuallyRemovedRids.isNotEmpty() || decodedArticleIds.items.isEmpty()) {
+                    flashcardIdsToDelete.add(entity.id)
+                }
+            } else if (remainingArticleIds.size != decodedArticleIds.items.size) {
+                val decodedExamples = decodeExamplesChecked(entity.examplesJson)
+                val updatedExamplesJson = if (decodedExamples.parseFailed) {
+                    entity.examplesJson
+                } else {
+                    val filteredExamples = decodedExamples.items.filter { ex ->
+                        ex.articleId.trim().isEmpty() || ex.articleId.trim() !in actuallyRemovedRids
+                    }
+                    encodeExamples(filteredExamples)
+                }
+                flashcardDao.updateFlashcard(
+                    entity.copy(
+                        sourceArticleIdsJson = encodeArticleIds(remainingArticleIds),
+                        examplesJson = updatedExamplesJson,
+                        seenCount = remainingArticleIds.size.coerceAtLeast(1),
+                        updatedAtEpochMs = nowEpochMs
+                    )
+                )
+            }
+        }
+
+        if (flashcardIdsToDelete.isNotEmpty()) {
+            flashcardIdsToDelete.chunked(SQLITE_BIND_CHUNK_SIZE).forEach { chunk ->
+                flashcardDao.deleteFlashcardsByIds(chunk)
+            }
+        }
+        return targetIds.size
+    }
+
+    /**
      * Resets seeded cards back to due NEW state only when explicitly replaying an empty session.
      */
     suspend fun replayAllActiveCardsIfNoneDue(nowEpochMs: Long = System.currentTimeMillis()) {
@@ -930,6 +1101,7 @@ class FlashcardRepository(
 
     private companion object {
         const val TAG = "FlashcardRepository"
+        const val SQLITE_BIND_CHUNK_SIZE = 500
     }
 }
 

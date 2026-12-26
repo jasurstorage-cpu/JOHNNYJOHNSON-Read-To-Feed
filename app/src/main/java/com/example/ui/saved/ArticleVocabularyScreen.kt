@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,7 @@ import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.model.Vocabulary
 import com.example.domain.repository.VocabularyRepository
 import com.example.ui.theme.FestiveTopGarland
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.ReedButton
 import com.example.ui.theme.ReedDivider
 import com.example.ui.theme.ReedIcon
@@ -109,8 +111,13 @@ fun ArticleVocabularyScreen(
 
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
     var actionTargetVocab by remember { mutableStateOf<Vocabulary?>(null) }
+    var pendingDeleteVocab by remember { mutableStateOf<Vocabulary?>(null) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var pendingExportScope by remember { mutableStateOf<CsvExportScope?>(null) }
     var exportFeedback by remember { mutableStateOf<CsvExportFeedback?>(null) }
+    var lastExportedCount by remember { mutableStateOf(0) }
     val flashcardMap by viewModel.flashcardStatusByKey.collectAsStateWithLifecycle()
+    val appLanguage = LocalAppLanguage.current
 
     LaunchedEffect(readingId) {
         viewModel.resetVocabularyPagination(readingId)
@@ -128,19 +135,21 @@ fun ArticleVocabularyScreen(
     }
     val uiState by vocabFlow.collectAsStateWithLifecycle(initialValue = ArticleVocabularyUiState())
 
-    val csvHeaderTranslation = stringResource(R.string.csv_header_translation)
-    val csvHeaderKorean = stringResource(R.string.csv_header_korean)
-
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
+        val selectedScope = pendingExportScope ?: CsvExportScope.ALL
+        pendingExportScope = null
         if (uri != null) {
             scope.launch {
                 val result = runCatching {
-                    val allWords = viewModel.getAllVocabularyForExport(readingId)
-                    val csvContent = viewModel.buildAnkiCsvContent(
-                        words = allWords,
-                        headerColumns = listOf(csvHeaderTranslation, csvHeaderKorean)
+                    val words = viewModel.getWordsForExport(
+                        scope = selectedScope,
+                        articleReadingId = readingId
+                    )
+                    val csvContent = viewModel.buildAnkiCsvWithExamplesContent(
+                        words = words,
+                        headerColumns = CsvExporter.headerColumnsWithExamplesFor(appLanguage)
                     )
                     withContext(Dispatchers.IO) {
                         val outputStream = runCatching {
@@ -152,12 +161,14 @@ fun ArticleVocabularyScreen(
                             writer.flush()
                         }
                     }
-                    viewModel.markWordsExported(allWords)
+                    viewModel.markWordsExported(words)
+                    words.size
                 }
-                exportFeedback = if (result.isSuccess) {
-                    CsvExportFeedback.SUCCESS
-                } else {
-                    CsvExportFeedback.ERROR
+                result.onSuccess { count ->
+                    lastExportedCount = count
+                    exportFeedback = CsvExportFeedback.SUCCESS
+                }.onFailure {
+                    exportFeedback = CsvExportFeedback.ERROR
                 }
             }
         }
@@ -165,6 +176,8 @@ fun ArticleVocabularyScreen(
 
     BackHandler {
         when {
+            showExportSheet -> showExportSheet = false
+            pendingDeleteVocab != null -> pendingDeleteVocab = null
             actionTargetVocab != null -> actionTargetVocab = null
             editingVocab != null -> editingVocab = null
             else -> onBackClick()
@@ -231,19 +244,7 @@ fun ArticleVocabularyScreen(
                         .clickable(
                             enabled = exportEnabled,
                             role = Role.Button,
-                            onClick = {
-                                val safeName = displayTitle
-                                    .take(24)
-                                    .replace(Regex("[^a-zA-Z0-9а-яА-ЯёЁ가-힣_-]"), "_")
-                                    .trim('_')
-                                    .ifBlank { "vocab" }
-                                val launched = runCatching {
-                                    createDocumentLauncher.launch("topik_${safeName}_anki.csv")
-                                }
-                                if (launched.isFailure) {
-                                    exportFeedback = CsvExportFeedback.ERROR
-                                }
-                            }
+                            onClick = { showExportSheet = true }
                         )
                         .testTag("export_csv_btn")
                 ) {
@@ -297,7 +298,7 @@ fun ArticleVocabularyScreen(
                 ) {
                     ReedText(
                         text = if (feedback == CsvExportFeedback.SUCCESS) {
-                            stringResource(R.string.article_vocab_export_success)
+                            stringResource(R.string.saved_csv_exported_count, lastExportedCount)
                         } else {
                             stringResource(R.string.article_vocab_export_error)
                         },
@@ -363,12 +364,25 @@ fun ArticleVocabularyScreen(
 
         val currentActionTarget = actionTargetVocab
         if (currentActionTarget != null) {
+            val isTargetActive = flashcardMap[FlashcardNormalizer.normalize(currentActionTarget.word)]?.status == FlashcardStatus.ACTIVE
             WordFlashcardActionsModal(
                 vocab = currentActionTarget,
                 onDismiss = { actionTargetVocab = null },
-                onActivate = {
-                    viewModel.activateWord(currentActionTarget, displayTitle)
-                    actionTargetVocab = null
+                onActivate = if (isTargetActive) {
+                    null
+                } else {
+                    {
+                        viewModel.activateWord(currentActionTarget, displayTitle)
+                        actionTargetVocab = null
+                    }
+                },
+                onRemoveFromCards = if (isTargetActive) {
+                    {
+                        viewModel.removeWordFromCards(currentActionTarget)
+                        actionTargetVocab = null
+                    }
+                } else {
+                    null
                 },
                 onPrioritize = {
                     viewModel.prioritizeWord(currentActionTarget, displayTitle)
@@ -377,7 +391,50 @@ fun ArticleVocabularyScreen(
                 onArchive = {
                     viewModel.archiveWord(currentActionTarget, displayTitle)
                     actionTargetVocab = null
+                },
+                onDeleteWord = {
+                    pendingDeleteVocab = currentActionTarget
+                    actionTargetVocab = null
                 }
+            )
+        }
+
+        val deleteWordTarget = pendingDeleteVocab
+        if (deleteWordTarget != null) {
+            SafeDeleteWordsConfirmSheet(
+                title = stringResource(R.string.saved_safe_delete_single_title),
+                wordCount = 1,
+                onDismiss = { pendingDeleteVocab = null },
+                onConfirmDelete = {
+                    viewModel.deleteSingleWordSafely(deleteWordTarget)
+                    pendingDeleteVocab = null
+                }
+            )
+        }
+
+        if (showExportSheet) {
+            CsvExportBottomSheet(
+                totalAllCount = uiState.totalCount.coerceAtLeast(uiState.words.size),
+                activeCardsCount = uiState.activeCount,
+                filteredCount = null,
+                selectedCount = null,
+                onSelectScope = { scopeChoice ->
+                    showExportSheet = false
+                    pendingExportScope = scopeChoice
+                    val safeName = displayTitle
+                        .take(24)
+                        .replace(Regex("[^a-zA-Z0-9а-яА-ЯёЁ가-힣_-]"), "_")
+                        .trim('_')
+                        .ifBlank { "vocab" }
+                    val launched = runCatching {
+                        createDocumentLauncher.launch("topik_${safeName}_anki.csv")
+                    }
+                    if (launched.isFailure) {
+                        pendingExportScope = null
+                        exportFeedback = CsvExportFeedback.ERROR
+                    }
+                },
+                onDismiss = { showExportSheet = false }
             )
         }
     }
@@ -508,16 +565,21 @@ internal fun WordFlashcardStatusBadge(
                     if (ReedTheme.colors.isDark) Color(0xFF3E3830) else ReedTheme.colors.cardBorder
                 )
             ) {
-                ReedText(
-                    text = stringResource(R.string.saved_badge_in_cards),
-                    style = ReedTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = if (ReedTheme.colors.isDark) Color(0xFFDDD4C1) else creamInk,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    ReedText(
+                        text = stringResource(R.string.saved_badge_in_cards),
+                        style = ReedTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        color = if (ReedTheme.colors.isDark) Color(0xFFDDD4C1) else creamInk,
+                        maxLines = 1
+                    )
+                }
             }
         }
         if (showPriority) {
@@ -564,11 +626,15 @@ internal fun WordFlashcardActionsModal(
     vocab: Vocabulary,
     onDismiss: () -> Unit,
     onActivate: (() -> Unit)? = null,
+    onRemoveFromCards: (() -> Unit)? = null,
     onPrioritize: () -> Unit,
-    onArchive: () -> Unit
+    onArchive: () -> Unit,
+    onDeleteWord: (() -> Unit)? = null
 ) {
+    val isDark = ReedTheme.colors.isDark
     val creamFill = Color(0xFFDDD4C1)
     val creamInk = Color(0xFF141210)
+    val dangerAccent = if (isDark) Color(0xFFD9826C) else Color(0xFFA63D2F)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -580,10 +646,10 @@ internal fun WordFlashcardActionsModal(
     ) {
         ReedSurface(
             shape = RoundedCornerShape(20.dp),
-            color = if (ReedTheme.colors.isDark) Color(0xFF1C1A17) else ArticleVocabColors.Surface,
+            color = if (isDark) Color(0xFF1C1A17) else ArticleVocabColors.Surface,
             border = BorderStroke(
                 1.dp,
-                if (ReedTheme.colors.isDark) Color(0xFF2D2924) else ArticleVocabColors.CardBorder
+                if (isDark) Color(0xFF2D2924) else ArticleVocabColors.CardBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -626,10 +692,32 @@ internal fun WordFlashcardActionsModal(
                     }
                 }
 
+                if (onRemoveFromCards != null) {
+                    ReedSurface(
+                        onClick = onRemoveFromCards,
+                        shape = CircleShape,
+                        color = if (isDark) Color(0xFF141210) else ArticleVocabColors.Background,
+                        border = BorderStroke(1.dp, ArticleVocabColors.BorderStrong),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("word_action_remove_cards_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            ReedText(
+                                text = stringResource(R.string.saved_menu_remove_from_cards),
+                                style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = ArticleVocabColors.Accent,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 ReedSurface(
                     onClick = onPrioritize,
                     shape = CircleShape,
-                    color = if (ReedTheme.colors.isDark) Color(0xFF141210) else ArticleVocabColors.Background,
+                    color = if (isDark) Color(0xFF141210) else ArticleVocabColors.Background,
                     border = BorderStroke(1.dp, Color(0xFFC89D54).copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -663,6 +751,28 @@ internal fun WordFlashcardActionsModal(
                             color = ArticleVocabColors.SecondaryText,
                             maxLines = 1
                         )
+                    }
+                }
+
+                if (onDeleteWord != null) {
+                    ReedSurface(
+                        onClick = onDeleteWord,
+                        shape = CircleShape,
+                        color = if (isDark) Color(0xFF141210) else ArticleVocabColors.Background,
+                        border = BorderStroke(1.dp, dangerAccent.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("word_action_delete_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            ReedText(
+                                text = stringResource(R.string.saved_menu_delete_word),
+                                style = ReedTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = dangerAccent,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

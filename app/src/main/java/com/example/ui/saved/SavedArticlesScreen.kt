@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -80,9 +81,9 @@ import com.example.data.local.AppLanguage
 import com.example.data.repository.FlashcardBulkAction
 import com.example.domain.flashcards.FlashcardDomain
 import com.example.domain.flashcards.FlashcardNormalizer
+import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.model.Vocabulary
 import com.example.ui.common.DateFormatUtil
-import com.example.ui.common.DeleteArticleConfirmationDialog
 import com.example.ui.common.PinnedArticleBadge
 import com.example.ui.theme.BitterFontFamily
 import com.example.ui.theme.LocalAppLanguage
@@ -182,10 +183,16 @@ fun SavedArticlesScreen(
     var editingVocab by remember { mutableStateOf<Vocabulary?>(null) }
     var actionTarget by remember { mutableStateOf<Pair<Vocabulary, String>?>(null) }
     var pendingDeleteGroup by remember { mutableStateOf<ArticleVocabularyGroupUiModel?>(null) }
+    var pendingDeleteSingleWord by remember { mutableStateOf<Vocabulary?>(null) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var pendingExportScope by remember { mutableStateOf<CsvExportScope?>(null) }
     var exportFeedback by remember { mutableStateOf<SavedCsvFeedback?>(null) }
+    var lastExportedCount by remember { mutableStateOf(0) }
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedWordIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showUndoneToast by remember { mutableStateOf(false) }
+    val appLanguage = LocalAppLanguage.current
 
     val visibleWordIds by remember(uiState) {
         derivedStateOf {
@@ -235,19 +242,21 @@ fun SavedArticlesScreen(
         }
     }
 
-    val csvHeaderTranslation = stringResource(R.string.csv_header_translation)
-    val csvHeaderKorean = stringResource(R.string.csv_header_korean)
-
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
+        val selectedScope = pendingExportScope ?: CsvExportScope.ALL
+        pendingExportScope = null
         if (uri != null) {
             scope.launch {
                 val result = runCatching {
-                    val words = viewModel.getVisibleWordsForExport()
-                    val csvContent = viewModel.buildAnkiCsvContent(
+                    val words = viewModel.getWordsForExport(
+                        scope = selectedScope,
+                        selectedIds = selectedWordIds
+                    )
+                    val csvContent = viewModel.buildAnkiCsvWithExamplesContent(
                         words = words,
-                        headerColumns = listOf(csvHeaderTranslation, csvHeaderKorean)
+                        headerColumns = CsvExporter.headerColumnsWithExamplesFor(appLanguage)
                     )
                     withContext(Dispatchers.IO) {
                         val outputStream = runCatching {
@@ -260,11 +269,13 @@ fun SavedArticlesScreen(
                         }
                     }
                     viewModel.markWordsExported(words)
+                    words.size
                 }
-                exportFeedback = if (result.isSuccess) {
-                    SavedCsvFeedback.SUCCESS
-                } else {
-                    SavedCsvFeedback.ERROR
+                result.onSuccess { count ->
+                    lastExportedCount = count
+                    exportFeedback = SavedCsvFeedback.SUCCESS
+                }.onFailure {
+                    exportFeedback = SavedCsvFeedback.ERROR
                 }
             }
         }
@@ -272,6 +283,9 @@ fun SavedArticlesScreen(
 
     BackHandler {
         when {
+            showExportSheet -> showExportSheet = false
+            showBulkDeleteConfirm -> showBulkDeleteConfirm = false
+            pendingDeleteSingleWord != null -> pendingDeleteSingleWord = null
             actionTarget != null -> actionTarget = null
             editingVocab != null -> editingVocab = null
             pendingDeleteGroup != null -> pendingDeleteGroup = null
@@ -328,7 +342,39 @@ fun SavedArticlesScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val exportEnabled = uiState.totalSavedWordsCount > 0
                     if (isSelectionMode) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .reedMinTouchTarget()
+                                .clickable(
+                                    enabled = exportEnabled,
+                                    role = Role.Button,
+                                    onClick = { showExportSheet = true }
+                                )
+                                .testTag("saved_export_csv_btn")
+                        ) {
+                            ReedSurface(
+                                shape = CircleShape,
+                                color = if (exportEnabled) palette.card else palette.card.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (exportEnabled) palette.pillBorder else palette.cardBorder.copy(alpha = 0.5f)
+                                ),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    ReedIcon(
+                                        imageVector = ReedIcons.FileDownload,
+                                        contentDescription = stringResource(R.string.saved_export_all_csv_desc),
+                                        tint = if (exportEnabled) palette.textPrimary else palette.textSecondary.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -365,7 +411,6 @@ fun SavedArticlesScreen(
                             }
                         }
                     } else {
-                        val exportEnabled = uiState.visibleWordsCount > 0
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -373,14 +418,7 @@ fun SavedArticlesScreen(
                                 .clickable(
                                     enabled = exportEnabled,
                                     role = Role.Button,
-                                    onClick = {
-                                        val launched = runCatching {
-                                            createDocumentLauncher.launch("topik_saved_vocabulary_anki.csv")
-                                        }
-                                        if (launched.isFailure) {
-                                            exportFeedback = SavedCsvFeedback.ERROR
-                                        }
-                                    }
+                                    onClick = { showExportSheet = true }
                                 )
                                 .padding(end = 4.dp)
                                 .testTag("saved_export_csv_btn")
@@ -642,7 +680,7 @@ fun SavedArticlesScreen(
                 ) {
                     ReedText(
                         text = if (feedback == SavedCsvFeedback.SUCCESS) {
-                            stringResource(R.string.article_vocab_export_success)
+                            stringResource(R.string.saved_csv_exported_count, lastExportedCount)
                         } else {
                             stringResource(R.string.article_vocab_export_error)
                         },
@@ -991,6 +1029,37 @@ fun SavedArticlesScreen(
                                     .weight(1f)
                                     .testTag("saved_bulk_archive_btn")
                             )
+                            val dangerAlpha = if (hasSelection) 1f else 0.42f
+                            ReedIconButton(
+                                onClick = {
+                                    if (hasSelection) {
+                                        showBulkDeleteConfirm = true
+                                    }
+                                },
+                                enabled = hasSelection,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("saved_bulk_delete_btn")
+                            ) {
+                                ReedSurface(
+                                    shape = CircleShape,
+                                    color = palette.background.copy(alpha = dangerAlpha),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        (if (ReedTheme.colors.isDark) Color(0xFFD9826C) else Color(0xFFA63D2F)).copy(alpha = 0.45f * dangerAlpha)
+                                    ),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        ReedIcon(
+                                            imageVector = ReedIcons.DeleteOutline,
+                                            contentDescription = stringResource(R.string.saved_bulk_delete_desc),
+                                            tint = (if (ReedTheme.colors.isDark) Color(0xFFD9826C) else Color(0xFFA63D2F)).copy(alpha = dangerAlpha),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1016,11 +1085,17 @@ fun SavedArticlesScreen(
             } else {
                 deleteTarget.title
             }
-            DeleteArticleConfirmationDialog(
+            SafeDeleteArticleWordsSheet(
                 articleTitle = resolvedTitle,
+                wordCount = deleteTarget.allArticleWords.size,
+                addedCount = deleteTarget.addedCount,
                 onDismiss = { pendingDeleteGroup = null },
-                onConfirmDelete = { deleteLinkedWords ->
-                    viewModel.deleteArticle(deleteTarget.groupId, deleteLinkedWords)
+                onRemoveFromCards = {
+                    viewModel.removeArticleWordsFromCards(deleteTarget)
+                    pendingDeleteGroup = null
+                },
+                onDeleteWordsFromList = {
+                    viewModel.deleteArticleWordsSafely(deleteTarget)
                     pendingDeleteGroup = null
                 }
             )
@@ -1028,12 +1103,25 @@ fun SavedArticlesScreen(
 
         val currentAction = actionTarget
         if (currentAction != null) {
+            val isTargetActive = flashcardMap[FlashcardNormalizer.normalize(currentAction.first.word)]?.status == FlashcardStatus.ACTIVE
             WordFlashcardActionsModal(
                 vocab = currentAction.first,
                 onDismiss = { actionTarget = null },
-                onActivate = {
-                    viewModel.activateWord(currentAction.first, currentAction.second)
-                    actionTarget = null
+                onActivate = if (isTargetActive) {
+                    null
+                } else {
+                    {
+                        viewModel.activateWord(currentAction.first, currentAction.second)
+                        actionTarget = null
+                    }
+                },
+                onRemoveFromCards = if (isTargetActive) {
+                    {
+                        viewModel.removeWordFromCards(currentAction.first)
+                        actionTarget = null
+                    }
+                } else {
+                    null
                 },
                 onPrioritize = {
                     viewModel.prioritizeWord(currentAction.first, currentAction.second)
@@ -1042,7 +1130,71 @@ fun SavedArticlesScreen(
                 onArchive = {
                     viewModel.archiveWord(currentAction.first, currentAction.second)
                     actionTarget = null
+                },
+                onDeleteWord = {
+                    pendingDeleteSingleWord = currentAction.first
+                    actionTarget = null
                 }
+            )
+        }
+
+        val deleteWordTarget = pendingDeleteSingleWord
+        if (deleteWordTarget != null) {
+            SafeDeleteWordsConfirmSheet(
+                title = stringResource(R.string.saved_safe_delete_single_title),
+                wordCount = 1,
+                onDismiss = { pendingDeleteSingleWord = null },
+                onConfirmDelete = {
+                    viewModel.deleteSingleWordSafely(deleteWordTarget)
+                    pendingDeleteSingleWord = null
+                }
+            )
+        }
+
+        if (showBulkDeleteConfirm) {
+            SafeDeleteWordsConfirmSheet(
+                title = stringResource(R.string.saved_safe_delete_bulk_title),
+                wordCount = selectedWordIds.size,
+                onDismiss = { showBulkDeleteConfirm = false },
+                onConfirmDelete = {
+                    val idsToDelete = selectedWordIds
+                    showBulkDeleteConfirm = false
+                    exitSelectionMode()
+                    viewModel.deleteSelectedWordsSafely(idsToDelete)
+                }
+            )
+        }
+
+        if (showExportSheet) {
+            val filteredOptionCount = if (uiState.hasActiveFilterOrSearch &&
+                uiState.visibleWordsCount != uiState.totalSavedWordsCount
+            ) {
+                uiState.visibleWordsCount
+            } else {
+                null
+            }
+            val selectedOptionCount = if (isSelectionMode && selectedWordIds.isNotEmpty()) {
+                selectedWordIds.size
+            } else {
+                null
+            }
+            CsvExportBottomSheet(
+                totalAllCount = uiState.totalSavedWordsCount,
+                activeCardsCount = uiState.activeCardsCount,
+                filteredCount = filteredOptionCount,
+                selectedCount = selectedOptionCount,
+                onSelectScope = { scopeChoice ->
+                    showExportSheet = false
+                    pendingExportScope = scopeChoice
+                    val launched = runCatching {
+                        createDocumentLauncher.launch("topik_saved_vocabulary_anki.csv")
+                    }
+                    if (launched.isFailure) {
+                        pendingExportScope = null
+                        exportFeedback = SavedCsvFeedback.ERROR
+                    }
+                },
+                onDismiss = { showExportSheet = false }
             )
         }
     }
@@ -1173,6 +1325,9 @@ private fun SavedArticleGroupHeaderCard(
         if (group.isUnlinkedGeneral) null else DateFormatUtil.formatEditorialDate(group.createdAt, locale)
     }
 
+    val allAdded = group.totalNonArchivedCount > 0 && group.addedCount == group.totalNonArchivedCount
+    val partiallyAdded = group.addedCount in 1 until group.totalNonArchivedCount
+
     ReedSurface(
         onClick = onOpenArticle,
         shape = RoundedCornerShape(20.dp),
@@ -1184,6 +1339,7 @@ private fun SavedArticleGroupHeaderCard(
         pressScale = 0.99f,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (allAdded) 0.72f else 1f }
             .testTag("saved_article_card_${group.groupId}")
     ) {
         Column(
@@ -1191,7 +1347,7 @@ private fun SavedArticleGroupHeaderCard(
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
         ) {
-            // Top micro-row: "58 слов · 3급" + pin badge + date
+            // Top micro-row: "58 слов · 3급" + progress + pin badge + date
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1225,6 +1381,24 @@ private fun SavedArticleGroupHeaderCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (partiallyAdded) {
+                        ReedText(
+                            text = stringResource(
+                                R.string.saved_article_added_progress,
+                                group.addedCount,
+                                group.totalNonArchivedCount
+                            ),
+                            style = ReedTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = palette.mutedGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("saved_article_progress_${group.groupId}")
+                        )
+                    }
                     if (group.isPinned) {
                         PinnedArticleBadge(
                             testTag = "saved_pinned_badge_${group.groupId}"
@@ -1257,7 +1431,7 @@ private fun SavedArticleGroupHeaderCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Inline compact pills: "Выбрать" | "Все в карточки" + pin/delete/expand controls
+            // Inline compact pills: "Выбрать" | ("Все в карточки" / "Добавить остальные" / "Добавлено ✓") + pin/delete/expand
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1275,13 +1449,60 @@ private fun SavedArticleGroupHeaderCard(
                         onClick = onSelectArticleWords,
                         modifier = Modifier.testTag("saved_article_select_btn_${group.groupId}")
                     )
-                    InlineArticlePill(
-                        label = stringResource(R.string.saved_article_add_all_to_cards),
-                        palette = palette,
-                        isPrimary = true,
-                        onClick = onAddAllToCards,
-                        modifier = Modifier.testTag("saved_article_add_all_btn_${group.groupId}")
-                    )
+                    when {
+                        allAdded -> {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .reedMinTouchTarget()
+                                    .testTag("saved_article_all_added_pill_${group.groupId}")
+                            ) {
+                                ReedSurface(
+                                    shape = CircleShape,
+                                    color = if (ReedTheme.colors.isDark) Color(0xFF26221C) else palette.creamFill.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, palette.cardBorder),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 12.dp)
+                                    ) {
+                                        BasicText(
+                                            text = stringResource(R.string.saved_article_all_added),
+                                            style = ReedTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (ReedTheme.colors.isDark) palette.creamFill else palette.creamInk,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        partiallyAdded -> {
+                            InlineArticlePill(
+                                label = stringResource(R.string.saved_article_add_remaining),
+                                palette = palette,
+                                isPrimary = true,
+                                onClick = onAddAllToCards,
+                                modifier = Modifier.testTag("saved_article_add_all_btn_${group.groupId}")
+                            )
+                        }
+                        group.totalNonArchivedCount > 0 -> {
+                            InlineArticlePill(
+                                label = stringResource(R.string.saved_article_add_all_to_cards),
+                                palette = palette,
+                                isPrimary = true,
+                                onClick = onAddAllToCards,
+                                modifier = Modifier.testTag("saved_article_add_all_btn_${group.groupId}")
+                            )
+                        }
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1316,7 +1537,7 @@ private fun SavedArticleGroupHeaderCard(
                         ) {
                             ReedIcon(
                                 imageVector = ReedIcons.DeleteOutline,
-                                contentDescription = stringResource(R.string.action_delete_article),
+                                contentDescription = stringResource(R.string.saved_remove_article_words_desc),
                                 tint = palette.textSecondary,
                                 modifier = Modifier.size(17.dp)
                             )

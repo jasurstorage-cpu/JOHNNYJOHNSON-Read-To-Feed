@@ -100,6 +100,7 @@ sealed interface HomeUiState {
         val newYearEvent: HomeNewYearEventUiState = HomeNewYearEventUiState(),
         val unreadQueueCount: Int = 0,
         val nextQueuedReading: ReadingSummary? = null,
+        val queuedReadings: List<ReadingSummary> = emptyList(),
         val hasMore: Boolean = false,
         val isGenerating: Boolean = false
     ) : HomeUiState
@@ -237,11 +238,12 @@ class HomeViewModel(
 
     private val offlineQueueFlow: Flow<OfflineQueueOverlay> = combine(
         readingRepository.getUnreadQueuedCountFlow().distinctUntilChanged(),
-        readingRepository.getUnreadQueuedReadings(limit = 1).distinctUntilChanged()
-    ) { count, nextList ->
+        readingRepository.getUnreadQueuedReadings().distinctUntilChanged()
+    ) { count, queuedList ->
         OfflineQueueOverlay(
             count = count.coerceAtLeast(0),
-            nextReading = nextList.firstOrNull()
+            nextReading = queuedList.firstOrNull(),
+            queuedReadings = queuedList
         )
     }.distinctUntilChanged()
 
@@ -328,6 +330,7 @@ class HomeViewModel(
             newYearEvent = adminOverlay.newYearEvent,
             unreadQueueCount = queueOverlay.count,
             nextQueuedReading = queueOverlay.nextReading,
+            queuedReadings = queueOverlay.queuedReadings,
             hasMore = currentSelectedDate == null && readings.size < totalCount,
             isGenerating = generating
         )
@@ -493,7 +496,8 @@ class HomeViewModel(
 
     private data class OfflineQueueOverlay(
         val count: Int = 0,
-        val nextReading: ReadingSummary? = null
+        val nextReading: ReadingSummary? = null,
+        val queuedReadings: List<ReadingSummary> = emptyList()
     )
 
     private data class Quadruple<A, B, C, D>(

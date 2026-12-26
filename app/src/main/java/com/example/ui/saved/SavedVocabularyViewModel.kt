@@ -51,6 +51,13 @@ enum class SavedArticleFilter {
     IN_CARDS
 }
 
+enum class CsvExportScope {
+    ALL,
+    ACTIVE_CARDS,
+    FILTERED,
+    SELECTED
+}
+
 @Immutable
 data class SavedBulkBannerState(
     val action: FlashcardBulkAction,
@@ -69,7 +76,10 @@ data class ArticleVocabularyGroupUiModel(
     val isUnlinkedGeneral: Boolean,
     val words: List<Vocabulary>,
     val wordCount: Int,
-    val isExpanded: Boolean
+    val isExpanded: Boolean,
+    val allArticleWords: List<Vocabulary> = words,
+    val totalNonArchivedCount: Int = words.size,
+    val addedCount: Int = 0
 )
 
 @Immutable
@@ -88,9 +98,13 @@ data class SavedVocabularyScreenUiState(
     val groups: List<ArticleVocabularyGroupUiModel> = emptyList(),
     val allWordRows: List<SavedVocabularyWordRowUiModel> = emptyList(),
     val totalSavedWordsCount: Int = 0,
+    val activeCardsCount: Int = 0,
     val visibleWordsCount: Int = 0,
     val isLoading: Boolean = true
-)
+) {
+    val hasActiveFilterOrSearch: Boolean
+        get() = filter != SavedArticleFilter.ALL || searchQuery.isNotBlank()
+}
 
 @Immutable
 data class SavedArticlesUiState(
@@ -103,6 +117,7 @@ data class SavedArticlesUiState(
 data class ArticleVocabularyUiState(
     val words: List<Vocabulary> = emptyList(),
     val totalCount: Int = 0,
+    val activeCount: Int = 0,
     val hasMore: Boolean = false,
     val isLoading: Boolean = true
 )
@@ -223,6 +238,13 @@ class SavedVocabularyViewModel(
                 return@mapNotNull null
             }
 
+            val nonArchivedGroupWords = groupWords.filter { vocab ->
+                flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status != FlashcardStatus.ARCHIVED
+            }
+            val addedCount = nonArchivedGroupWords.count { vocab ->
+                flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status == FlashcardStatus.ACTIVE
+            }
+
             ArticleVocabularyGroupUiModel(
                 groupId = groupId,
                 title = reading?.title.orEmpty(),
@@ -232,7 +254,10 @@ class SavedVocabularyViewModel(
                 isUnlinkedGeneral = isUnlinked,
                 words = matchingWords,
                 wordCount = matchingWords.size,
-                isExpanded = isSearching || inputs.expandedGroupIds.contains(groupId)
+                isExpanded = isSearching || inputs.expandedGroupIds.contains(groupId),
+                allArticleWords = groupWords,
+                totalNonArchivedCount = nonArchivedGroupWords.size,
+                addedCount = addedCount
             )
         }.sortedWith(
             compareBy<ArticleVocabularyGroupUiModel>(
@@ -265,6 +290,10 @@ class SavedVocabularyViewModel(
             )
         }
 
+        val activeCardsCount = allVocabulary.count { vocab ->
+            flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status == FlashcardStatus.ACTIVE
+        }
+
         val visibleWordsCount = when (inputs.viewMode) {
             SavedVocabViewMode.BY_ARTICLE -> groups.sumOf { it.wordCount }
             SavedVocabViewMode.ALL_WORDS -> allWordRows.size
@@ -277,6 +306,7 @@ class SavedVocabularyViewModel(
             groups = groups,
             allWordRows = allWordRows,
             totalSavedWordsCount = allVocabulary.size,
+            activeCardsCount = activeCardsCount,
             visibleWordsCount = visibleWordsCount,
             isLoading = false
         )
@@ -328,6 +358,41 @@ class SavedVocabularyViewModel(
         }
     }
 
+    suspend fun getWordsForExport(
+        scope: CsvExportScope,
+        selectedIds: Set<String> = emptySet(),
+        articleReadingId: String? = null
+    ): List<Vocabulary> = withContext(Dispatchers.IO) {
+        val allWords = if (!articleReadingId.isNullOrBlank()) {
+            vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = articleReadingId)).first()
+        } else {
+            vocabularyRepository.getVocabulary().first()
+        }
+        val statusMap = flashcardStatusByKey.value
+        when (scope) {
+            CsvExportScope.ALL -> allWords
+            CsvExportScope.ACTIVE_CARDS -> allWords.filter { vocab ->
+                statusMap[FlashcardNormalizer.normalize(vocab.word)]?.status == FlashcardStatus.ACTIVE
+            }
+            CsvExportScope.FILTERED -> if (!articleReadingId.isNullOrBlank()) {
+                allWords
+            } else {
+                getVisibleWordsForExport()
+            }
+            CsvExportScope.SELECTED -> allWords.filter { it.id in selectedIds }
+        }
+    }
+
+    fun buildAnkiCsvWithExamplesContent(
+        words: List<Vocabulary>,
+        delimiter: Char = CsvExporter.DEFAULT_DELIMITER,
+        headerColumns: List<String> = CsvExporter.HEADER_COLUMNS_WITH_EXAMPLES_EN
+    ): String = CsvExporter.formatVocabularyWithExamplesCsv(
+        words = words,
+        delimiter = delimiter,
+        headerColumns = headerColumns
+    )
+
     fun loadNextArticlesPage() {
         articlesPageLimit.update { current -> current + ARTICLES_PAGE_SIZE }
     }
@@ -349,11 +414,17 @@ class SavedVocabularyViewModel(
             vocabPageLimitFor(readingId).flatMapLatest { limit ->
                 vocabularyRepository.getVocabularyForReading(readingId, limit)
             },
-            vocabularyRepository.getVocabularyCountForReading(readingId)
-        ) { words, totalCount ->
+            vocabularyRepository.getVocabularyCountForReading(readingId),
+            vocabularyRepository.getVocabulary(VocabularyFilter(sourceReadingId = readingId)),
+            flashcardStatusByKey
+        ) { words, totalCount, allArticleWords, flashcardsByKey ->
+            val activeCount = allArticleWords.count { vocab ->
+                flashcardsByKey[FlashcardNormalizer.normalize(vocab.word)]?.status == FlashcardStatus.ACTIVE
+            }
             ArticleVocabularyUiState(
                 words = words,
                 totalCount = totalCount,
+                activeCount = activeCount,
                 hasMore = words.size < totalCount,
                 isLoading = false
             )
@@ -497,8 +568,9 @@ class SavedVocabularyViewModel(
     fun activateAllInArticle(group: ArticleVocabularyGroupUiModel) {
         val repo = flashcardRepository ?: return
         val statusMap = flashcardStatusByKey.value
-        val candidates = group.words.filter { vocab ->
-            statusMap[FlashcardNormalizer.normalize(vocab.word)]?.status != FlashcardStatus.ARCHIVED
+        val candidates = group.allArticleWords.filter { vocab ->
+            val status = statusMap[FlashcardNormalizer.normalize(vocab.word)]?.status
+            status != FlashcardStatus.ARCHIVED && status != FlashcardStatus.ACTIVE
         }
         if (candidates.isEmpty()) return
         val inputs = candidates.map { vocab ->
@@ -519,6 +591,66 @@ class SavedVocabularyViewModel(
                     count = snapshot.updatedCount,
                     snapshot = snapshot
                 )
+            }
+        }
+    }
+
+    fun removeArticleWordsFromCards(group: ArticleVocabularyGroupUiModel) {
+        val repo = flashcardRepository ?: return
+        val headwords = group.allArticleWords.map { it.word }
+        if (headwords.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.removeWordsFromCards(headwords)
+        }
+    }
+
+    fun removeWordFromCards(vocab: Vocabulary) {
+        val repo = flashcardRepository ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.removeWordsFromCards(listOf(vocab.word))
+        }
+    }
+
+    /**
+     * Safely deletes vocabulary rows for [group] inside ONE Room transaction,
+     * pruning `sourceArticleIdsJson` on matching flashcards and NEVER deleting
+     * the reading article, progress, or cookies.
+     */
+    fun deleteArticleWordsSafely(group: ArticleVocabularyGroupUiModel) {
+        val repo = flashcardRepository
+        viewModelScope.launch(Dispatchers.IO) {
+            if (repo != null) {
+                if (group.isUnlinkedGeneral) {
+                    repo.deleteVocabularyWordsSafely(group.allArticleWords.map { it.id })
+                } else {
+                    repo.deleteArticleWordsSafely(group.groupId)
+                }
+            } else {
+                group.allArticleWords.forEach { vocabularyRepository.deleteVocabulary(it.id) }
+            }
+        }
+    }
+
+    fun deleteSingleWordSafely(vocab: Vocabulary) {
+        val repo = flashcardRepository
+        viewModelScope.launch(Dispatchers.IO) {
+            if (repo != null) {
+                repo.deleteVocabularyWordsSafely(listOf(vocab.id))
+            } else {
+                vocabularyRepository.deleteVocabulary(vocab.id)
+            }
+        }
+    }
+
+    fun deleteSelectedWordsSafely(selectedIds: Set<String>) {
+        if (selectedIds.isEmpty()) return
+        val repo = flashcardRepository
+        val idList = selectedIds.toList()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (repo != null) {
+                repo.deleteVocabularyWordsSafely(idList)
+            } else {
+                idList.forEach { vocabularyRepository.deleteVocabulary(it) }
             }
         }
     }
