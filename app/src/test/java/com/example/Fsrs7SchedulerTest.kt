@@ -11,6 +11,7 @@ import com.example.domain.flashcards.FlashcardRating
 import com.example.domain.flashcards.FlashcardStatus
 import com.example.domain.flashcards.Fsrs7Math
 import com.example.domain.flashcards.Fsrs7Scheduler
+import com.example.domain.flashcards.StubFlashcardScheduler
 import com.example.ui.common.LocalDayUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,11 +84,10 @@ class Fsrs7SchedulerTest {
     @Test
     fun applyFuzz_respectsBoundsSmallIntervalsNegativeHashesAndCap() {
         assertEquals(1, Fsrs7Math.applyFuzz(baseDays = 1, cardId = 42L, reps = 3))
-        assertEquals(2, Fsrs7Math.applyFuzz(baseDays = 2, cardId = 42L, reps = 3))
         assertEquals(1, Fsrs7Math.applyFuzz(baseDays = 0, cardId = 42L, reps = 3))
         assertEquals(1, Fsrs7Math.applyFuzz(baseDays = -5, cardId = 42L, reps = 3))
 
-        val testBases = listOf(3, 4, 10, 20, 100, 365, 3650, 5000)
+        val testBases = listOf(2, 3, 4, 10, 20, 100, 365, 3650, 5000)
         val testSeeds = listOf(
             -9_999_999L to 0,
             Long.MIN_VALUE to 7,
@@ -100,7 +100,7 @@ class Fsrs7SchedulerTest {
             val expectedSpread = kotlin.math.max(1, (clampedBase * 0.05).roundToInt())
             for ((cardId, reps) in testSeeds) {
                 val fuzzed = Fsrs7Math.applyFuzz(baseDays = base, cardId = cardId, reps = reps)
-                assertTrue("Fuzzed $fuzzed must be in [1, ${Fsrs7Math.MAX_INTERVAL_DAYS}]", fuzzed in 1..Fsrs7Math.MAX_INTERVAL_DAYS)
+                assertTrue("Fuzzed $fuzzed must be in [2, ${Fsrs7Math.MAX_INTERVAL_DAYS}]", fuzzed in 2..Fsrs7Math.MAX_INTERVAL_DAYS)
                 val delta = fuzzed - clampedBase
                 assertTrue(
                     "base=$base cardId=$cardId reps=$reps gave delta=$delta exceeding ±$expectedSpread",
@@ -112,6 +112,11 @@ class Fsrs7SchedulerTest {
         val first = Fsrs7Math.applyFuzz(100, cardId = 77L, reps = 5)
         val second = Fsrs7Math.applyFuzz(100, cardId = 77L, reps = 5)
         assertEquals(first, second)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun schedulerInit_rejectsWrongWeightsSize() {
+        Fsrs7Scheduler(weights = DoubleArray(33))
     }
 
     @Test
@@ -145,13 +150,15 @@ class Fsrs7SchedulerTest {
             assertEquals("cardId=$cardId EASY label mismatch", Fsrs7Math.formatInterval(easyDays, false, AppLanguage.ENGLISH), labels.easy)
             assertTrue("cardId=$cardId monotonicity hard<=good failed", hardDays <= goodDays)
             assertTrue("cardId=$cardId monotonicity good<=easy failed", goodDays <= easyDays)
+            assertTrue("cardId=$cardId exceeds MAX_INTERVAL_DAYS", easyDays <= Fsrs7Math.MAX_INTERVAL_DAYS)
         }
     }
 
     @Test
     fun queueBuilder_appendsLearnAheadWithin20MinAndExcludesLaterCards() {
         val now = 1_700_000_000_000L
-        val dueRelearn = sampleCard(id = 1L, cardState = FlashcardCardState.RELEARNING, dueEpochMs = now - 60_000L)
+        val overdueLearning = sampleCard(id = 1L, cardState = FlashcardCardState.LEARNING, dueEpochMs = now - 120_000L)
+        val dueRelearn = sampleCard(id = 7L, cardState = FlashcardCardState.RELEARNING, dueEpochMs = now - 60_000L)
         val dueReview = sampleCard(
             id = 2L,
             cardState = FlashcardCardState.REVIEW,
@@ -162,10 +169,10 @@ class Fsrs7SchedulerTest {
             dueEpochMs = now
         )
         val newCard = sampleCard(id = 3L, cardState = FlashcardCardState.NEW)
-        val aheadIn8Min = sampleCard(
+        val aheadIn10Min = sampleCard(
             id = 4L,
             cardState = FlashcardCardState.RELEARNING,
-            dueEpochMs = now + 8L * 60L * 1000L
+            dueEpochMs = now + 10L * 60L * 1000L
         )
         val aheadIn2Min = sampleCard(
             id = 5L,
@@ -179,7 +186,7 @@ class Fsrs7SchedulerTest {
         )
 
         val queue = FlashcardQueueBuilder.build(
-            activeCards = listOf(excludedIn25Min, aheadIn8Min, newCard, dueReview, aheadIn2Min, dueRelearn),
+            activeCards = listOf(excludedIn25Min, aheadIn10Min, dueRelearn, newCard, dueReview, aheadIn2Min, overdueLearning),
             nowEpochMs = now,
             dailyNewLimit = 10,
             todayBonus = 0,
@@ -188,9 +195,106 @@ class Fsrs7SchedulerTest {
         )
 
         val ids = queue.sessionCards.map { it.id }
-        assertEquals(listOf(1L, 2L, 3L, 5L, 4L), ids)
+        assertEquals(listOf(1L, 7L, 2L, 3L, 5L, 4L), ids)
         assertEquals(ids.size, ids.toSet().size)
         assertFalse(6L in ids)
+    }
+
+    @Test
+    fun queueBuilder_priorityBoostSortsAheadInReviewAndNewBuckets() {
+        val now = 1_700_000_000_000L
+        val fragileNormalReview = sampleCard(
+            id = 101L,
+            cardState = FlashcardCardState.REVIEW,
+            stabilityLong = 3.0,
+            stabilityShort = 2.0,
+            difficulty = 7.0,
+            lastReviewEpochMs = now - 30L * oneDayMs,
+            dueEpochMs = now - 25L * oneDayMs,
+            priorityBoost = 0
+        )
+        val boostedReview = sampleCard(
+            id = 102L,
+            cardState = FlashcardCardState.REVIEW,
+            stabilityLong = 40.0,
+            stabilityShort = 30.0,
+            difficulty = 3.0,
+            lastReviewEpochMs = now - 5L * oneDayMs,
+            dueEpochMs = now,
+            priorityBoost = 1
+        )
+        val multiArticleNormalNew = sampleCard(
+            id = 103L,
+            cardState = FlashcardCardState.NEW,
+            sourceArticleIds = listOf("a1", "a2", "a3"),
+            createdAtEpochMs = now,
+            priorityBoost = 0
+        )
+        val boostedSingleArticleNew = sampleCard(
+            id = 104L,
+            cardState = FlashcardCardState.NEW,
+            sourceArticleIds = listOf("a1"),
+            createdAtEpochMs = now - 10_000L,
+            priorityBoost = 1
+        )
+
+        val queue = FlashcardQueueBuilder.build(
+            activeCards = listOf(fragileNormalReview, multiArticleNormalNew, boostedReview, boostedSingleArticleNew),
+            nowEpochMs = now,
+            dailyNewLimit = 10,
+            todayBonus = 0,
+            newReviewedToday = 0,
+            scheduler = scheduler
+        )
+
+        assertEquals(listOf(102L, 101L, 104L, 103L), queue.sessionCards.map { it.id })
+    }
+
+    @Test
+    fun againRating_incrementsLapsesOnlyFromReview_andFlagsLeechAtSix() {
+        val now = 1_700_000_000_000L
+        val stub = StubFlashcardScheduler()
+
+        val newCard = sampleCard(id = 200L, cardState = FlashcardCardState.NEW, lapses = 0)
+        val fromNew = scheduler.schedule(newCard, FlashcardRating.AGAIN, now, 0.85)
+        assertEquals(FlashcardCardState.LEARNING, fromNew.nextState)
+        assertEquals(0, fromNew.nextLapses)
+        assertFalse(fromNew.nextIsLeech)
+        assertEquals(0, stub.schedule(newCard, FlashcardRating.AGAIN, now, 0.85).nextLapses)
+
+        val learningCard = sampleCard(
+            id = 201L,
+            cardState = FlashcardCardState.LEARNING,
+            stabilityLong = 0.5,
+            stabilityShort = 0.4,
+            difficulty = 6.0,
+            lapses = 0,
+            lastReviewEpochMs = now - 600_000L,
+            dueEpochMs = now
+        )
+        val fromLearning = scheduler.schedule(learningCard, FlashcardRating.AGAIN, now, 0.85)
+        assertEquals(0, fromLearning.nextLapses)
+        assertEquals(0, stub.schedule(learningCard, FlashcardRating.AGAIN, now, 0.85).nextLapses)
+
+        val relearningCard = learningCard.copy(
+            id = 202L,
+            cardState = FlashcardCardState.RELEARNING,
+            lapses = 5
+        )
+        val fromRelearning = scheduler.schedule(relearningCard, FlashcardRating.AGAIN, now, 0.85)
+        assertEquals(5, fromRelearning.nextLapses)
+        assertFalse(fromRelearning.nextIsLeech)
+        assertEquals(5, stub.schedule(relearningCard, FlashcardRating.AGAIN, now, 0.85).nextLapses)
+
+        val reviewCard = relearningCard.copy(
+            id = 203L,
+            cardState = FlashcardCardState.REVIEW,
+            lapses = 5
+        )
+        val fromReview = scheduler.schedule(reviewCard, FlashcardRating.AGAIN, now, 0.85)
+        assertEquals(6, fromReview.nextLapses)
+        assertTrue(fromReview.nextIsLeech)
+        assertEquals(6, stub.schedule(reviewCard, FlashcardRating.AGAIN, now, 0.85).nextLapses)
     }
 
     @Test
@@ -368,7 +472,8 @@ class Fsrs7SchedulerTest {
                 isLeech = out.nextIsLeech
             )
         }
-        assertTrue("10 lapses must flag leech", state.isLeech)
+        assertEquals(1, state.lapses)
+        assertFalse(state.isLeech)
         assertTrue("Repeated AGAIN should saturate near S_MIN", state.stabilityShort == Fsrs7Math.S_MIN || state.stabilityShort < 0.05)
     }
 
@@ -658,7 +763,8 @@ class Fsrs7SchedulerTest {
         lastReviewEpochMs: Long? = null,
         dueEpochMs: Long = 0L,
         sourceArticleIds: List<String> = listOf("art_1"),
-        createdAtEpochMs: Long = 1_699_000_000_000L
+        createdAtEpochMs: Long = 1_699_000_000_000L,
+        priorityBoost: Int = 0
     ): FlashcardDomain = FlashcardDomain(
         id = id,
         headword = "기여하다",
@@ -676,7 +782,7 @@ class Fsrs7SchedulerTest {
         isLeech = isLeech,
         createdAtEpochMs = createdAtEpochMs,
         updatedAtEpochMs = createdAtEpochMs,
-        priorityBoost = 0,
+        priorityBoost = priorityBoost,
         cardState = cardState,
         stabilityLong = stabilityLong,
         stabilityShort = stabilityShort,

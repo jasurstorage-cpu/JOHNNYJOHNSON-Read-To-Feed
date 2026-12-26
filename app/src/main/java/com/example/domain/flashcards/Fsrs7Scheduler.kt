@@ -20,6 +20,7 @@ object Fsrs7Math {
     const val DEFAULT_RETENTION = 0.85
     const val HIGH_RETENTION = 0.90
     const val MAX_INTERVAL_DAYS = 3650
+    const val LEARN_AHEAD_MS = 20L * 60L * 1000L
     const val TEN_MINUTES_MS = 10L * 60L * 1000L
     const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
@@ -186,18 +187,18 @@ object Fsrs7Math {
     }
 
     /**
-     * Anki-style deterministic fuzz (±5%, minimum ±1 day) for intervals >= 3 days,
+     * Anki-style deterministic fuzz (±5%, minimum ±1 day) for non-intraday intervals >= 2 days,
      * seeded with cardId and current reps so previews always match scheduled due dates.
      */
     fun applyFuzz(baseDays: Int, cardId: Long, reps: Int): Int {
         val clamped = baseDays.coerceIn(1, MAX_INTERVAL_DAYS)
-        if (clamped < 3) return clamped
-        val spread = max(1, (clamped * 0.05).roundToInt())
-        val range = spread.toLong() * 2L + 1L
-        val raw = (cardId * 31L + reps.toLong()) * 1103515245L + 12345L
-        val bucket = (((raw ushr 16) % range) + range) % range
-        val delta = (bucket - spread.toLong()).toInt()
-        return (clamped + delta).coerceIn(1, MAX_INTERVAL_DAYS)
+        if (clamped < 2) return clamped
+        val seed = cardId * 31L + reps.toLong() * 997L + 17L
+        val hash = seed xor (seed ushr 16)
+        val fuzzSpan = max(1, (clamped * 0.05).roundToInt())
+        val mod = fuzzSpan * 2 + 1
+        val offset = (((hash % mod) + mod) % mod).toInt() - fuzzSpan
+        return (clamped + offset).coerceIn(2, MAX_INTERVAL_DAYS)
     }
 
     /**
@@ -238,17 +239,15 @@ object Fsrs7Math {
             val difficulty = dInitRaw(g, w).coerceIn(D_MIN, D_MAX)
 
             if (rating == FlashcardRating.AGAIN) {
-                val nextLapses = state.lapses + 1
-                val nextIsLeech = state.isLeech || nextLapses >= LEECH_THRESHOLD
                 return StepOutput(
                     nextState = FlashcardCardState.LEARNING,
                     nextStabilityLong = sLong,
                     nextStabilityShort = min(sShort, 0.8 * sLong).coerceAtLeast(S_MIN),
                     nextDifficulty = difficulty,
                     nextReps = nextReps,
-                    nextLapses = nextLapses,
+                    nextLapses = state.lapses,
                     nextIntervalDays = 0,
-                    nextIsLeech = nextIsLeech,
+                    nextIsLeech = state.isLeech,
                     isIntradayRequeue = true
                 )
             }
@@ -287,8 +286,13 @@ object Fsrs7Math {
                 sFail(15, currentShort, rShort, w),
                 min(currentShort, 0.8 * sLongFail)
             ).coerceAtLeast(S_MIN)
-            val nextLapses = state.lapses + 1
-            val nextIsLeech = state.isLeech || nextLapses >= LEECH_THRESHOLD
+            val isReviewLapse = state.cardState == FlashcardCardState.REVIEW
+            val nextLapses = if (isReviewLapse) state.lapses + 1 else state.lapses
+            val nextIsLeech = if (isReviewLapse) {
+                state.isLeech || nextLapses >= LEECH_THRESHOLD
+            } else {
+                state.isLeech
+            }
 
             return StepOutput(
                 nextState = FlashcardCardState.RELEARNING,
@@ -359,9 +363,10 @@ object Fsrs7Math {
 
     fun formatInterval(days: Int, isIntradayAgain: Boolean, language: AppLanguage): String {
         if (isIntradayAgain) {
+            val minutes = TEN_MINUTES_MS / 60_000L
             return when (language) {
-                AppLanguage.RUSSIAN -> "10 м"
-                AppLanguage.ENGLISH -> "10 m"
+                AppLanguage.RUSSIAN -> "$minutes м"
+                AppLanguage.ENGLISH -> "$minutes m"
             }
         }
         val safeDays = days.coerceAtLeast(1)
@@ -382,6 +387,12 @@ class Fsrs7Scheduler(
     private val weights: DoubleArray = Fsrs7Math.DEFAULT_WEIGHTS,
     private val enableFuzz: Boolean = true
 ) : FlashcardScheduler {
+
+    init {
+        require(weights.size == 34) {
+            "FSRS-7 requires exactly 34 weights, got ${weights.size}"
+        }
+    }
 
     override fun previewIntervals(
         card: FlashcardDomain,

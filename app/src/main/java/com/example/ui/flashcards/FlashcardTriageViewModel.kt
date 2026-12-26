@@ -42,6 +42,10 @@ class FlashcardTriageViewModel(
         deferredInSessionIds
     ) { inbox, deferredIds ->
         val visible = inbox.filter { it.id !in deferredIds }
+        val visibleIds = visible.mapTo(HashSet(visible.size)) { it.id }
+        synchronized(inFlightCardIds) {
+            inFlightCardIds.retainAll(visibleIds)
+        }
         TriageUiState(
             cards = visible,
             totalInboxCount = inbox.size,
@@ -63,8 +67,12 @@ class FlashcardTriageViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 flashcardRepository.triageCard(card.id, action)
-            } finally {
+            } catch (e: Throwable) {
                 synchronized(inFlightCardIds) { inFlightCardIds.remove(card.id) }
+                if (action == FlashcardTriageAction.LATER) {
+                    deferredInSessionIds.update { it - card.id }
+                }
+                throw e
             }
         }
     }

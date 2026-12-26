@@ -232,8 +232,10 @@ fun FlashcardReviewContent(
             FlashcardDoneState(
                 palette = palette,
                 remainingNewCount = state.remainingNewCount,
+                canUndo = state.canUndo,
                 onToDictionaryClick = onToDictionaryClick,
                 onAddTenMoreNewToday = onAddTenMoreNewToday,
+                onUndo = onUndo,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -949,8 +951,10 @@ private fun StaircaseRatingPill(
 private fun FlashcardDoneState(
     palette: FlashcardPalette,
     remainingNewCount: Int,
+    canUndo: Boolean,
     onToDictionaryClick: () -> Unit,
     onAddTenMoreNewToday: () -> Unit,
+    onUndo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -1037,6 +1041,56 @@ private fun FlashcardDoneState(
                                 maxLines = 1,
                                 softWrap = false
                             )
+                        }
+                    }
+                }
+
+                if (canUndo) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .reedMinTouchTarget()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onUndo
+                            )
+                            .testTag("flashcards_undo_btn")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(CircleShape)
+                                .background(palette.background)
+                                .border(1.dp, palette.cardBorder, CircleShape)
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ReedIcon(
+                                    imageVector = ReedIcons.Undo,
+                                    contentDescription = null,
+                                    tint = palette.textPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                BasicText(
+                                    text = stringResource(R.string.flashcards_undo_desc),
+                                    style = ReedTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 13.sp,
+                                        color = palette.textPrimary,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

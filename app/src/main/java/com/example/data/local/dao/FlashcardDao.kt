@@ -80,6 +80,9 @@ interface FlashcardDao {
     @Query("SELECT * FROM review_logs ORDER BY reviewedAtEpochMs DESC, id DESC LIMIT 1")
     suspend fun getLatestReviewLog(): ReviewLogEntity?
 
+    @Query("SELECT * FROM review_logs WHERE cardId = :cardId ORDER BY reviewedAtEpochMs DESC, id DESC LIMIT 1")
+    suspend fun getLatestReviewLogForCard(cardId: Long): ReviewLogEntity?
+
     @Query("DELETE FROM review_logs WHERE id = :logId")
     suspend fun deleteReviewLogById(logId: Long)
 

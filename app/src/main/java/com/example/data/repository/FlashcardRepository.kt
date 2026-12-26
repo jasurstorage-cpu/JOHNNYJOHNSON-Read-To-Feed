@@ -324,6 +324,7 @@ class FlashcardRepository(
         desiredRetention: Double = Fsrs7Math.DEFAULT_RETENTION
     ): FlashcardRecordedReview? = database.withTransaction {
         val entity = flashcardDao.getById(cardId) ?: return@withTransaction null
+        if (entity.status != FlashcardEntity.STATUS_ACTIVE) return@withTransaction null
         val domain = toDomain(entity)
         val studyDayKey = LocalDayUtil.studyDayDateString(nowEpochMs)
         val schedule = scheduler.schedule(domain, rating, nowEpochMs, desiredRetention)
@@ -379,6 +380,11 @@ class FlashcardRepository(
         } else {
             flashcardDao.getLatestReviewLog()
         } ?: return@withTransaction null
+
+        if (logId != null) {
+            val latestForCard = flashcardDao.getLatestReviewLogForCard(log.cardId)
+            if (latestForCard?.id != log.id) return@withTransaction null
+        }
 
         val entity = flashcardDao.getById(log.cardId) ?: run {
             flashcardDao.deleteReviewLogById(log.id)

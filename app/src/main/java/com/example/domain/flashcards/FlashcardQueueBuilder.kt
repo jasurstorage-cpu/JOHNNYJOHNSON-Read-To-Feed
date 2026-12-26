@@ -10,16 +10,16 @@ data class FlashcardDailyQueue(
 
 /**
  * Pure Kotlin daily queue builder:
- * 1. RELEARNING / LEARNING cards due now (dueEpochMs <= nowEpochMs).
- * 2. REVIEW cards due now (dueEpochMs <= nowEpochMs), sorted by lowest retrievability R first.
+ * 1. RELEARNING / LEARNING cards due now (dueEpochMs <= nowEpochMs), sorted by dueEpochMs ASC then priorityBoost DESC.
+ * 2. REVIEW cards due now (dueEpochMs <= nowEpochMs), sorted by priorityBoost DESC, lowest retrievability R first, then dueEpochMs ASC.
  * 3. ACTIVE NEW cards up to remaining daily limit (dailyNewLimit + todayBonus - newReviewedToday),
- *    sorted by sourceArticleIds.size DESC, priorityBoost DESC, createdAtEpochMs DESC.
- * 4. LEARNING / RELEARNING cards in the 20-minute learn-ahead window
- *    (dueEpochMs > nowEpochMs && dueEpochMs <= nowEpochMs + LEARN_AHEAD_MS), sorted by dueEpochMs ASC.
+ *    sorted by priorityBoost DESC, sourceArticleIds.size DESC, createdAtEpochMs DESC.
+ * 4. LEARNING / RELEARNING cards in the learn-ahead window
+ *    (dueEpochMs > nowEpochMs && dueEpochMs <= nowEpochMs + learnAheadMs), sorted by dueEpochMs ASC then priorityBoost DESC.
  */
 object FlashcardQueueBuilder {
 
-    const val LEARN_AHEAD_MS = 20L * 60L * 1000L
+    const val LEARN_AHEAD_MS = Fsrs7Math.LEARN_AHEAD_MS
 
     fun build(
         activeCards: List<FlashcardDomain>,
@@ -27,7 +27,8 @@ object FlashcardQueueBuilder {
         dailyNewLimit: Int,
         todayBonus: Int,
         newReviewedToday: Int,
-        scheduler: FlashcardScheduler
+        scheduler: FlashcardScheduler,
+        learnAheadMs: Long = Fsrs7Math.LEARN_AHEAD_MS
     ): FlashcardDailyQueue {
         val eligibleCards = activeCards.filter { it.status == FlashcardStatus.ACTIVE }
 
@@ -37,10 +38,7 @@ object FlashcardQueueBuilder {
                     it.dueEpochMs <= nowEpochMs
             }
             .sortedWith(
-                compareBy<FlashcardDomain> {
-                    if (it.cardState == FlashcardCardState.RELEARNING) 0 else 1
-                }
-                    .thenBy { it.dueEpochMs }
+                compareBy<FlashcardDomain> { it.dueEpochMs }
                     .thenByDescending { it.priorityBoost }
             )
 
@@ -49,16 +47,16 @@ object FlashcardQueueBuilder {
                 it.cardState == FlashcardCardState.REVIEW && it.dueEpochMs <= nowEpochMs
             }
             .sortedWith(
-                compareBy<FlashcardDomain> { scheduler.retrievability(it, nowEpochMs) }
+                compareByDescending<FlashcardDomain> { it.priorityBoost }
+                    .thenBy { scheduler.retrievability(it, nowEpochMs) }
                     .thenBy { it.dueEpochMs }
-                    .thenByDescending { it.priorityBoost }
             )
 
         val allNewSorted = eligibleCards
             .filter { it.cardState == FlashcardCardState.NEW }
             .sortedWith(
-                compareByDescending<FlashcardDomain> { it.sourceArticleIds.size }
-                    .thenByDescending { it.priorityBoost }
+                compareByDescending<FlashcardDomain> { it.priorityBoost }
+                    .thenByDescending { it.sourceArticleIds.size }
                     .thenByDescending { it.createdAtEpochMs }
             )
 
@@ -72,17 +70,20 @@ object FlashcardQueueBuilder {
         val selectedNew = allNewSorted.take(effectiveNewAllowance)
         val remainingNewCount = (allNewSorted.size - selectedNew.size).coerceAtLeast(0)
 
-        val learnAheadLimitMs = nowEpochMs + LEARN_AHEAD_MS
-        val learnAhead = eligibleCards
+        val learnAheadLimitMs = nowEpochMs + learnAheadMs.coerceAtLeast(0L)
+        val learningAhead = eligibleCards
             .filter {
                 (it.cardState == FlashcardCardState.RELEARNING || it.cardState == FlashcardCardState.LEARNING) &&
                     it.dueEpochMs > nowEpochMs &&
                     it.dueEpochMs <= learnAheadLimitMs
             }
-            .sortedBy { it.dueEpochMs }
+            .sortedWith(
+                compareBy<FlashcardDomain> { it.dueEpochMs }
+                    .thenByDescending { it.priorityBoost }
+            )
 
         return FlashcardDailyQueue(
-            sessionCards = learningDue + reviewDue + selectedNew + learnAhead,
+            sessionCards = learningDue + reviewDue + selectedNew + learningAhead,
             remainingNewCount = remainingNewCount
         )
     }

@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Immutable
 data class ReviewUiState(
@@ -55,7 +58,8 @@ private data class ReviewUndoSnapshot(
     val card: FlashcardDomain,
     val queueBefore: List<FlashcardDomain>,
     val currentIndexBefore: Int,
-    val completedCountBefore: Int
+    val completedCountBefore: Int,
+    val totalCountBefore: Int
 )
 
 class FlashcardReviewViewModel(
@@ -68,9 +72,14 @@ class FlashcardReviewViewModel(
     val uiState: StateFlow<ReviewUiState> = _uiState.asStateFlow()
 
     private val undoStack = ArrayDeque<ReviewUndoSnapshot>()
+    @Volatile
     private var currentLanguage: AppLanguage = AppLanguage.RUSSIAN
+    @Volatile
     private var currentSettings: FlashcardStudySettings = FlashcardStudySettings()
-    private var isMutating = false
+    private val isMutating = AtomicBoolean(false)
+    private val noteSaveMutex = Mutex()
+    private val latestNoteByCardId = mutableMapOf<Long, Pair<Long, String?>>()
+    private var nextNoteVersion = 0L
 
     init {
         viewModelScope.launch {
@@ -116,8 +125,13 @@ class FlashcardReviewViewModel(
     }
 
     fun loadSession() {
+        if (!isMutating.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
-            loadSessionInternal()
+            try {
+                loadSessionInternal()
+            } finally {
+                isMutating.set(false)
+            }
         }
     }
 
@@ -166,8 +180,7 @@ class FlashcardReviewViewModel(
     }
 
     fun onAddTenMoreNewToday() {
-        if (isMutating) return
-        isMutating = true
+        if (!isMutating.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val now = clockMs()
@@ -175,12 +188,13 @@ class FlashcardReviewViewModel(
                 settingsDataStore.addFlashcardBonusNewForToday(EXTRA_NEW_BATCH, studyDayKey)
                 loadSessionInternal()
             } finally {
-                isMutating = false
+                isMutating.set(false)
             }
         }
     }
 
     fun onFlip() {
+        if (isMutating.get()) return
         _uiState.update { state ->
             if (state.isLoading || state.isDone || state.currentCard == null) state
             else state.copy(isRevealed = !state.isRevealed)
@@ -188,12 +202,11 @@ class FlashcardReviewViewModel(
     }
 
     fun onRate(rating: FlashcardRating) {
-        if (isMutating) return
         val snapshotState = _uiState.value
         val activeCard = snapshotState.currentCard ?: return
         if (snapshotState.isDone || snapshotState.isLoading) return
+        if (!isMutating.compareAndSet(false, true)) return
 
-        isMutating = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val now = clockMs()
@@ -214,7 +227,8 @@ class FlashcardReviewViewModel(
                             card = activeCard,
                             queueBefore = snapshotState.cards,
                             currentIndexBefore = snapshotState.currentIndex,
-                            completedCountBefore = snapshotState.completedCount
+                            completedCountBefore = snapshotState.completedCount,
+                            totalCountBefore = snapshotState.totalCount
                         )
                     )
                 }
@@ -252,17 +266,14 @@ class FlashcardReviewViewModel(
                     )
                 }
             } finally {
-                isMutating = false
+                isMutating.set(false)
             }
         }
     }
 
     fun onUndo() {
-        if (isMutating) return
-        val snapshot = synchronized(undoStack) {
-            if (undoStack.isEmpty()) null else undoStack.removeLast()
-        } ?: return
-        isMutating = true
+        val snapshot = synchronized(undoStack) { undoStack.lastOrNull() } ?: return
+        if (!isMutating.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val now = clockMs()
@@ -270,6 +281,12 @@ class FlashcardReviewViewModel(
                 if (undoResult == null) {
                     loadSessionInternal()
                     return@launch
+                }
+                val hasUndo = synchronized(undoStack) {
+                    if (undoStack.lastOrNull()?.logId == snapshot.logId) {
+                        undoStack.removeLast()
+                    }
+                    undoStack.isNotEmpty()
                 }
                 val restoredCard = undoResult.restoredCard
                 val restoredQueue = snapshot.queueBefore.map { item ->
@@ -281,11 +298,11 @@ class FlashcardReviewViewModel(
                     language = currentLanguage,
                     desiredRetention = currentSettings.desiredRetention
                 )
-                val hasUndo = synchronized(undoStack) { undoStack.isNotEmpty() }
                 _uiState.update { state ->
                     state.copy(
                         cards = restoredQueue,
                         currentIndex = snapshot.currentIndexBefore.coerceIn(0, (restoredQueue.size - 1).coerceAtLeast(0)),
+                        totalCount = snapshot.totalCountBefore,
                         completedCount = snapshot.completedCountBefore,
                         isRevealed = false,
                         canUndo = hasUndo,
@@ -294,7 +311,7 @@ class FlashcardReviewViewModel(
                     )
                 }
             } finally {
-                isMutating = false
+                isMutating.set(false)
             }
         }
     }
@@ -321,22 +338,38 @@ class FlashcardReviewViewModel(
             undoStack.clear()
             updatedSnapshots.forEach(undoStack::addLast)
         }
+        synchronized(latestNoteByCardId) {
+            nextNoteVersion += 1L
+            latestNoteByCardId[cardId] = nextNoteVersion to cleanNote
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            flashcardRepository.updateCardNote(cardId, cleanNote, clockMs())
+            noteSaveMutex.withLock {
+                val entry = synchronized(latestNoteByCardId) {
+                    latestNoteByCardId[cardId]
+                } ?: return@withLock
+                flashcardRepository.updateCardNote(cardId, entry.second, clockMs())
+                synchronized(latestNoteByCardId) {
+                    if (latestNoteByCardId[cardId]?.first == entry.first) {
+                        latestNoteByCardId.remove(cardId)
+                    }
+                }
+            }
         }
     }
 
     fun onArchiveCard(cardId: Long) {
-        if (isMutating) return
         val snapshotState = _uiState.value
         val idx = snapshotState.cards.indexOfFirst { it.id == cardId }
         if (idx < 0) return
+        if (!isMutating.compareAndSet(false, true)) return
 
-        isMutating = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val now = clockMs()
                 flashcardRepository.archiveCardById(cardId, now)
+                synchronized(undoStack) {
+                    undoStack.clear()
+                }
                 val remaining = snapshotState.cards.toMutableList().apply { removeAt(idx) }
                 val nextCard = remaining.firstOrNull()
                 val nextIntervals = if (nextCard != null) {
@@ -355,12 +388,13 @@ class FlashcardReviewViewModel(
                         currentIndex = 0,
                         totalCount = (state.totalCount - 1).coerceAtLeast(state.completedCount),
                         isRevealed = false,
+                        canUndo = false,
                         isDone = remaining.isEmpty(),
                         intervals = nextIntervals
                     )
                 }
             } finally {
-                isMutating = false
+                isMutating.set(false)
             }
         }
     }

@@ -69,7 +69,7 @@ class StubFlashcardScheduler : FlashcardScheduler {
                 nextStabilityShort = card.stabilityShort,
                 nextDifficulty = card.difficulty,
                 nextReps = nextReps,
-                nextLapses = card.lapses + 1,
+                nextLapses = if (card.cardState == FlashcardCardState.REVIEW) card.lapses + 1 else card.lapses,
                 nextDueEpochMs = nowEpochMs + TEN_MINUTES_MS,
                 nextIsLeech = card.isLeech,
                 isIntradayRequeue = true
