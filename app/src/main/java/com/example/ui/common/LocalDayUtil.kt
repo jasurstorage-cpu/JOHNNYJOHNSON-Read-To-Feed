@@ -43,6 +43,7 @@ object LocalDayUtil {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             return Instant.ofEpochMilli(timestampMillis)
                 .atZone(timeZone.toZoneId())
+                .toLocalDateTime()
                 .minusHours(STUDY_DAY_OFFSET_HOURS.toLong())
                 .toLocalDate()
                 .toEpochDay()
@@ -87,11 +88,16 @@ object LocalDayUtil {
         val month = parts[1].toIntOrNull() ?: return null
         val day = parts[2].toIntOrNull() ?: return null
         val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            isLenient = false
             clear()
             set(year, month - 1, day, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        return floorDiv(utcCal.timeInMillis, MILLIS_PER_DAY)
+        return try {
+            floorDiv(utcCal.timeInMillis, MILLIS_PER_DAY)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     /**
@@ -154,13 +160,18 @@ object LocalDayUtil {
         val year = parts[0].toIntOrNull() ?: return null
         val week = parts[1].toIntOrNull() ?: return null
         if (week !in 1..53) return null
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            firstDayOfWeek = Calendar.MONDAY
-            minimalDaysInFirstWeek = 4
-            setWeekDate(year, week, Calendar.MONDAY)
+        return try {
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                isLenient = false
+                clear()
+                firstDayOfWeek = Calendar.MONDAY
+                minimalDaysInFirstWeek = 4
+                setWeekDate(year, week, Calendar.MONDAY)
+            }
+            floorDiv(cal.timeInMillis, MILLIS_PER_DAY)
+        } catch (_: IllegalArgumentException) {
+            null
         }
-        return floorDiv(cal.timeInMillis, MILLIS_PER_DAY)
     }
 
     fun activeEpochDays(

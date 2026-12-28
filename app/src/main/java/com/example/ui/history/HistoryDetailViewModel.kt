@@ -1,5 +1,6 @@
 package com.example.ui.history
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -42,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class HistoryAnalysisError {
     MISSING_API_KEY,
@@ -80,6 +82,7 @@ class HistoryDetailViewModel(
     private val isAnalyzingFlow = MutableStateFlow(false)
     private val analysisErrorFlow = MutableStateFlow<HistoryAnalysisError?>(null)
     private val vocabSaveMutex = Mutex()
+    private val isDeleting = AtomicBoolean(false)
     private var analysisJob: Job? = null
 
     // Frame-1 instant state from the bounded LRU hot cache (zero spinner flash during NavHost slide).
@@ -242,6 +245,7 @@ class HistoryDetailViewModel(
                                 candidateWord = candidate,
                                 occupiedWords = occupiedWords
                             )
+                            val resolvedExample = matched.example.trim().ifBlank { original.example.trim() }
                             vocabularyRepository.updateTranslation(
                                 id = original.id,
                                 word = wordToPersist,
@@ -249,6 +253,15 @@ class HistoryDetailViewModel(
                                 transcription = matched.transcription.trim(),
                                 example = matched.example.trim(),
                                 status = TranslationStatus.Translated
+                            )
+                            flashcardRepository?.updateExistingFromTranslation(
+                                readingId = readingId,
+                                originalHeadword = original.word,
+                                canonicalHeadword = wordToPersist,
+                                translation = matched.translation.trim(),
+                                pronunciation = matched.transcription.trim(),
+                                exampleKo = resolvedExample,
+                                targetLanguage = activeLanguage
                             )
                         }
                     }
@@ -277,34 +290,40 @@ class HistoryDetailViewModel(
         val cleanWord = word.trim()
         if (cleanWord.isBlank()) return
         viewModelScope.launch {
-            vocabSaveMutex.withLock {
-                if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
-                val now = System.currentTimeMillis()
-                vocabularyRepository.saveVocabulary(
-                    Vocabulary(
-                        id = "vocab-${UUID.randomUUID()}",
-                        word = cleanWord,
-                        translation = "",
-                        transcription = "",
-                        example = contextSentence.trim(),
-                        exampleTranslation = "",
-                        translationStatus = TranslationStatus.NotTranslated,
-                        learningStatus = LearningStatus.NotStarted,
-                        exportStatus = ExportStatus.NeedsExport,
-                        sourceReadingId = readingId,
-                        createdAt = now,
-                        updatedAt = now
+            try {
+                vocabSaveMutex.withLock {
+                    if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
+                    val now = System.currentTimeMillis()
+                    vocabularyRepository.saveVocabulary(
+                        Vocabulary(
+                            id = "vocab-${UUID.randomUUID()}",
+                            word = cleanWord,
+                            translation = "",
+                            transcription = "",
+                            example = contextSentence.trim(),
+                            exampleTranslation = "",
+                            translationStatus = TranslationStatus.NotTranslated,
+                            learningStatus = LearningStatus.NotStarted,
+                            exportStatus = ExportStatus.NeedsExport,
+                            sourceReadingId = readingId,
+                            createdAt = now,
+                            updatedAt = now
+                        )
                     )
-                )
-                val cachedReading = readingRepository.getCachedReading(readingId)?.reading
-                flashcardRepository?.saveFromArticle(
-                    headword = cleanWord,
-                    levelTag = cachedReading?.level?.displayName,
-                    exampleKo = contextSentence.trim(),
-                    articleId = readingId,
-                    articleTitle = cachedReading?.title.orEmpty(),
-                    nowEpochMs = now
-                )
+                    val cachedReading = readingRepository.getCachedReading(readingId)?.reading
+                    flashcardRepository?.saveFromArticle(
+                        headword = cleanWord,
+                        levelTag = cachedReading?.level?.displayName,
+                        exampleKo = contextSentence.trim(),
+                        articleId = readingId,
+                        articleTitle = cachedReading?.title.orEmpty(),
+                        nowEpochMs = now
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("HistoryDetailVM", "Failed saving word from question", e)
             }
         }
     }
@@ -314,44 +333,50 @@ class HistoryDetailViewModel(
         val trimmedMeaning = meaning.trim()
         if (trimmedWord.isEmpty() || trimmedMeaning.isEmpty()) return
         viewModelScope.launch {
-            val articleWords = vocabularyRepository.getVocabulary(
-                VocabularyFilter(sourceReadingId = readingId)
-            ).first()
-            val current = articleWords.firstOrNull { it.id == id }
-            val duplicate = articleWords.firstOrNull { existing ->
-                existing.id != id && existing.word.trim() == trimmedWord
-            }
-            if (duplicate != null && current != null) {
-                val merged = duplicate.copy(
-                    word = trimmedWord,
-                    translation = trimmedMeaning,
-                    transcription = duplicate.transcription.ifBlank { current.transcription },
-                    example = duplicate.example.ifBlank { current.example },
-                    exampleTranslation = duplicate.exampleTranslation.ifBlank { current.exampleTranslation },
-                    translationStatus = TranslationStatus.Translated,
-                    learningStatus = if (duplicate.learningStatus.ordinal >= current.learningStatus.ordinal) {
-                        duplicate.learningStatus
-                    } else {
-                        current.learningStatus
-                    },
-                    exportStatus = if (duplicate.exportStatus == com.example.domain.model.ExportStatus.Exported ||
-                        current.exportStatus == com.example.domain.model.ExportStatus.Exported
-                    ) {
-                        com.example.domain.model.ExportStatus.Exported
-                    } else {
-                        duplicate.exportStatus
-                    },
-                    updatedAt = System.currentTimeMillis()
-                )
-                vocabularyRepository.saveVocabulary(merged)
-                vocabularyRepository.deleteVocabulary(current.id)
-            } else {
-                vocabularyRepository.updateWordAndMeaning(
-                    id = id,
-                    word = trimmedWord,
-                    translation = trimmedMeaning,
-                    status = TranslationStatus.Translated
-                )
+            try {
+                val articleWords = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).first()
+                val current = articleWords.firstOrNull { it.id == id }
+                val duplicate = articleWords.firstOrNull { existing ->
+                    existing.id != id && existing.word.trim() == trimmedWord
+                }
+                if (duplicate != null && current != null) {
+                    val merged = duplicate.copy(
+                        word = trimmedWord,
+                        translation = trimmedMeaning,
+                        transcription = duplicate.transcription.ifBlank { current.transcription },
+                        example = duplicate.example.ifBlank { current.example },
+                        exampleTranslation = duplicate.exampleTranslation.ifBlank { current.exampleTranslation },
+                        translationStatus = TranslationStatus.Translated,
+                        learningStatus = if (duplicate.learningStatus.ordinal >= current.learningStatus.ordinal) {
+                            duplicate.learningStatus
+                        } else {
+                            current.learningStatus
+                        },
+                        exportStatus = if (duplicate.exportStatus == com.example.domain.model.ExportStatus.Exported ||
+                            current.exportStatus == com.example.domain.model.ExportStatus.Exported
+                        ) {
+                            com.example.domain.model.ExportStatus.Exported
+                        } else {
+                            duplicate.exportStatus
+                        },
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    vocabularyRepository.saveVocabulary(merged)
+                    vocabularyRepository.deleteVocabulary(current.id)
+                } else {
+                    vocabularyRepository.updateWordAndMeaning(
+                        id = id,
+                        word = trimmedWord,
+                        translation = trimmedMeaning,
+                        status = TranslationStatus.Translated
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("HistoryDetailVM", "Failed updating vocabulary item $id", e)
             }
         }
     }
@@ -359,14 +384,29 @@ class HistoryDetailViewModel(
     fun togglePin() {
         val current = (uiState.value as? HistoryDetailUiState.Ready)?.reading ?: return
         viewModelScope.launch {
-            readingRepository.setReadingPinned(readingId, !current.isPinned)
+            try {
+                readingRepository.setReadingPinned(readingId, !current.isPinned)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("HistoryDetailVM", "Failed toggling pin for $readingId", e)
+            }
         }
     }
 
     fun deleteReading(deleteLinkedWords: Boolean, onDeleted: () -> Unit) {
+        if (!isDeleting.compareAndSet(false, true)) return
         viewModelScope.launch {
-            readingRepository.deleteReading(readingId, deleteLinkedWords)
-            onDeleted()
+            try {
+                readingRepository.deleteReading(readingId, deleteLinkedWords)
+                onDeleted()
+            } catch (ce: CancellationException) {
+                isDeleting.set(false)
+                throw ce
+            } catch (e: Exception) {
+                isDeleting.set(false)
+                Log.w("HistoryDetailVM", "Failed deleting reading $readingId", e)
+            }
         }
     }
 

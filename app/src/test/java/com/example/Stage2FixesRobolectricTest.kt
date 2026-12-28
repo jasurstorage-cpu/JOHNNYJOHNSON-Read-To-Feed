@@ -478,6 +478,7 @@ class Stage2FixesRobolectricTest {
             // Legacy plaintext migration removes plaintext key and encrypts in place
             val legacyKey = "AIzaSy-LEGACY-PLAINTEXT-MIGRATE-99"
             dataStore.seedLegacyPlaintextApiKeyForTest(legacyKey)
+            dataStore.migrateLegacyApiKeyIfNeeded()
             assertEquals(legacyKey, dataStore.apiKeyFlow.first())
             assertFalse(dataStore.hasPlaintextApiKeyStoredForTest())
             val migratedCipher = dataStore.encryptedApiKeyStoredValueForTest()

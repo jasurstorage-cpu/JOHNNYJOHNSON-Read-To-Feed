@@ -76,8 +76,8 @@
         <item quantity="other">%1$d / %2$s cookies</item>
     </plurals>
     <plurals name="cookie_jar_stage_progress_gated">
-        <item quantity="one">%1$d cookie · gate pending</item>
-        <item quantity="other">%1$d cookies · gate pending</item>
+        <item quantity="one">%1$d cookie · %2$s gate needed</item>
+        <item quantity="other">%1$d cookies · %2$s gate needed</item>
     </plurals>
     <string name="cookie_jar_how_it_works_title">How it works</string>
     <string name="cookie_jar_gate_hint_4plus">Complete %1$d more TOPIK 4+ article(s) (≥6/10) to unlock Margin Sage</string>
@@ -755,7 +755,6 @@
     <string name="exam_subtype_attitude">Author attitude</string>
     <string name="exam_subtype_purpose">Writing purpose</string>
     <string name="exam_subtype_other">Reading</string>
-    <string name="home_menu_queue">Queue</string>
     <string name="cookie_jar_stage_preview">Preview</string>
     <string name="exam_omr_flagged">Flagged</string>
     <string name="exam_booklet_subtitle">읽기 · Reading</string>

@@ -416,7 +416,8 @@ class Fsrs7SchedulerTest {
             elapsedDays = 0.0,
             desiredRetention = 0.90
         )
-        val scheduled = scheduler.schedule(sampleCard(id = 99L), FlashcardRating.HARD, lateNightMs, 0.90)
+        val unfuzzedScheduler = Fsrs7Scheduler(enableFuzz = false)
+        val scheduled = unfuzzedScheduler.schedule(sampleCard(id = 99L), FlashcardRating.HARD, lateNightMs, 0.90)
         val expectedDue = LocalDayUtil.studyDayRangeMillis(
             LocalDayUtil.studyDayEpochDay(lateNightMs) + out.nextIntervalDays.toLong()
         ).first

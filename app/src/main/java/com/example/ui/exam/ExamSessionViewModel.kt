@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface ExamSessionUiState {
     data object Loading : ExamSessionUiState
@@ -47,6 +49,12 @@ class ExamSessionViewModel(
     private val _uiState = MutableStateFlow<ExamSessionUiState>(ExamSessionUiState.Loading)
     val uiState: StateFlow<ExamSessionUiState> = _uiState.asStateFlow()
 
+    private val _autoExpiredEvent = MutableStateFlow(false)
+    val autoExpiredEvent: StateFlow<Boolean> = _autoExpiredEvent.asStateFlow()
+
+    private val draftMutex = Mutex()
+    @Volatile
+    private var hasSubmitted = false
     private var timerJob: Job? = null
     private var autoSubmitTriggered = false
 
@@ -113,13 +121,15 @@ class ExamSessionViewModel(
                 }
                 if (mode == ExamMode.TIMED_EXAM && nextRemaining == 0 && !autoSubmitTriggered) {
                     autoSubmitTriggered = true
-                    onAutoTimeExpired?.invoke()
+                    _autoExpiredEvent.value = true
                 }
             }
         }
     }
 
-    var onAutoTimeExpired: (() -> Unit)? = null
+    fun consumeAutoExpiredEvent() {
+        _autoExpiredEvent.value = false
+    }
 
     fun selectAnswer(questionNumber: Int, optionIndex: Int) {
         val updated = updateActive { state ->
@@ -174,13 +184,17 @@ class ExamSessionViewModel(
 
     fun saveDraftAndExit(onDone: () -> Unit) {
         val active = _uiState.value as? ExamSessionUiState.Active
-        if (active == null) {
+        if (active == null || hasSubmitted || active.isSubmitting) {
             onDone()
             return
         }
         timerJob?.cancel()
         viewModelScope.launch {
-            saveDraftNow(active)
+            draftMutex.withLock {
+                if (!hasSubmitted) {
+                    saveDraftNow(active)
+                }
+            }
             onDone()
         }
     }
@@ -193,7 +207,8 @@ class ExamSessionViewModel(
 
     fun submitExam(onSubmitted: (ExamAttempt) -> Unit) {
         val active = _uiState.value as? ExamSessionUiState.Active ?: return
-        if (active.isSubmitting) return
+        if (active.isSubmitting || hasSubmitted) return
+        hasSubmitted = true
         timerJob?.cancel()
         _uiState.update { state ->
             (state as? ExamSessionUiState.Active)?.copy(
@@ -203,13 +218,15 @@ class ExamSessionViewModel(
             ) ?: state
         }
         viewModelScope.launch {
-            val attempt = examRepository.submitExam(
-                exam = active.exam,
-                mode = active.mode,
-                answers = active.answers,
-                flaggedQuestions = active.flaggedQuestions,
-                elapsedSeconds = active.elapsedSeconds
-            )
+            val attempt = draftMutex.withLock {
+                examRepository.submitExam(
+                    exam = active.exam,
+                    mode = active.mode,
+                    answers = active.answers,
+                    flaggedQuestions = active.flaggedQuestions,
+                    elapsedSeconds = active.elapsedSeconds
+                )
+            }
             onSubmitted(attempt)
         }
     }
@@ -224,8 +241,12 @@ class ExamSessionViewModel(
     }
 
     private fun persistDraftAsync(state: ExamSessionUiState.Active) {
+        if (hasSubmitted || state.isSubmitting) return
         viewModelScope.launch {
-            saveDraftNow(state)
+            draftMutex.withLock {
+                if (hasSubmitted) return@withLock
+                saveDraftNow(state)
+            }
         }
     }
 

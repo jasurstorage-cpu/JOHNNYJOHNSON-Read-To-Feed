@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.SocketTimeoutException
+import kotlin.coroutines.coroutineContext
 
 sealed interface CreateReadingError {
     data object MissingApiKey : CreateReadingError
@@ -167,8 +168,10 @@ class CreateReadingViewModel(
         val savedSoFar = batchSavedCount
         val requested = batchRequestedCount
         val firstId = batchFirstCreatedId
-        generationJob?.cancel()
+        pendingOnSuccess = null
+        val jobToCancel = generationJob
         generationJob = null
+        jobToCancel?.cancel()
         _uiState.update { current ->
             current.copy(
                 isGenerating = false,
@@ -370,10 +373,31 @@ class CreateReadingViewModel(
                     )
                 }
                 throw e
+            } catch (e: Exception) {
+                val mappedError = mapError(e)
+                _uiState.update { currentState ->
+                    currentState.copy(
+                        isGenerating = false,
+                        batchCurrentIndex = 0,
+                        batchTotalCount = 0,
+                        isMissingApiKey = mappedError is CreateReadingError.MissingApiKey,
+                        error = mappedError
+                    )
+                }
             } finally {
-                generationJob = null
+                val self = coroutineContext[Job]
+                if (generationJob === self) {
+                    generationJob = null
+                }
             }
         }
+    }
+
+    override fun onCleared() {
+        pendingOnSuccess = null
+        generationJob?.cancel()
+        generationJob = null
+        super.onCleared()
     }
 
     private fun mapError(exception: Throwable?): CreateReadingError {

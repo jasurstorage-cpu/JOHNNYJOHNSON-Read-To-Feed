@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class SessionReviewUiState(
     val isInitialLoading: Boolean = true,
@@ -61,6 +62,7 @@ class SessionReviewViewModel(
     private val _uiState = MutableStateFlow(SessionReviewUiState(isInitialLoading = true))
     val uiState: StateFlow<SessionReviewUiState> = _uiState.asStateFlow()
     private val vocabSaveMutex = Mutex()
+    private val isRetryingAnalysis = AtomicBoolean(false)
 
     init {
         loadAndAnalyzeSession()
@@ -70,41 +72,52 @@ class SessionReviewViewModel(
         val cleanWord = word.trim()
         if (cleanWord.isBlank()) return
         viewModelScope.launch {
-            vocabSaveMutex.withLock {
-                if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
-                val now = System.currentTimeMillis()
-                vocabularyRepository.saveVocabulary(
-                    Vocabulary(
-                        id = "vocab-${UUID.randomUUID()}",
-                        word = cleanWord,
-                        translation = "",
-                        transcription = "",
-                        example = contextSentence.trim(),
-                        exampleTranslation = "",
-                        translationStatus = TranslationStatus.NotTranslated,
-                        learningStatus = LearningStatus.NotStarted,
-                        exportStatus = ExportStatus.NeedsExport,
-                        sourceReadingId = readingId,
-                        createdAt = now,
-                        updatedAt = now
+            try {
+                vocabSaveMutex.withLock {
+                    if (vocabularyRepository.existsForReading(readingId, cleanWord)) return@withLock
+                    val now = System.currentTimeMillis()
+                    vocabularyRepository.saveVocabulary(
+                        Vocabulary(
+                            id = "vocab-${UUID.randomUUID()}",
+                            word = cleanWord,
+                            translation = "",
+                            transcription = "",
+                            example = contextSentence.trim(),
+                            exampleTranslation = "",
+                            translationStatus = TranslationStatus.NotTranslated,
+                            learningStatus = LearningStatus.NotStarted,
+                            exportStatus = ExportStatus.NeedsExport,
+                            sourceReadingId = readingId,
+                            createdAt = now,
+                            updatedAt = now
+                        )
                     )
-                )
-                val cachedReading = readingRepository.getCachedReading(readingId)?.reading
-                flashcardRepository?.saveFromArticle(
-                    headword = cleanWord,
-                    levelTag = cachedReading?.level?.displayName,
-                    exampleKo = contextSentence.trim(),
-                    articleId = readingId,
-                    articleTitle = cachedReading?.title.orEmpty(),
-                    nowEpochMs = now
-                )
-                val refreshed = vocabularyRepository.getVocabulary(
-                    VocabularyFilter(sourceReadingId = readingId)
-                ).first()
+                    val cachedReading = readingRepository.getCachedReading(readingId)?.reading
+                    flashcardRepository?.saveFromArticle(
+                        headword = cleanWord,
+                        levelTag = cachedReading?.level?.displayName,
+                        exampleKo = contextSentence.trim(),
+                        articleId = readingId,
+                        articleTitle = cachedReading?.title.orEmpty(),
+                        nowEpochMs = now
+                    )
+                    val refreshed = vocabularyRepository.getVocabulary(
+                        VocabularyFilter(sourceReadingId = readingId)
+                    ).first()
+                    _uiState.update { current ->
+                        current.copy(
+                            sessionVocabulary = refreshed,
+                            canRetryAnalysis = true
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
                 _uiState.update { current ->
                     current.copy(
-                        sessionVocabulary = refreshed,
-                        canRetryAnalysis = true
+                        canRetryAnalysis = true,
+                        analysisErrorMessage = e.message
                     )
                 }
             }
@@ -113,6 +126,7 @@ class SessionReviewViewModel(
 
     fun retrySessionAnalysis() {
         if (_uiState.value.isAnalyzingSession) return
+        if (!isRetryingAnalysis.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
                 val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
@@ -140,50 +154,66 @@ class SessionReviewViewModel(
                         analysisErrorMessage = e.message
                     )
                 }
+            } finally {
+                isRetryingAnalysis.set(false)
             }
         }
     }
 
     private fun loadAndAnalyzeSession() {
         viewModelScope.launch {
-            val aggregate = readingRepository.getReadingWithQuestions(readingId).first()
-            val savedVocab = vocabularyRepository.getVocabulary(
-                VocabularyFilter(sourceReadingId = readingId)
-            ).first()
+            try {
+                val aggregate = readingRepository.getReadingWithQuestions(readingId).firstOrNull()
+                val savedVocab = vocabularyRepository.getVocabulary(
+                    VocabularyFilter(sourceReadingId = readingId)
+                ).firstOrNull().orEmpty()
 
-            val questions = aggregate?.questions.orEmpty()
-            val selectedAnswers = aggregate?.userProgress?.answers.orEmpty()
-            val untranslated = savedVocab.filter {
-                it.translationStatus == TranslationStatus.NotTranslated
-            }
-            val needsExplanations = questions.any { it.explanation.isBlank() }
-            val needsAgent2 = (needsExplanations && questions.isNotEmpty()) || untranslated.isNotEmpty()
+                val questions = aggregate?.questions.orEmpty()
+                val selectedAnswers = aggregate?.userProgress?.answers.orEmpty()
+                val untranslated = savedVocab.filter {
+                    it.translationStatus == TranslationStatus.NotTranslated
+                }
+                val needsExplanations = questions.any { it.explanation.isBlank() }
+                val needsAgent2 = (needsExplanations && questions.isNotEmpty()) || untranslated.isNotEmpty()
 
-            val unavailableClient = needsAgent2 && geminiApiClient == null
-            _uiState.update {
-                it.copy(
-                    isInitialLoading = false,
-                    isAnalyzingSession = needsAgent2 && geminiApiClient != null,
-                    isEnrichingVocabulary = untranslated.isNotEmpty() && geminiApiClient != null,
-                    canRetryAnalysis = unavailableClient,
-                    analysisErrorMessage = if (unavailableClient) {
-                        "Analysis service is unavailable. Please configure your API key in Settings and retry."
-                    } else {
-                        null
-                    },
-                    readingTitle = aggregate?.reading?.title.orEmpty(),
-                    questions = questions,
-                    selectedAnswers = selectedAnswers,
-                    sessionVocabulary = savedVocab
-                )
-            }
+                val unavailableClient = needsAgent2 && geminiApiClient == null
+                _uiState.update {
+                    it.copy(
+                        isInitialLoading = false,
+                        isAnalyzingSession = needsAgent2 && geminiApiClient != null,
+                        isEnrichingVocabulary = untranslated.isNotEmpty() && geminiApiClient != null,
+                        canRetryAnalysis = unavailableClient,
+                        analysisErrorMessage = if (unavailableClient) {
+                            "Analysis service is unavailable. Please configure your API key in Settings and retry."
+                        } else {
+                            null
+                        },
+                        readingTitle = aggregate?.reading?.title.orEmpty(),
+                        questions = questions,
+                        selectedAnswers = selectedAnswers,
+                        sessionVocabulary = savedVocab
+                    )
+                }
 
-            if (needsAgent2 && geminiApiClient != null) {
-                runAgent2Batch(
-                    questions = questions,
-                    selectedAnswers = selectedAnswers,
-                    untranslated = untranslated
-                )
+                if (needsAgent2 && geminiApiClient != null) {
+                    runAgent2Batch(
+                        questions = questions,
+                        selectedAnswers = selectedAnswers,
+                        untranslated = untranslated
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isInitialLoading = false,
+                        isAnalyzingSession = false,
+                        isEnrichingVocabulary = false,
+                        canRetryAnalysis = true,
+                        analysisErrorMessage = e.message
+                    )
+                }
             }
         }
     }
@@ -288,6 +318,7 @@ class SessionReviewViewModel(
                                 candidateWord = candidate,
                                 occupiedWords = occupiedWords
                             )
+                            val resolvedExample = matched.example.trim().ifBlank { original.example.trim() }
                             vocabularyRepository.updateTranslation(
                                 id = original.id,
                                 word = wordToPersist,
@@ -295,6 +326,15 @@ class SessionReviewViewModel(
                                 transcription = matched.transcription.trim(),
                                 example = matched.example.trim(),
                                 status = TranslationStatus.Translated
+                            )
+                            flashcardRepository?.updateExistingFromTranslation(
+                                readingId = readingId,
+                                originalHeadword = original.word,
+                                canonicalHeadword = wordToPersist,
+                                translation = matched.translation.trim(),
+                                pronunciation = matched.transcription.trim(),
+                                exampleKo = resolvedExample,
+                                targetLanguage = activeLanguage
                             )
                         }
                     }

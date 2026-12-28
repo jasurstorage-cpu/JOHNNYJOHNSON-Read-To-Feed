@@ -85,11 +85,13 @@ fun ExamSessionScreen(
     onExamSubmitted: (ExamAttempt) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val autoExpired by viewModel.autoExpiredEvent.collectAsStateWithLifecycle()
     val palette = rememberExamPalette()
     val isRussian = LocalAppLanguage.current == AppLanguage.RUSSIAN
 
-    LaunchedEffect(viewModel, onExamSubmitted) {
-        viewModel.onAutoTimeExpired = {
+    LaunchedEffect(autoExpired) {
+        if (autoExpired) {
+            viewModel.consumeAutoExpiredEvent()
             viewModel.submitExam(onExamSubmitted)
         }
     }

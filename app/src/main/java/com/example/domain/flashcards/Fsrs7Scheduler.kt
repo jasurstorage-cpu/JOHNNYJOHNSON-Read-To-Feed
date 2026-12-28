@@ -473,7 +473,6 @@ class Fsrs7Scheduler(
         desiredRetention: Double
     ): Int {
         val direct = resolveIntervalDays(rawDays, cardId, reps)
-        if (!enableFuzz) return direct
         return when (rating) {
             FlashcardRating.AGAIN, FlashcardRating.HARD -> direct
             FlashcardRating.GOOD -> {

@@ -1,5 +1,6 @@
 package com.example.ui.flashcards
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -7,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.repository.FlashcardRepository
 import com.example.domain.flashcards.FlashcardDomain
 import com.example.domain.flashcards.FlashcardTriageAction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,7 +74,8 @@ class FlashcardTriageViewModel(
                 if (action == FlashcardTriageAction.LATER) {
                     deferredInSessionIds.update { it - card.id }
                 }
-                throw e
+                if (e is CancellationException) throw e
+                Log.w("FlashcardTriageVM", "Failed to triage card ${card.id}", e)
             }
         }
     }

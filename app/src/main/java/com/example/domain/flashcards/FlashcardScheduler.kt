@@ -59,21 +59,30 @@ class StubFlashcardScheduler : FlashcardScheduler {
     ): FlashcardScheduleResult {
         val nextReps = card.reps + 1
         return when (rating) {
-            FlashcardRating.AGAIN -> FlashcardScheduleResult(
-                nextState = if (card.cardState == FlashcardCardState.NEW) {
-                    FlashcardCardState.LEARNING
+            FlashcardRating.AGAIN -> {
+                val isReviewLapse = card.cardState == FlashcardCardState.REVIEW
+                val nextLapses = if (isReviewLapse) card.lapses + 1 else card.lapses
+                val nextIsLeech = if (isReviewLapse) {
+                    card.isLeech || nextLapses >= Fsrs7Math.LEECH_THRESHOLD
                 } else {
-                    FlashcardCardState.RELEARNING
-                },
-                nextStabilityLong = card.stabilityLong,
-                nextStabilityShort = card.stabilityShort,
-                nextDifficulty = card.difficulty,
-                nextReps = nextReps,
-                nextLapses = if (card.cardState == FlashcardCardState.REVIEW) card.lapses + 1 else card.lapses,
-                nextDueEpochMs = nowEpochMs + TEN_MINUTES_MS,
-                nextIsLeech = card.isLeech,
-                isIntradayRequeue = true
-            )
+                    card.isLeech
+                }
+                FlashcardScheduleResult(
+                    nextState = if (card.cardState == FlashcardCardState.NEW) {
+                        FlashcardCardState.LEARNING
+                    } else {
+                        FlashcardCardState.RELEARNING
+                    },
+                    nextStabilityLong = card.stabilityLong,
+                    nextStabilityShort = card.stabilityShort,
+                    nextDifficulty = card.difficulty,
+                    nextReps = nextReps,
+                    nextLapses = nextLapses,
+                    nextDueEpochMs = nowEpochMs + TEN_MINUTES_MS,
+                    nextIsLeech = nextIsLeech,
+                    isIntradayRequeue = true
+                )
+            }
             FlashcardRating.HARD -> FlashcardScheduleResult(
                 nextState = FlashcardCardState.REVIEW,
                 nextStabilityLong = card.stabilityLong,

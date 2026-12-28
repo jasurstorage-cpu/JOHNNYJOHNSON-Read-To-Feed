@@ -141,6 +141,11 @@ object TopikDataLocator {
                         readingId = reading.id,
                         articleTitle = reading.title.ifBlank { reading.topic }
                     )
+                },
+                onReadingDeleted = { deletedReadingId, deleteLinkedWords ->
+                    if (deleteLinkedWords) {
+                        provideFlashcardRepository(appCtx).pruneDeletedReadingReference(deletedReadingId)
+                    }
                 }
             ).also { readingRepository = it }
         }

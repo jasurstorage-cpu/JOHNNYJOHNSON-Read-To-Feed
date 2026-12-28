@@ -314,8 +314,8 @@ class GeminiApiClient(
     }
 
     /**
-     * Tries each model in [models] sequentially. On transient failures (HTTP 503, HTTP 429,
-     * [SocketTimeoutException], or [TimeoutCancellationException]), waits [fallbackDelayMs]
+     * Tries each model in [models] sequentially. On transient failures (HTTP 404, 429, 500, 502,
+     * 503, 504, [SocketTimeoutException], or [TimeoutCancellationException]), waits [fallbackDelayMs]
      * and advances to the next fallback model. Non-timeout [CancellationException] is always
      * rethrown immediately.
      */
@@ -456,7 +456,7 @@ class GeminiApiClient(
             "gemini-3.8-flash"
         )
         val TRANSIENT_HTTP_CODES: Set<Int> = setOf(429, 503)
-        val FALLBACK_HTTP_CODES: Set<Int> = setOf(404, 429, 503)
+        val FALLBACK_HTTP_CODES: Set<Int> = setOf(404, 429, 500, 502, 503, 504)
         const val FALLBACK_DELAY_MS = 1000L
         const val AGENT_1_THINKING_LEVEL = "low"
         const val AGENT_2_THINKING_LEVEL = "minimal"

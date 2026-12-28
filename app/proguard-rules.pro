@@ -7,15 +7,7 @@
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
 -dontwarn javax.annotation.**
 
-# Keep Moshi codegen adapters (looked up reflectively by Class.forName) without blanket-keeping DTOs
--keep class com.example.data.remote.dto.*JsonAdapter {
-    public <init>(com.squareup.moshi.Moshi);
-}
--keepclassmembers,allowobfuscation class com.example.data.remote.dto.** {
-    @com.squareup.moshi.Json <fields>;
-}
-
-# Keep Kotlinx Serialization generated serializers and companion hooks for AI & Backup DTOs
+# Keep Kotlinx Serialization generated serializers and companion hooks for AI, Backup, DTO, and Domain models
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -31,6 +23,21 @@
 }
 -keep,includedescriptorclasses class com.example.data.backup.**$$serializer { *; }
 -keepclassmembers class com.example.data.backup.** {
+    *** Companion;
+    public static kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.data.remote.dto.**$$serializer { *; }
+-keepclassmembers class com.example.data.remote.dto.** {
+    *** Companion;
+    public static kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.domain.model.**$$serializer { *; }
+-keepclassmembers class com.example.domain.model.** {
+    *** Companion;
+    public static kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.domain.flashcards.**$$serializer { *; }
+-keepclassmembers class com.example.domain.flashcards.** {
     *** Companion;
     public static kotlinx.serialization.KSerializer serializer(...);
 }

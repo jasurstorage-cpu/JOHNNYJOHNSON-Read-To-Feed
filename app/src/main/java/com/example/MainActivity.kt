@@ -133,7 +133,6 @@ object Routes {
     const val READER = "reader_screen/{readingId}"
     const val SESSION_REVIEW = "session_review/{readingId}"
     const val SAVED_ARTICLES = "saved_articles_screen"
-    const val VOCAB_HUB = "vocab_hub_screen"
     const val FLASHCARD_REVIEW = "flashcard_review_screen"
     const val FLASHCARD_TRIAGE = "flashcard_triage_screen"
     const val ARTICLE_VOCABULARY = "article_vocabulary/{readingId}?readingTitle={readingTitle}"

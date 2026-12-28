@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.util.Log
 import androidx.room.withTransaction
 import com.example.data.SharedJsonProvider
+import com.example.data.local.AppLanguage
 import com.example.data.local.TopikDatabase
 import com.example.data.local.dao.FlashcardDao
 import com.example.data.local.entity.FlashcardEntity
@@ -867,6 +868,145 @@ class FlashcardRepository(
             }
         }
         return targetIds.size
+    }
+
+    /**
+     * Propagates an Agent 2 translation (canonical headword, localized meaning, pronunciation,
+     * and example sentence) onto any matching existing flashcard without creating duplicates or
+     * overwriting a non-blank saved context sentence with a blank/empty example.
+     */
+    suspend fun updateExistingFromTranslation(
+        readingId: String,
+        originalHeadword: String,
+        canonicalHeadword: String,
+        translation: String,
+        pronunciation: String? = null,
+        exampleKo: String = "",
+        targetLanguage: AppLanguage,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanTranslation = translation.trim()
+        if (cleanTranslation.isBlank()) return
+        val cleanOriginal = originalHeadword.trim()
+        val cleanCanonical = canonicalHeadword.trim().ifBlank { cleanOriginal }
+        val origKey = FlashcardNormalizer.normalize(cleanOriginal)
+        val canonKey = FlashcardNormalizer.normalize(cleanCanonical)
+        if (origKey.isBlank() && canonKey.isBlank()) return
+
+        val cleanReadingId = readingId.trim()
+        val cleanExampleKo = exampleKo.trim()
+        val cleanPronunciation = pronunciation?.trim()?.takeIf { it.isNotBlank() }
+
+        database.withTransaction {
+            val origEntity = if (origKey.isNotBlank()) flashcardDao.getByNormalizedKey(origKey) else null
+            val canonEntity = if (canonKey.isNotBlank() && canonKey != origKey) {
+                flashcardDao.getByNormalizedKey(canonKey)
+            } else {
+                null
+            }
+            val linkedMatch = listOfNotNull(origEntity, canonEntity).firstOrNull { candidate ->
+                if (cleanReadingId.isBlank()) {
+                    true
+                } else {
+                    val decoded = decodeArticleIdsChecked(candidate.sourceArticleIdsJson)
+                    !decoded.parseFailed && cleanReadingId in decoded.items
+                }
+            }
+            val existing = linkedMatch ?: origEntity ?: canonEntity ?: return@withTransaction
+            val isLinkedToReading = linkedMatch != null
+
+            val canRenameToCanonical = isLinkedToReading &&
+                cleanCanonical.isNotBlank() &&
+                canonKey.isNotBlank() &&
+                (canonKey == existing.normalizedKey || canonEntity == null || canonEntity.id == existing.id)
+
+            val updatedHeadword = if (canRenameToCanonical) cleanCanonical else existing.headword
+            val updatedNormalizedKey = if (canRenameToCanonical) canonKey else existing.normalizedKey
+
+            val nextMeaningRu = when {
+                targetLanguage != AppLanguage.RUSSIAN -> existing.meaningRu
+                isLinkedToReading || existing.meaningRu.isBlank() -> cleanTranslation
+                else -> existing.meaningRu
+            }
+            val nextMeaningEn = when {
+                targetLanguage != AppLanguage.ENGLISH -> existing.meaningEn
+                isLinkedToReading || existing.meaningEn.isBlank() -> cleanTranslation
+                else -> existing.meaningEn
+            }
+
+            // Never overwrite a non-blank saved contextSentence with an empty or blank Agent 2 example.
+            val decodedExamples = decodeExamplesChecked(existing.examplesJson)
+            val updatedExamplesJson = if (decodedExamples.parseFailed || cleanExampleKo.isBlank()) {
+                existing.examplesJson
+            } else {
+                val examples = decodedExamples.items.toMutableList()
+                val normNewKo = FlashcardNormalizer.normalizeExampleSentence(cleanExampleKo)
+                val alreadyHasExample = examples.any {
+                    FlashcardNormalizer.normalizeExampleSentence(it.ko) == normNewKo
+                }
+                if (!alreadyHasExample) {
+                    val articleExampleIndex = if (cleanReadingId.isNotBlank()) {
+                        examples.indexOfFirst { it.articleId.trim() == cleanReadingId }
+                    } else {
+                        -1
+                    }
+                    if (articleExampleIndex >= 0 && examples[articleExampleIndex].ko.isBlank()) {
+                        examples[articleExampleIndex] = examples[articleExampleIndex].copy(ko = cleanExampleKo)
+                    } else if (articleExampleIndex < 0 || examples.none { it.ko.isNotBlank() }) {
+                        examples.add(FlashcardExample(ko = cleanExampleKo, articleId = cleanReadingId))
+                    }
+                }
+                encodeExamples(examples)
+            }
+
+            val updated = existing.copy(
+                headword = updatedHeadword,
+                normalizedKey = updatedNormalizedKey,
+                pronunciation = existing.pronunciation?.takeIf { it.isNotBlank() } ?: cleanPronunciation,
+                meaningRu = nextMeaningRu,
+                meaningEn = nextMeaningEn,
+                examplesJson = updatedExamplesJson,
+                updatedAtEpochMs = nowEpochMs
+            )
+            flashcardDao.updateFlashcard(updated)
+        }
+    }
+
+    /**
+     * Prunes a deleted reading's ID from `sourceArticleIdsJson` (and matching example rows)
+     * across any remaining flashcards that still reference it.
+     */
+    suspend fun pruneDeletedReadingReference(
+        deletedReadingId: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanReadingId = deletedReadingId.trim()
+        if (cleanReadingId.isBlank()) return
+        database.withTransaction {
+            val allCards = flashcardDao.getAllOnce()
+            for (entity in allCards) {
+                val decodedIds = decodeArticleIdsChecked(entity.sourceArticleIdsJson)
+                if (decodedIds.parseFailed) continue
+                if (decodedIds.items.none { it.trim() == cleanReadingId }) continue
+                val remainingIds = decodedIds.items.filter { it.trim() != cleanReadingId }
+                val decodedExamples = decodeExamplesChecked(entity.examplesJson)
+                val updatedExamplesJson = if (decodedExamples.parseFailed) {
+                    entity.examplesJson
+                } else {
+                    encodeExamples(
+                        decodedExamples.items.filter { ex -> ex.articleId.trim() != cleanReadingId }
+                    )
+                }
+                flashcardDao.updateFlashcard(
+                    entity.copy(
+                        sourceArticleIdsJson = encodeArticleIds(remainingIds),
+                        examplesJson = updatedExamplesJson,
+                        seenCount = remainingIds.size.coerceAtLeast(1),
+                        updatedAtEpochMs = nowEpochMs
+                    )
+                )
+            }
+        }
     }
 
     /**
