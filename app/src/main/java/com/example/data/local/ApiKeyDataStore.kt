@@ -444,7 +444,7 @@ class ApiKeyDataStore(private val context: Context) {
         }
     }
 
-    suspend fun completeOnboarding(apiKey: String? = null) {
+    suspend fun completeOnboarding(apiKey: String? = null): Result<Unit> {
         val trimmed = apiKey?.trim().orEmpty()
         val encrypted = if (trimmed.isEmpty()) {
             ""
@@ -454,19 +454,31 @@ class ApiKeyDataStore(private val context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("ApiKeyDataStore", "Failed to encrypt API key during onboarding: ${e.message}")
-                ""
+                Log.w("ApiKeyDataStore", "Failed to encrypt API key during onboarding (${e.javaClass.simpleName})")
+                return Result.failure(e)
             }
         }
-        context.settingsDataStore.edit { prefs ->
-            if (apiKey != null && encrypted.isNotEmpty()) {
-                prefs[encryptedGeminiApiKeyPref] = encrypted
-                prefs.remove(geminiApiKeyPref)
+        return try {
+            context.settingsDataStore.edit { prefs ->
+                if (apiKey != null) {
+                    prefs.remove(geminiApiKeyPref)
+                    if (encrypted.isNotEmpty()) {
+                        prefs[encryptedGeminiApiKeyPref] = encrypted
+                    } else {
+                        prefs.remove(encryptedGeminiApiKeyPref)
+                    }
+                }
+                prefs[onboardingCompletedPref] = true
+                prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
             }
-            prefs[onboardingCompletedPref] = true
-            prefs[lastSeenVersionCodePref] = BuildConfig.VERSION_CODE
+            com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ApiKeyDataStore", "Failed completing onboarding (${e.javaClass.simpleName})")
+            Result.failure(e)
         }
-        com.example.widget.ReadToFeedWidgetUpdater.refreshAllAsync(context)
     }
 
     suspend fun migrateLegacyApiKeyIfNeeded(): String? {

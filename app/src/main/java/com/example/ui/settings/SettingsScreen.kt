@@ -134,6 +134,7 @@ fun SettingsScreen(
     val isLeaderboardEnabled by viewModel.leaderboardEnabled.collectAsStateWithLifecycle()
     val flashcardSettings by viewModel.flashcardSettings.collectAsStateWithLifecycle()
     val showSavedFeedback by viewModel.showSavedFeedback.collectAsStateWithLifecycle()
+    val apiKeySaveError by viewModel.apiKeySaveError.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     var flashcardSettingsExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -1157,6 +1158,7 @@ fun SettingsScreen(
             ApiKeySection(
                 savedKey = savedKey,
                 showSavedFeedback = showSavedFeedback,
+                saveError = apiKeySaveError,
                 onClearSavedFeedback = viewModel::clearSavedFeedback,
                 onSaveApiKey = viewModel::saveApiKey
             )
@@ -1751,12 +1753,14 @@ private fun SettingsSectionGroup(
 private fun ApiKeySection(
     savedKey: String,
     showSavedFeedback: Boolean,
+    saveError: Boolean,
     onClearSavedFeedback: () -> Unit,
     onSaveApiKey: (String) -> Unit
 ) {
-    var apiKeyInput by rememberSaveable { mutableStateOf(savedKey) }
-    var hasUserEdited by rememberSaveable { mutableStateOf(false) }
-    var isKeyVisible by rememberSaveable { mutableStateOf(false) }
+    // Keep sensitive API keys strictly in memory; never serialize into savedInstanceState Bundle.
+    var apiKeyInput by remember { mutableStateOf(savedKey) }
+    var hasUserEdited by remember { mutableStateOf(false) }
+    var isKeyVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(savedKey) {
         if (!hasUserEdited) {
@@ -1865,6 +1869,15 @@ private fun ApiKeySection(
                         maxLines = 1
                     )
                 }
+            }
+            if (saveError) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ReedText(
+                    text = stringResource(R.string.settings_api_key_save_error),
+                    style = ReedTheme.typography.bodySmall,
+                    color = ReedTheme.colors.textPrimary,
+                    modifier = Modifier.testTag("settings_api_key_save_error")
+                )
             }
         }
     }

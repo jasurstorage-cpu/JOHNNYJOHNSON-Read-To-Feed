@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_wide_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -21,7 +22,8 @@
             android:layout_gravity="center"
             android:contentDescription="@string/widget_bunny_content_desc"
             android:src="@drawable/ic_widget_bunny"
-            android:tint="#FF1E1B18" />
+            android:tint="#FF1E1B18"
+            tools:ignore="UseAppTint" />
 
         <FrameLayout
             android:id="@+id/widget_wide_seal_box"
@@ -154,7 +156,8 @@
                     android:layout_height="16dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_widget_flame"
-                    android:tint="#FFC89D54" />
+                    android:tint="#FFC89D54"
+                    tools:ignore="UseAppTint" />
 
                 <TextView
                     android:id="@+id/widget_wide_streak"

@@ -139,6 +139,7 @@ import com.example.domain.model.ExamMode
 import com.example.domain.model.ExamPersistenceState
 import com.example.ui.exam.ExamBookletGridRow
 import com.example.ui.exam.ExamModeSheetOverlay
+import com.example.core.security.UrlValidator
 import com.example.data.remote.firebase.GlobalAnnouncementConfig
 import com.example.data.remote.firebase.UpdatePromptConfig
 import com.example.ui.theme.CrispCreamBackground
@@ -1061,10 +1062,11 @@ private fun ParchmentHeaderSection(
             HomeEditorialUpdateBanner(
                 minVersionCode = updatePrompt.minVersionCode,
                 onUpdateClick = {
-                    val targetUrl = updatePrompt.downloadUrl.trim()
-                    if (UpdatePromptConfig.isSafeHttpUrl(targetUrl)) {
+                    val targetUrl = UrlValidator.sanitizeHttpsUrlOrNull(updatePrompt.downloadUrl)
+                    if (targetUrl != null && UpdatePromptConfig.isSafeHttpUrl(targetUrl)) {
                         runCatching {
                             val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                                addCategory(Intent.CATEGORY_BROWSABLE)
                                 if (context !is Activity) {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }

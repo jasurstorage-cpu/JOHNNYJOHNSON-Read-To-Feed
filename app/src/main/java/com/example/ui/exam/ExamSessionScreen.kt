@@ -96,6 +96,10 @@ fun ExamSessionScreen(
         }
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.syncClock()
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         viewModel.saveDraftSilently()
     }
@@ -159,6 +163,7 @@ fun ExamSessionScreen(
                     onFlagToggle = { qNum -> viewModel.toggleFlag(qNum) },
                     onOpenOmr = { viewModel.setShowOmrSheet(true) },
                     onSelectAnswer = { qNum, idx -> viewModel.selectAnswer(qNum, idx) },
+                    onDismissError = viewModel::clearPersistenceError,
                     onPrevious = viewModel::goPrevious,
                     onNextOrFinish = {
                         if (state.currentIndex >= state.exam.questions.lastIndex) {
@@ -180,6 +185,7 @@ fun ExamSessionScreen(
                         answers = state.answers,
                         flaggedQuestions = state.flaggedQuestions,
                         palette = palette,
+                        isSubmitting = state.isSubmitting,
                         onJumpToIndex = viewModel::goToIndex,
                         onFinishAndGrade = { viewModel.submitExam(onExamSubmitted) },
                         onDismiss = { viewModel.setShowOmrSheet(false) }
@@ -215,6 +221,7 @@ private fun ExamSessionContent(
     onFlagToggle: (Int) -> Unit,
     onOpenOmr: () -> Unit,
     onSelectAnswer: (Int, Int) -> Unit,
+    onDismissError: () -> Unit,
     onPrevious: () -> Unit,
     onNextOrFinish: () -> Unit
 ) {
@@ -382,6 +389,31 @@ private fun ExamSessionContent(
                     .height(2.dp)
                     .background(palette.gold)
             )
+        }
+
+        state.persistenceError?.let { errorType ->
+            val errRes = if (errorType == ExamPersistenceError.SUBMIT_FAILED) {
+                R.string.exam_submit_error
+            } else {
+                R.string.exam_save_error
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.incorrectTint)
+                    .border(1.dp, palette.incorrect.copy(alpha = 0.5f))
+                    .clickable(onClick = onDismissError)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("exam_persistence_error_banner"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ReedText(
+                    text = stringResource(errRes),
+                    style = ReedTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.ink,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         // Scrollable reading & options area
@@ -966,7 +998,7 @@ private fun ExamExitConfirmDialog(
                     shape = CircleShape,
                     containerColor = palette.primaryButtonBg,
                     modifier = Modifier
-                        .height(44.dp)
+                        .height(48.dp)
                         .testTag("exam_exit_confirm_btn")
                 ) {
                     ReedText(

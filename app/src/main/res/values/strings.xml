@@ -865,4 +865,9 @@
     <string name="home_weekly_articles_progress">Articles %1$d/3</string>
     <string name="home_weekly_articles_done">Articles 3/3 · +5</string>
     <string name="home_weekly_articles_tooltip">Complete 3 articles this week for +5 cookies. Every 2 weeks earns a Spare Carrot to protect your streak.</string>
+    <string name="settings_api_key_save_error">Could not securely save the API key on this device. Please try again.</string>
+    <string name="exam_save_error">Could not save your exam progress. Please try again.</string>
+    <string name="exam_submit_error">Could not submit your exam. Your answers are still here — please try again.</string>
+    <string name="reader_save_error">Could not save your progress. Please try again.</string>
+    <string name="reader_word_save_error">Could not save this word. Please try again.</string>
 </resources>

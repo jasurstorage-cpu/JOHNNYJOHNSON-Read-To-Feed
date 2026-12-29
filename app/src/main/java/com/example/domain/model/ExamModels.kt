@@ -171,7 +171,9 @@ data class ExamDraft(
     val flaggedQuestions: Set<Int> = emptySet(),
     val remainingSeconds: Int = 70 * 60,
     val elapsedSeconds: Int = 0,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val sessionStartedAtMillis: Long = 0L,
+    val deadlineAtMillis: Long = 0L
 )
 
 @Serializable

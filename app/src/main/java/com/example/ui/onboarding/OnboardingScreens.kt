@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -348,19 +349,28 @@ fun OnboardingApiKeyScreen(
     initialApiKey: String,
     onBackClick: () -> Unit,
     onSaveAndContinue: (String) -> Unit,
-    onSkipClick: () -> Unit
+    onSkipClick: () -> Unit,
+    saveError: Boolean = false,
+    onClearSaveError: () -> Unit = {}
 ) {
     BackHandler(onBack = onBackClick)
 
-    var apiKeyInput by rememberSaveable { mutableStateOf(initialApiKey) }
-    var hasUserEdited by rememberSaveable { mutableStateOf(false) }
-    var isKeyVisible by rememberSaveable { mutableStateOf(false) }
+    // Keep sensitive API keys strictly in memory; never serialize into savedInstanceState Bundle.
+    var apiKeyInput by remember { mutableStateOf(initialApiKey) }
+    var hasUserEdited by remember { mutableStateOf(false) }
+    var isKeyVisible by remember { mutableStateOf(false) }
     var showEmptyHint by rememberSaveable { mutableStateOf(false) }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(initialApiKey) {
         if (!hasUserEdited && apiKeyInput.isEmpty() && initialApiKey.isNotEmpty()) {
             apiKeyInput = initialApiKey
+        }
+    }
+
+    LaunchedEffect(saveError) {
+        if (saveError) {
+            isSubmitting = false
         }
     }
 
@@ -529,6 +539,7 @@ fun OnboardingApiKeyScreen(
                             hasUserEdited = true
                             apiKeyInput = it
                             showEmptyHint = false
+                            if (saveError) onClearSaveError()
                         },
                         enabled = !isSubmitting,
                         placeholder = {
@@ -610,6 +621,14 @@ fun OnboardingApiKeyScreen(
                             style = ReedTheme.typography.bodySmall,
                             color = ReedTheme.colors.textPrimary,
                             modifier = Modifier.testTag("onboarding_api_key_empty_hint")
+                        )
+                    } else if (saveError) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ReedText(
+                            text = stringResource(R.string.settings_api_key_save_error),
+                            style = ReedTheme.typography.bodySmall,
+                            color = ReedTheme.colors.textPrimary,
+                            modifier = Modifier.testTag("onboarding_api_key_save_error")
                         )
                     }
 

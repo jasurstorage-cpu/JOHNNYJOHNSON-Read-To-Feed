@@ -50,6 +50,7 @@ fun ExamOmrSheetOverlay(
     answers: Map<Int, Int>,
     flaggedQuestions: Set<Int>,
     palette: ExamPalette,
+    isSubmitting: Boolean = false,
     onJumpToIndex: (Int) -> Unit,
     onFinishAndGrade: () -> Unit,
     onDismiss: () -> Unit
@@ -223,6 +224,7 @@ fun ExamOmrSheetOverlay(
 
             ReedButton(
                 onClick = onFinishAndGrade,
+                enabled = !isSubmitting,
                 shape = CircleShape,
                 containerColor = palette.primaryButtonBg,
                 modifier = Modifier

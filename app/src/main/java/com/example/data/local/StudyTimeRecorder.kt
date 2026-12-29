@@ -32,9 +32,13 @@ class StudyTimeRecorder(
     private val onTodayProgressRecorded: (suspend (timestampMillis: Long) -> Unit)? = null,
     private val onSessionCompleted: (suspend (timestampMillis: Long) -> Unit)? = null
 ) {
+    private val _lastPersistenceFailureAtMs = MutableStateFlow<Long?>(null)
+    val lastPersistenceFailureAtMs: StateFlow<Long?> = _lastPersistenceFailureAtMs.asStateFlow()
+
     private val serialDispatcher = ioDispatcher.limitedParallelism(1)
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable !is CancellationException) {
+            _lastPersistenceFailureAtMs.value = clockMs()
             runCatching { android.util.Log.e("StudyTimeRecorder", "Failed to persist study stats", throwable) }
         }
     }
@@ -44,6 +48,10 @@ class StudyTimeRecorder(
 
     private val _latestQuizBonusEvent = MutableStateFlow<QuizBonusEvent?>(null)
     val latestQuizBonusEvent: StateFlow<QuizBonusEvent?> = _latestQuizBonusEvent.asStateFlow()
+
+    fun clearPersistenceFailure() {
+        _lastPersistenceFailureAtMs.value = null
+    }
 
     fun getArticleSessionSeconds(readingId: String): Long {
         if (readingId.isBlank()) return 0L

@@ -164,6 +164,9 @@ class SettingsViewModel(
     private val _showSavedFeedback = MutableStateFlow(false)
     val showSavedFeedback: StateFlow<Boolean> = _showSavedFeedback.asStateFlow()
 
+    private val _apiKeySaveError = MutableStateFlow(false)
+    val apiKeySaveError: StateFlow<Boolean> = _apiKeySaveError.asStateFlow()
+
     private val _backupUiState = MutableStateFlow(BackupUiState())
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
 
@@ -175,18 +178,25 @@ class SettingsViewModel(
 
     fun saveApiKey(apiKey: String) {
         viewModelScope.launch {
+            _apiKeySaveError.value = false
             val result = dataStore.saveApiKey(apiKey)
             _showSavedFeedback.value = result.isSuccess
+            _apiKeySaveError.value = result.isFailure
         }
     }
 
     fun completeOnboarding(apiKey: String? = null, onCompleted: () -> Unit) {
         viewModelScope.launch {
-            try {
+            _apiKeySaveError.value = false
+            val result = try {
                 dataStore.completeOnboarding(apiKey)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                Result.failure(t)
+            }
+            if (result.isFailure) {
+                _apiKeySaveError.value = true
                 return@launch
             }
             runCatching { onEnsureStudyStatsInitialized?.invoke() }
@@ -196,6 +206,7 @@ class SettingsViewModel(
 
     fun clearSavedFeedback() {
         _showSavedFeedback.value = false
+        _apiKeySaveError.value = false
     }
 
     fun setAppTheme(theme: AppTheme) {

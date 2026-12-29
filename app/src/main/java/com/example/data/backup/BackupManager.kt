@@ -28,7 +28,6 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -972,20 +971,99 @@ class BackupManager(
 
     companion object {
         const val CURRENT_BACKUP_VERSION = 1
+        const val MAX_BACKUP_BYTES = 25 * 1024 * 1024 // 25 MiB cap for low-RAM devices
+        const val MAX_ENTITY_COUNT = 50_000
+
+        private val FORBIDDEN_CREDENTIAL_KEYS = setOf(
+            "gemini_api_key",
+            "gemini_api_key_enc",
+            "apikey",
+            "api_key",
+            "accesstoken",
+            "access_token",
+            "idtoken",
+            "id_token",
+            "refreshtoken",
+            "refresh_token",
+            "clientsecret",
+            "client_secret",
+            "password"
+        )
+
+        private val ALLOWED_FLASHCARD_STATUSES = setOf(
+            FlashcardEntity.STATUS_INBOX,
+            FlashcardEntity.STATUS_ACTIVE,
+            FlashcardEntity.STATUS_ARCHIVED
+        )
+
+        private val ALLOWED_FLASHCARD_STATES = setOf(
+            FlashcardEntity.STATE_NEW,
+            FlashcardEntity.STATE_LEARNING,
+            FlashcardEntity.STATE_REVIEW,
+            FlashcardEntity.STATE_RELEARNING
+        )
 
         fun defaultBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
             val dateStr = LocalDayUtil.localDateString(nowMillis)
             return "read_to_feed_backup_$dateStr.json"
         }
 
+        private fun readBoundedUtf8(inputStream: InputStream, maxBytes: Int): String {
+            val buffered = if (inputStream is BufferedInputStream) {
+                inputStream
+            } else {
+                BufferedInputStream(inputStream)
+            }
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = buffered.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Backup file exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MB)")
+                }
+                out.write(buf, 0, read)
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+
+        private fun rejectForbiddenCredentialKeys(rawJson: String, json: Json) {
+            val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull()
+                ?: throw IllegalArgumentException("Backup file must be valid JSON")
+            val obj = root as? kotlinx.serialization.json.JsonObject
+                ?: throw IllegalArgumentException("Backup file must be a valid JSON object")
+            for (key in obj.keys) {
+                require(key.lowercase() !in FORBIDDEN_CREDENTIAL_KEYS) {
+                    "Backup file must not contain credential field: $key"
+                }
+            }
+            val prefsObj = obj["preferences"] as? kotlinx.serialization.json.JsonObject
+            if (prefsObj != null) {
+                for (key in prefsObj.keys) {
+                    require(key.lowercase() !in FORBIDDEN_CREDENTIAL_KEYS) {
+                        "Backup preferences must not contain credential field: $key"
+                    }
+                }
+            }
+        }
+
         fun parseAndValidateSync(
             rawJson: String,
             json: Json = SharedJsonProvider.json
         ): Result<BackupPayload> = runCatching {
+            require(rawJson.length <= MAX_BACKUP_BYTES) {
+                "Backup file exceeds maximum allowed size"
+            }
             val trimmed = rawJson.trim().removePrefix("\uFEFF")
+            require(trimmed.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
+                "Backup file exceeds maximum allowed size"
+            }
             require(trimmed.startsWith("{") && trimmed.endsWith("}")) {
                 "Backup file must be a valid JSON object"
             }
+            rejectForbiddenCredentialKeys(trimmed, json)
             val payload = json.decodeFromString<BackupPayload>(trimmed)
             validatePayload(payload)
             payload
@@ -996,19 +1074,13 @@ class BackupManager(
             inputStream: InputStream,
             json: Json = SharedJsonProvider.json
         ): Result<BackupPayload> = runCatching {
-            val buffered = if (inputStream is BufferedInputStream) {
-                inputStream
-            } else {
-                BufferedInputStream(inputStream)
+            val raw = readBoundedUtf8(inputStream, MAX_BACKUP_BYTES)
+            val trimmed = raw.trim().removePrefix("\uFEFF")
+            require(trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                "Backup file must be a valid JSON object"
             }
-            buffered.mark(8)
-            val b0 = buffered.read()
-            val b1 = buffered.read()
-            val b2 = buffered.read()
-            if (!(b0 == 0xEF && b1 == 0xBB && b2 == 0xBF)) {
-                buffered.reset()
-            }
-            val payload = json.decodeFromStream<BackupPayload>(buffered)
+            rejectForbiddenCredentialKeys(trimmed, json)
+            val payload = json.decodeFromString<BackupPayload>(trimmed)
             validatePayload(payload)
             payload
         }
@@ -1020,22 +1092,54 @@ class BackupManager(
             require(payload.exportedAt > 0L) {
                 "Invalid exportedAt timestamp"
             }
+            require(payload.readings.size <= MAX_ENTITY_COUNT) { "Too many readings in backup" }
+            require(payload.questions.size <= MAX_ENTITY_COUNT) { "Too many questions in backup" }
+            require(payload.userProgress.size <= MAX_ENTITY_COUNT) { "Too many progress records in backup" }
+            require(payload.vocabulary.size <= MAX_ENTITY_COUNT) { "Too many vocabulary records in backup" }
+            require(payload.flashcards.size <= MAX_ENTITY_COUNT) { "Too many flashcards in backup" }
+            require(payload.reviewLogs.size <= MAX_ENTITY_COUNT) { "Too many review logs in backup" }
+
             val readingIds = HashSet<String>(payload.readings.size)
             for (reading in payload.readings) {
                 require(reading.id.isNotBlank()) { "Reading ID must not be blank" }
+                require(reading.createdAt >= 0L) { "Reading createdAt must be non-negative" }
+                require(reading.studySeconds >= 0L) { "Reading studySeconds must be non-negative" }
                 require(readingIds.add(reading.id)) { "Duplicate reading ID: ${reading.id}" }
             }
             val questionIds = HashSet<String>(payload.questions.size)
+            val questionsByReadingId = HashMap<String, MutableMap<String, QuestionBackupDto>>()
             for (question in payload.questions) {
                 require(question.id.isNotBlank()) { "Question ID must not be blank" }
                 require(questionIds.add(question.id)) { "Duplicate question ID: ${question.id}" }
                 require(question.readingId in readingIds) {
                     "Question ${question.id} references unknown readingId ${question.readingId}"
                 }
+                require(question.options.size >= 2) {
+                    "Question ${question.id} must have at least 2 options"
+                }
+                require(question.correctAnswer in question.options.indices) {
+                    "Question ${question.id} has out-of-bounds correctAnswer ${question.correctAnswer}"
+                }
+                questionsByReadingId
+                    .getOrPut(question.readingId) { LinkedHashMap() }[question.id] = question
             }
             for (progress in payload.userProgress) {
                 require(progress.readingId in readingIds) {
                     "UserProgress references unknown readingId ${progress.readingId}"
+                }
+                require(progress.score >= 0) { "UserProgress score must be non-negative" }
+                require(progress.completedAt >= 0L) { "UserProgress completedAt must be non-negative" }
+                val readingQuestions = questionsByReadingId[progress.readingId]
+                if (!readingQuestions.isNullOrEmpty()) {
+                    for ((qId, optIdx) in progress.answers) {
+                        val question = readingQuestions[qId]
+                        require(question != null) {
+                            "UserProgress for ${progress.readingId} references unknown questionId $qId"
+                        }
+                        require(optIdx in question.options.indices) {
+                            "UserProgress answer index $optIdx out of bounds for question $qId"
+                        }
+                    }
                 }
             }
             for (vocab in payload.vocabulary) {
@@ -1071,12 +1175,26 @@ class BackupManager(
                     "Invalid qualified study date: $dateStr"
                 }
             }
+            val flashcardNormKeys = HashSet<String>(payload.flashcards.size)
+            val flashcardOldIds = HashSet<Long>(payload.flashcards.size)
             for (card in payload.flashcards) {
                 require(card.headword.isNotBlank()) { "Flashcard headword must not be blank" }
-                require(card.normalizedKey.isNotBlank()) { "Flashcard normalizedKey must not be blank" }
+                val normKey = card.normalizedKey.trim()
+                require(normKey.isNotBlank()) { "Flashcard normalizedKey must not be blank" }
+                require(flashcardNormKeys.add(normKey)) { "Duplicate flashcard normalizedKey: $normKey" }
+                if (card.id != 0L) flashcardOldIds.add(card.id)
+                require(card.status in ALLOWED_FLASHCARD_STATUSES) {
+                    "Invalid flashcard status: ${card.status}"
+                }
+                require(card.cardState in ALLOWED_FLASHCARD_STATES) {
+                    "Invalid flashcard cardState: ${card.cardState}"
+                }
                 require(card.seenCount >= 0) { "Flashcard seenCount must be non-negative" }
                 require(card.reps >= 0) { "Flashcard reps must be non-negative" }
                 require(card.lapses >= 0) { "Flashcard lapses must be non-negative" }
+                require(card.createdAtEpochMs >= 0L) { "Flashcard createdAtEpochMs must be non-negative" }
+                require(card.updatedAtEpochMs >= 0L) { "Flashcard updatedAtEpochMs must be non-negative" }
+                require(card.difficulty.isFinite()) { "Flashcard difficulty must be finite" }
                 require(card.stabilityLong >= 0.0 && card.stabilityLong.isFinite()) {
                     "Flashcard stabilityLong must be finite and non-negative"
                 }
@@ -1086,13 +1204,28 @@ class BackupManager(
             }
             for (log in payload.reviewLogs) {
                 require(log.rating in 1..4) { "ReviewLog rating must be in 1..4" }
+                require(log.reviewedAtEpochMs >= 0L) { "ReviewLog reviewedAtEpochMs must be non-negative" }
+                require(log.prevState in ALLOWED_FLASHCARD_STATES) {
+                    "Invalid ReviewLog prevState: ${log.prevState}"
+                }
                 require(log.prevReps >= 0) { "ReviewLog prevReps must be non-negative" }
                 require(log.prevLapses >= 0) { "ReviewLog prevLapses must be non-negative" }
+                require(log.prevDifficulty.isFinite()) { "ReviewLog prevDifficulty must be finite" }
                 require(log.prevStabilityLong >= 0.0 && log.prevStabilityLong.isFinite()) {
                     "ReviewLog prevStabilityLong must be finite and non-negative"
                 }
                 require(log.prevStabilityShort >= 0.0 && log.prevStabilityShort.isFinite()) {
                     "ReviewLog prevStabilityShort must be finite and non-negative"
+                }
+                val logNormKey = log.cardNormalizedKey.trim()
+                if (logNormKey.isNotEmpty() && payload.flashcards.isNotEmpty()) {
+                    require(logNormKey in flashcardNormKeys) {
+                        "ReviewLog references unknown flashcard key: $logNormKey"
+                    }
+                } else if (logNormKey.isEmpty() && log.cardId != 0L && payload.flashcards.isNotEmpty()) {
+                    require(log.cardId in flashcardOldIds) {
+                        "ReviewLog references unknown flashcard id: ${log.cardId}"
+                    }
                 }
             }
         }

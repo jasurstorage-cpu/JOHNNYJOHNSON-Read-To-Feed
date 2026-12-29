@@ -16,6 +16,7 @@ import com.example.domain.repository.VocabularyRepository
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.AnnotatedString
 import com.example.ui.common.ReadingMarkupCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +37,9 @@ enum class WordSaveFeedbackType {
     SAVED,
     SAVED_FOR_REVIEW,
     ALREADY_SAVED,
-    MERGED_NEW_EXAMPLE
+    MERGED_NEW_EXAMPLE,
+    SAVE_ERROR,
+    PROGRESS_SAVE_ERROR
 }
 
 data class WordSaveFeedback(
@@ -150,6 +153,10 @@ class ReaderViewModel(
 
     fun selectAnswer(questionId: String, optionIndex: Int) {
         val state = uiState.value as? ReaderUiState.Success
+        val targetQuestion = state?.questions?.firstOrNull { it.id == questionId }
+        if (targetQuestion != null && optionIndex !in targetQuestion.options.indices) {
+            return
+        }
         val currentPersisted = latestPersistedAnswers.ifEmpty {
             state?.selectedAnswers.orEmpty()
         }
@@ -157,19 +164,32 @@ class ReaderViewModel(
             currentPersisted + current + (questionId to optionIndex)
         }
         viewModelScope.launch {
-            progressSaveMutex.withLock {
-                val latestState = uiState.value as? ReaderUiState.Success
-                val answersSnapshot = latestPersistedAnswers + selectedAnswers.value
-                val score = (latestState?.questions ?: state?.questions)?.count { q ->
-                    answersSnapshot[q.id] == q.correctAnswer
-                } ?: 0
-                readingRepository.saveUserProgress(
-                    readingId = readingId,
-                    answers = answersSnapshot,
-                    score = score
+            var persisted = false
+            try {
+                progressSaveMutex.withLock {
+                    val latestState = uiState.value as? ReaderUiState.Success
+                    val answersSnapshot = latestPersistedAnswers + selectedAnswers.value
+                    val score = (latestState?.questions ?: state?.questions)?.count { q ->
+                        answersSnapshot[q.id] == q.correctAnswer
+                    } ?: 0
+                    readingRepository.saveUserProgress(
+                        readingId = readingId,
+                        answers = answersSnapshot,
+                        score = score
+                    )
+                    persisted = true
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _wordSaveFeedback.value = WordSaveFeedback(
+                    type = WordSaveFeedbackType.PROGRESS_SAVE_ERROR,
+                    eventId = feedbackEventSeq.incrementAndGet()
                 )
             }
-            recordActiveReadingSession()
+            if (persisted) {
+                recordActiveReadingSession()
+            }
         }
     }
 
@@ -214,56 +234,66 @@ class ReaderViewModel(
         if (cleanWord.isBlank()) return
         viewModelScope.launch {
             var savedNew = false
-            vocabSaveMutex.withLock {
-                val now = System.currentTimeMillis()
-                val alreadyExists = repo.existsForReading(readingId, cleanWord)
-                if (!alreadyExists) {
-                    repo.saveVocabulary(
-                        Vocabulary(
-                            id = "vocab-${UUID.randomUUID()}",
-                            word = cleanWord,
-                            translation = "",
-                            transcription = "",
-                            example = contextSentence.trim(),
-                            exampleTranslation = "",
-                            translationStatus = TranslationStatus.NotTranslated,
-                            learningStatus = LearningStatus.NotStarted,
-                            exportStatus = ExportStatus.NeedsExport,
-                            sourceReadingId = readingId,
-                            createdAt = now,
-                            updatedAt = now
+            try {
+                vocabSaveMutex.withLock {
+                    val now = System.currentTimeMillis()
+                    val alreadyExists = repo.existsForReading(readingId, cleanWord)
+                    if (!alreadyExists) {
+                        repo.saveVocabulary(
+                            Vocabulary(
+                                id = "vocab-${UUID.randomUUID()}",
+                                word = cleanWord,
+                                translation = "",
+                                transcription = "",
+                                example = contextSentence.trim(),
+                                exampleTranslation = "",
+                                translationStatus = TranslationStatus.NotTranslated,
+                                learningStatus = LearningStatus.NotStarted,
+                                exportStatus = ExportStatus.NeedsExport,
+                                sourceReadingId = readingId,
+                                createdAt = now,
+                                updatedAt = now
+                            )
                         )
+                        savedNew = true
+                    }
+                    val reading = (uiState.value as? ReaderUiState.Success)?.reading
+                    val mergeResult = flashcardRepository?.saveFromArticle(
+                        headword = cleanWord,
+                        levelTag = reading?.level?.displayName,
+                        exampleKo = contextSentence.trim(),
+                        articleId = readingId,
+                        articleTitle = reading?.title.orEmpty(),
+                        nowEpochMs = now
                     )
-                    savedNew = true
+                    if (mergeResult?.addedNewExample == true || mergeResult?.merged == false) {
+                        savedNew = true
+                    }
+                    _wordSaveFeedback.value = WordSaveFeedback(
+                        type = when {
+                            mergeResult?.merged == true &&
+                                (mergeResult.addedNewExample || !alreadyExists) ->
+                                WordSaveFeedbackType.MERGED_NEW_EXAMPLE
+                            mergeResult?.merged == false ->
+                                if (forReview) WordSaveFeedbackType.SAVED_FOR_REVIEW else WordSaveFeedbackType.SAVED
+                            alreadyExists ->
+                                WordSaveFeedbackType.ALREADY_SAVED
+                            forReview ->
+                                WordSaveFeedbackType.SAVED_FOR_REVIEW
+                            else ->
+                                WordSaveFeedbackType.SAVED
+                        },
+                        eventId = feedbackEventSeq.incrementAndGet()
+                    )
                 }
-                val reading = (uiState.value as? ReaderUiState.Success)?.reading
-                val mergeResult = flashcardRepository?.saveFromArticle(
-                    headword = cleanWord,
-                    levelTag = reading?.level?.displayName,
-                    exampleKo = contextSentence.trim(),
-                    articleId = readingId,
-                    articleTitle = reading?.title.orEmpty(),
-                    nowEpochMs = now
-                )
-                if (mergeResult?.addedNewExample == true || mergeResult?.merged == false) {
-                    savedNew = true
-                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
                 _wordSaveFeedback.value = WordSaveFeedback(
-                    type = when {
-                        mergeResult?.merged == true &&
-                            (mergeResult.addedNewExample || !alreadyExists) ->
-                            WordSaveFeedbackType.MERGED_NEW_EXAMPLE
-                        mergeResult?.merged == false ->
-                            if (forReview) WordSaveFeedbackType.SAVED_FOR_REVIEW else WordSaveFeedbackType.SAVED
-                        alreadyExists ->
-                            WordSaveFeedbackType.ALREADY_SAVED
-                        forReview ->
-                            WordSaveFeedbackType.SAVED_FOR_REVIEW
-                        else ->
-                            WordSaveFeedbackType.SAVED
-                    },
+                    type = WordSaveFeedbackType.SAVE_ERROR,
                     eventId = feedbackEventSeq.incrementAndGet()
                 )
+                return@launch
             }
             if (savedNew) {
                 recordActiveReadingSession()

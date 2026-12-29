@@ -38,35 +38,28 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Restore signing keystore
+      - name: Run unit tests and Android Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
+
+      - name: Restore release signing keystore
         id: keystore
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
             echo "Restoring release keystore from RELEASE_KEYSTORE_BASE64 secret."
             printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
             echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
           elif [ -f my-upload-key.jks ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
-            echo "Using existing repository my-upload-key.jks."
+            echo "Using existing my-upload-key.jks."
             echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
           else
-            echo "use_release_signing=false" >> "$GITHUB_OUTPUT"
-            if [ -f debug.keystore ]; then
-              echo "Using existing repository debug.keystore as CI release signing fallback."
-            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-              echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret as CI release signing fallback."
-              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > debug.keystore
-            elif [ -f debug.keystore.base64 ]; then
-              echo "Restoring debug.keystore from repository debug.keystore.base64 as CI release signing fallback."
-              tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
-            else
-              echo "::error::No release or fallback debug keystore found. Configure RELEASE_KEYSTORE_BASE64 or DEBUG_KEYSTORE_BASE64."
-              exit 1
-            fi
+            echo "::error::Release signing credentials (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_PASSWORD) are required. Refusing to sign or publish a release APK with the debug keystore."
+            exit 1
           fi
 
       - name: Restore google-services.json
@@ -87,20 +80,13 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          if [ "${{ steps.keystore.outputs.use_release_signing }}" = "true" ]; then
-            KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks" \
-            STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
-            KEY_PASSWORD="$RELEASE_KEY_PASSWORD" \
-            gradle :app:assembleRelease --stacktrace --no-daemon
-          else
-            gradle :app:assembleRelease --stacktrace --no-daemon \
-              -Pandroid.injected.signing.store.file="${{ github.workspace }}/debug.keystore" \
-              -Pandroid.injected.signing.store.password="android" \
-              -Pandroid.injected.signing.key.alias="androiddebugkey" \
-              -Pandroid.injected.signing.key.password="android"
-          fi
+          chmod +x gradlew
+          KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks" \
+          STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
+          KEY_PASSWORD="$RELEASE_KEY_PASSWORD" \
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
-      - name: Verify release APKs
+      - name: Verify release APKs and signing
         run: |
           if [ ! -f "app/build/outputs/apk/release/app-arm64-v8a-release.apk" ]; then
             echo "Error: app/build/outputs/apk/release/app-arm64-v8a-release.apk was not generated."
@@ -108,6 +94,12 @@ jobs:
             exit 1
           fi
           ls -lh app/build/outputs/apk/release/*.apk
+          # Ensure release APK is not signed with Android Debug certificate
+          SIGNER_OUTPUT=$(keytool -printcert -jarfile app/build/outputs/apk/release/app-arm64-v8a-release.apk || true)
+          if echo "$SIGNER_OUTPUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK appears to be signed with the Android Debug certificate. Aborting publication."
+            exit 1
+          fi
 
       - name: Upload release APK artifacts
         uses: actions/upload-artifact@v4
@@ -128,6 +120,7 @@ jobs:
 
       - name: Publish APK to GitHub Releases
         id: publish_release
+        if: steps.keystore.outputs.use_release_signing == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -145,16 +138,20 @@ jobs:
             --notes "Automated R8-minified release APK build (arm64-v8a & armeabi-v7a) for commit ${{ github.sha }}." \
             --latest
 
+      - name: Clean up temporary keystore
+        if: always()
+        run: |
+          rm -f my-upload-key.jks
+
       - name: Report APK result
         run: |
           ARM64_FILENAME="ReadToFeed-b${{ github.run_number }}.apk"
           RELEASE_TAG="release-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
           DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}/${ARM64_FILENAME}"
-          SIGNING_MODE=$( [ "${{ steps.keystore.outputs.use_release_signing }}" = "true" ] && echo "release keystore" || echo "debug keystore CI fallback" )
           echo "Release tag: $RELEASE_TAG"
           echo "Release title: Release APK Build #${{ github.run_number }}"
           echo "Release asset (arm64-v8a): $ARM64_FILENAME"
-          echo "Signing mode: $SIGNING_MODE"
+          echo "Signing mode: release keystore"
           echo "Target commit: ${{ github.sha }}"
           echo "Release outcome: ${{ steps.publish_release.outcome }}"
           echo "Direct APK download URL: $DIRECT_URL"
@@ -163,7 +160,7 @@ jobs:
             echo ""
             echo "- **Repository:** \`${{ github.repository }}\`"
             echo "- **Commit:** \`${{ github.sha }}\`"
-            echo "- **Signing Mode:** \`$SIGNING_MODE\`"
+            echo "- **Signing Mode:** \`release keystore\`"
             echo "- **Release Tag:** \`$RELEASE_TAG\`"
             echo "- **Release Title:** Release APK Build #${{ github.run_number }}"
             echo "- **Primary Asset (arm64-v8a):** \`$ARM64_FILENAME\`"

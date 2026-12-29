@@ -419,9 +419,15 @@ class MainActivity : ComponentActivity() {
 
                             composable(Routes.ONBOARDING_API_KEY) {
                                 val savedApiKey by settingsViewModel.savedApiKey.collectAsStateWithLifecycle()
+                                val apiKeySaveError by settingsViewModel.apiKeySaveError.collectAsStateWithLifecycle()
                                 OnboardingApiKeyScreen(
                                     initialApiKey = savedApiKey,
-                                    onBackClick = navigator::popBackStack,
+                                    saveError = apiKeySaveError,
+                                    onClearSaveError = settingsViewModel::clearSavedFeedback,
+                                    onBackClick = {
+                                        settingsViewModel.clearSavedFeedback()
+                                        navigator.popBackStack()
+                                    },
                                     onSaveAndContinue = { enteredKey ->
                                         settingsViewModel.completeOnboarding(
                                             apiKey = enteredKey,

@@ -909,4 +909,9 @@
     <string name="home_weekly_articles_progress">Статей %1$d/3</string>
     <string name="home_weekly_articles_done">Статей 3/3 · +5</string>
     <string name="home_weekly_articles_tooltip">Заверши 3 статьи за неделю — получишь +5 печенек. Каждые 2 недели дают запасную морковку для защиты серии.</string>
+    <string name="settings_api_key_save_error">Не удалось безопасно сохранить API-ключ на устройстве. Попробуй снова.</string>
+    <string name="exam_save_error">Не удалось сохранить прогресс экзамена. Попробуй снова.</string>
+    <string name="exam_submit_error">Не удалось отправить результат. Ответы не потеряны — попробуй снова.</string>
+    <string name="reader_save_error">Не удалось сохранить прогресс. Попробуй снова.</string>
+    <string name="reader_word_save_error">Не удалось сохранить слово. Попробуй снова.</string>
 </resources>

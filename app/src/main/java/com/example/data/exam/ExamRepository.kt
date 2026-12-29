@@ -20,6 +20,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -76,6 +78,9 @@ class ExamRepository(
                 val raw = readAssetText("$EXAMS_ASSET_DIR/${entry.fileName}")
                 json.decodeFromString<ExamDocument>(raw)
             }.getOrNull() ?: return@withContext null
+            if (!isValidExamDocument(loaded)) {
+                return@withContext null
+            }
             examCache[examId] = loaded
             loaded
         }
@@ -88,10 +93,25 @@ class ExamRepository(
             val loaded = withContext(ioDispatcher) {
                 if (!stateFile.exists()) {
                     ExamPersistenceState()
+                } else if (!stateFile.isFile) {
+                    ExamPersistenceState()
                 } else {
-                    runCatching {
-                        json.decodeFromString<ExamPersistenceState>(stateFile.readText(Charsets.UTF_8))
-                    }.getOrElse { ExamPersistenceState() }
+                    try {
+                        val raw = stateFile.readText(Charsets.UTF_8)
+                        json.decodeFromString<ExamPersistenceState>(raw)
+                    } catch (_: Throwable) {
+                        // Preserve corrupted file for recovery instead of silently overwriting it on next save.
+                        backupCorruptStateFile(stateFile)
+                        // Attempt recovery from the last known good backup if present.
+                        val backupFile = File(stateFile.parentFile, "${stateFile.name}.bak")
+                        if (backupFile.exists()) {
+                            runCatching {
+                                json.decodeFromString<ExamPersistenceState>(backupFile.readText(Charsets.UTF_8))
+                            }.getOrElse { ExamPersistenceState() }
+                        } else {
+                            ExamPersistenceState()
+                        }
+                    }
                 }
             }
             _persistenceState.value = loaded
@@ -100,9 +120,9 @@ class ExamRepository(
         }
     }
 
-    suspend fun saveDraft(draft: ExamDraft) {
+    suspend fun saveDraft(draft: ExamDraft): Result<Unit> {
         ensurePersistenceLoaded()
-        writeMutex.withLock {
+        return writeMutex.withLock {
             val current = _persistenceState.value
             val updated = current.copy(
                 draftsByExamId = current.draftsByExamId + (draft.examId to draft)
@@ -111,11 +131,11 @@ class ExamRepository(
         }
     }
 
-    suspend fun clearDraft(examId: String) {
+    suspend fun clearDraft(examId: String): Result<Unit> {
         ensurePersistenceLoaded()
-        writeMutex.withLock {
+        return writeMutex.withLock {
             val current = _persistenceState.value
-            if (!current.draftsByExamId.containsKey(examId)) return@withLock
+            if (!current.draftsByExamId.containsKey(examId)) return@withLock Result.success(Unit)
             val updated = current.copy(
                 draftsByExamId = current.draftsByExamId - examId
             )
@@ -140,7 +160,7 @@ class ExamRepository(
             elapsedSeconds = elapsedSeconds,
             timestampMillis = timestampMillis
         )
-        writeMutex.withLock {
+        val persistResult = writeMutex.withLock {
             val current = _persistenceState.value
             val existingAttempts = current.attemptsByExamId[exam.examId].orEmpty()
             val updatedAttempts = listOf(attempt) + existingAttempts
@@ -150,24 +170,58 @@ class ExamRepository(
             )
             persistStateLocked(updated)
         }
+        persistResult.getOrThrow()
         return attempt
     }
 
-    private suspend fun persistStateLocked(state: ExamPersistenceState) {
-        _persistenceState.value = state
-        withContext(ioDispatcher) {
+    private suspend fun persistStateLocked(state: ExamPersistenceState): Result<Unit> {
+        val writeResult = withContext(ioDispatcher) {
             runCatching {
                 val parent = stateFile.parentFile
-                if (parent != null && !parent.exists()) {
-                    parent.mkdirs()
+                if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                    throw IOException("Could not create exam state directory")
                 }
-                val encoded = json.encodeToString(state)
-                val tmp = File(stateFile.parentFile, "${stateFile.name}.tmp")
-                tmp.writeText(encoded, Charsets.UTF_8)
+                if (stateFile.exists() && stateFile.isDirectory) {
+                    throw IOException("Exam state path is a directory")
+                }
+                val encoded = json.encodeToString(state).toByteArray(Charsets.UTF_8)
+                val tmp = File(parent, "${stateFile.name}.tmp")
+                val bak = File(parent, "${stateFile.name}.bak")
+                FileOutputStream(tmp).use { fos ->
+                    fos.write(encoded)
+                    fos.flush()
+                    fos.fd.sync()
+                }
+                if (stateFile.exists() && stateFile.length() > 0L) {
+                    runCatching {
+                        stateFile.copyTo(bak, overwrite = true)
+                    }
+                }
                 if (!tmp.renameTo(stateFile)) {
-                    stateFile.writeText(encoded, Charsets.UTF_8)
+                    // Fallback for filesystems where renameTo cannot replace an existing file.
+                    FileOutputStream(stateFile).use { fos ->
+                        fos.write(encoded)
+                        fos.flush()
+                        fos.fd.sync()
+                    }
                     tmp.delete()
                 }
+                Unit
+            }
+        }
+        // Only publish the updated state in memory AFTER durable disk persistence succeeded.
+        if (writeResult.isSuccess) {
+            _persistenceState.value = state
+        }
+        return writeResult
+    }
+
+    private fun backupCorruptStateFile(target: File) {
+        runCatching {
+            val parent = target.parentFile ?: return
+            val corruptCopy = File(parent, "${target.name}.corrupt-${System.currentTimeMillis()}")
+            if (!target.renameTo(corruptCopy)) {
+                target.copyTo(corruptCopy, overwrite = true)
             }
         }
     }
@@ -187,6 +241,20 @@ class ExamRepository(
             )
         }
 
+        fun isValidExamDocument(exam: ExamDocument): Boolean {
+            if (exam.examId.isBlank() || exam.questions.isEmpty()) return false
+            if (exam.timeLimitMinutes <= 0) return false
+            val groupIds = exam.groups.map { it.groupId }.toSet()
+            if (exam.groups.any { it.groupId.isBlank() || it.pointsPerQuestion <= 0 }) return false
+            val seenNumbers = HashSet<Int>(exam.questions.size)
+            for (q in exam.questions) {
+                if (q.number <= 0 || !seenNumbers.add(q.number)) return false
+                if (q.options.size < 2 || q.correctIndex !in q.options.indices) return false
+                if (q.groupId.isNotBlank() && groupIds.isNotEmpty() && q.groupId !in groupIds) return false
+            }
+            return true
+        }
+
         fun evaluateAttempt(
             exam: ExamDocument,
             mode: ExamMode,
@@ -196,7 +264,9 @@ class ExamRepository(
             timestampMillis: Long = System.currentTimeMillis(),
             attemptId: String = UUID.randomUUID().toString()
         ): ExamAttempt {
-            val groupPoints = exam.groups.associate { it.groupId to it.pointsPerQuestion }
+            val groupPoints = exam.groups.associate { it.groupId to it.pointsPerQuestion.coerceAtLeast(1) }
+            val validAnswers = LinkedHashMap<Int, Int>()
+            val validQuestionNumbers = HashSet<Int>(exam.questions.size)
             var score = 0
             var correctCount = 0
             var computedTotalPoints = 0
@@ -204,9 +274,14 @@ class ExamRepository(
             val subtypeTotal = LinkedHashMap<String, Int>()
 
             exam.questions.forEach { q ->
+                validQuestionNumbers.add(q.number)
                 val points = groupPoints[q.groupId] ?: 2
                 computedTotalPoints += points
-                val selected = answers[q.number]
+                val rawSelected = answers[q.number]
+                val selected = rawSelected?.takeIf { it in q.options.indices }
+                if (selected != null) {
+                    validAnswers[q.number] = selected
+                }
                 val isCorrect = selected != null && selected == q.correctIndex
                 if (isCorrect) {
                     correctCount += 1
@@ -227,6 +302,7 @@ class ExamRepository(
                 )
             }
 
+            val validFlags = flaggedQuestions.filter { it in validQuestionNumbers }.toSet()
             val totalPoints = if (exam.totalPoints > 0) exam.totalPoints else computedTotalPoints
             return ExamAttempt(
                 attemptId = attemptId,
@@ -238,8 +314,8 @@ class ExamRepository(
                 correctCount = correctCount,
                 questionCount = exam.questions.size,
                 elapsedSeconds = elapsedSeconds.coerceAtLeast(0),
-                answers = answers,
-                flaggedQuestions = flaggedQuestions,
+                answers = validAnswers,
+                flaggedQuestions = validFlags,
                 subtypeStats = stats
             )
         }
