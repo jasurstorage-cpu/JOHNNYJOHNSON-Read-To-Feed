@@ -145,20 +145,79 @@ class Stage1PipelineRobolectricTest {
               "title": "도시의 녹지 공간",
               "topic": "환경",
               "level": "4급",
-              "passage": "현대 도시에서 공원은 매우 중요하다.",
-              "questions": [${
-            TopikQuestionType.entries.joinToString(",") { type ->
-                """
+              "passage": "현대 도시에서 공원은 시민의 휴식을 위한 핵심 공간으로 자리 잡았다. [ ㉠ ] 도심 열섬 현상을 완화하는 효과도 주목받고 있다. [ ㉡ ] 또한 녹지는 미세먼지를 흡수해 대기 질 개선에 기여한다. [ ㉮ ] 모든 지역에 공원이 고르게 분포된 것은 아니다. [ ㉢ ] 앞으로의 도시 계획은 <u>모두의 숨통을 트는</u> 녹지 확충과 [ ㉯ ]을 함께 고려해야 한다. [ ㉣ ] 이를 통해 지속 가능한 생태계를 구축할 수 있다.",
+              "questions": [
                 {
-                  "type": "${type.name}",
-                  "text": "질문 ${type.name}",
-                  "options": ["선택1", "선택2", "선택3", "선택4"],
+                  "type": "MAIN_IDEA",
+                  "text": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+                  "options": ["도시 공원의 기능과 균형 있는 확충이 중요하다.", "전통 건축 양식을 현대 도시에 보존해야 한다.", "도심 교통망을 확대해 이동 시간을 줄여야 한다.", "주거 단지의 상업 시설을 늘려 경제를 살려야 한다."],
                   "correctAnswer": 0,
-                  "evidence": "공원"
+                  "evidence": "현대 도시에서 공원은 시민의 휴식을 위한 핵심 공간으로 자리 잡았다."
+                },
+                {
+                  "type": "DETAIL_MATCH",
+                  "text": "이 글의 내용과 같은 것을 고르십시오.",
+                  "options": ["도심의 나무와 풀은 대기 오염을 줄이는 데 도움이 된다.", "모든 도시 지역에는 공원이 동일한 비율로 배치되어 있다.", "공원은 여름철 도시 기온 상승을 더욱 부추기는 원인이 된다.", "녹지 확충은 시민의 휴식 기능과 크게 관련이 없다."],
+                  "correctAnswer": 0,
+                  "evidence": "녹지는 미세먼지를 흡수해 대기 질 개선에 기여한다."
+                },
+                {
+                  "type": "SENTENCE_ORDERING",
+                  "text": "다음을 순서대로 맞게 배열한 것을 고르십시오. (가) 최근 많은 기업이 종이 문서 사용을 줄이고 있다. (나) 이러한 변화는 사무실 운영 비용을 낮추는 효과로 이어졌다. (다) 전자 결재 시스템이 보편화된 덕분이다. (라) 앞으로는 중소기업으로도 이 흐름이 확산될 전망이다.",
+                  "options": ["(가) - (다) - (나) - (라)", "(다) - (가) - (나) - (라)", "(나) - (가) - (다) - (라)", "(가) - (나) - (라) - (다)"],
+                  "correctAnswer": 0,
+                  "evidence": "전자 결재 시스템의 보편화 이후 비용 절감과 확산으로 이어진다."
+                },
+                {
+                  "type": "SENTENCE_INSERTION",
+                  "text": "다음 문장이 들어갈 곳으로 가장 알맞은 것을 고르십시오. ‘공원은 단순한 산책로를 넘어 생태적 완충 지대로 기능한다.’",
+                  "options": ["㉠", "㉡", "㉢", "㉣"],
+                  "correctAnswer": 0,
+                  "evidence": "도심 열섬 현상을 완화하는 효과도 주목받고 있다."
+                },
+                {
+                  "type": "GRAMMAR_AND_EXPRESSION",
+                  "text": "다음 [ ㉮ ]에 들어갈 말로 가장 알맞은 것은? ‘녹지는 미세먼지를 흡수해 대기 질 개선에 기여한다. [ ㉮ ] 모든 지역에 공원이 고르게 분포된 것은 아니다.’",
+                  "options": ["그러나", "따라서", "게다가", "예를 들어"],
+                  "correctAnswer": 0,
+                  "evidence": "모든 지역에 공원이 고르게 분포된 것은 아니다."
+                },
+                {
+                  "type": "BLANK_INFERENCE",
+                  "text": "다음 [ ㉯ ]에 들어갈 말로 가장 알맞은 것은? ‘녹지 확충과 [ ㉯ ]을 함께 고려해야 한다.’",
+                  "options": ["지역 간 형평성", "단기적 개발 이익", "자동차 전용 도로", "대형 상권 확장"],
+                  "correctAnswer": 0,
+                  "evidence": "모든 지역에 공원이 고르게 분포된 것은 아니다."
+                },
+                {
+                  "type": "MOOD_AND_ATTITUDE",
+                  "text": "글쓴이의 태도로 가장 알맞은 것을 고르십시오.",
+                  "options": ["균형 있는 녹지 정책의 필요성을 강조하고 있다.", "도시 개발 자체를 강하게 거부하고 있다.", "공원의 경제적 가치에 치중해 비판하고 있다.", "대기 질 개선 효과를 회의적으로 바라보고 있다."],
+                  "correctAnswer": 0,
+                  "evidence": "앞으로의 도시 계획은 녹지 확충과 함께 고려해야 한다."
+                },
+                {
+                  "type": "WRITER_PURPOSE",
+                  "text": "이 글을 쓴 목적으로 가장 알맞은 것을 고르십시오.",
+                  "options": ["지속 가능한 도시 녹지 설계 방향을 제안하기 위해", "특정 공원 시설의 이용 요금을 안내하기 위해", "지방 자치 단체의 관광 상품을 홍보하기 위해", "기후 변화의 과학적 기원을 실험으로 증명하기 위해"],
+                  "correctAnswer": 0,
+                  "evidence": "이를 통해 지속 가능한 생태계를 구축할 수 있다."
+                },
+                {
+                  "type": "UNDERLINED_MEANING",
+                  "text": "밑줄 친 ‘모두의 숨통을 트는’이 의미하는 바로 가장 알맞은 것을 고르십시오.",
+                  "options": ["시민에게 쾌적한 휴식과 회복의 여건을 제공하는", "도심의 건물 층수를 일괄적으로 낮추게 만드는", "교통 혼잡을 유발해 이동 속도를 늦추는", "공공 예산을 한곳에 집중적으로 투입하는"],
+                  "correctAnswer": 0,
+                  "evidence": "현대 도시에서 공원은 시민의 휴식을 위한 핵심 공간으로 자리 잡았다."
+                },
+                {
+                  "type": "LOGICAL_REASONING",
+                  "text": "이 글의 내용으로 알 수 있는 것은 무엇입니까?",
+                  "options": ["녹지 격차 해소가 향후 도시 계획의 과제로 남아 있다.", "공원 조성은 여름철 에너지 소비를 증가시킨다.", "생태계 유지는 대기 질 변화와 무관하다.", "시민 휴식 공간은 이미 모든 지역에 충분하다."],
+                  "correctAnswer": 0,
+                  "evidence": "모든 지역에 공원이 고르게 분포된 것은 아니다."
                 }
-                """.trimIndent()
-            }
-        }]
+              ]
             }
         """.trimIndent()
 
@@ -501,7 +560,11 @@ class Stage1PipelineRobolectricTest {
             }
         }
 
-        val client = GeminiApiClient(apiKey = "valid-test-key", customApiService = fakeService)
+        val client = GeminiApiClient(
+            apiKey = "valid-test-key",
+            customApiService = fakeService,
+            fallbackDelayMs = 0L
+        )
         val vm = SessionReviewViewModel(
             readingId = readingId,
             readingRepository = readingRepo,

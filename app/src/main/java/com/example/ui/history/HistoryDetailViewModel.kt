@@ -180,10 +180,14 @@ class HistoryDetailViewModel(
                         questionText = q.text,
                         userChoice = userIdx?.let { q.options.getOrNull(it) } ?: "No answer",
                         correctOption = q.options.getOrNull(q.correctAnswer).orEmpty(),
-                        isCorrect = userIdx == q.correctAnswer
+                        isCorrect = userIdx == q.correctAnswer,
+                        evidence = q.evidence,
+                        options = q.options
                     )
+                }.filterIndexed { index, _ ->
+                    questions[index].explanation.isBlank()
                 }
-                val preCalculatedScore = preGradedInputs.count { it.isCorrect }
+                val preCalculatedScore = questions.count { q -> selectedAnswers[q.id] == q.correctAnswer }
 
                 val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
 
@@ -191,7 +195,8 @@ class HistoryDetailViewModel(
                     score = preCalculatedScore,
                     preGradedQuestions = preGradedInputs,
                     highlightedWords = untranslated.map { it.word to it.example },
-                    targetLanguage = activeLanguage
+                    targetLanguage = activeLanguage,
+                    passage = aggregate.reading.passage
                 )
 
                 val analysisResponse = result.getOrNull()

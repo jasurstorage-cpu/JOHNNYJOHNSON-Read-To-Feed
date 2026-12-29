@@ -27,7 +27,9 @@ data class Agent2QuestionInput(
     val questionText: String,
     val userChoice: String,
     val correctOption: String,
-    val isCorrect: Boolean
+    val isCorrect: Boolean,
+    val evidence: String = "",
+    val options: List<String> = emptyList()
 )
 
 @Serializable
@@ -52,7 +54,8 @@ data class Agent2VocabularyDto(
     val partOfSpeech: String = "",
     val translation: String,
     val transcription: String = "",
-    val example: String = ""
+    val example: String = "",
+    val grammarExplanation: String = ""
 ) {
     fun resolvedWord(fallback: String): String {
         return canonicalWord.trim()
@@ -67,4 +70,35 @@ data class Agent2SessionAnalysisResponse(
     val score: Int,
     val questionAnalyses: List<Agent2QuestionAnalysisDto> = emptyList(),
     val vocabularyList: List<Agent2VocabularyDto> = emptyList()
+)
+
+/**
+ * Blind-solve validation item intentionally omits the answer key so the AI
+ * must independently solve the question from the passage alone.
+ */
+@Serializable
+data class BlindSolveQuestionInput(
+    val questionId: Int,
+    val type: String,
+    val text: String,
+    val options: List<String>
+)
+
+@Serializable
+data class BlindSolveAnswerDto(
+    val questionId: Int,
+    val selectedIndex: Int,
+    val confidence: String = "high",
+    val isAmbiguous: Boolean = false,
+    val reason: String = ""
+)
+
+@Serializable
+data class BlindSolveResponse(
+    val answers: List<BlindSolveAnswerDto> = emptyList()
+)
+
+@Serializable
+data class TargetedQuestionRepairResponse(
+    val questions: List<GeneratedQuestionPayload> = emptyList()
 )

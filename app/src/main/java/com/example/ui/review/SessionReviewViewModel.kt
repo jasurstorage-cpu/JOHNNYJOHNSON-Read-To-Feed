@@ -253,17 +253,24 @@ class SessionReviewViewModel(
                     questionText = q.text,
                     userChoice = userIdx?.let { q.options.getOrNull(it) } ?: "No answer",
                     correctOption = q.options.getOrNull(q.correctAnswer).orEmpty(),
-                    isCorrect = userIdx == q.correctAnswer
+                    isCorrect = userIdx == q.correctAnswer,
+                    evidence = q.evidence,
+                    options = q.options
                 )
+            }.filterIndexed { index, _ ->
+                questions[index].explanation.isBlank()
             }
-            val preCalculatedScore = preGradedInputs.count { it.isCorrect }
+            val preCalculatedScore = questions.count { q -> selectedAnswers[q.id] == q.correctAnswer }
             val activeLanguage = languageFlow.firstOrNull() ?: AppLanguage.ENGLISH
+            val passage = readingRepository.getCachedReading(readingId)?.reading?.passage
+                ?: readingRepository.getReadingWithQuestions(readingId).firstOrNull()?.reading?.passage.orEmpty()
 
             val result = client.analyzeSessionWithAgent2(
                 score = preCalculatedScore,
                 preGradedQuestions = preGradedInputs,
                 highlightedWords = untranslated.map { it.word to it.example },
-                targetLanguage = activeLanguage
+                targetLanguage = activeLanguage,
+                passage = passage
             )
 
             val analysisResponse = result.getOrNull()
