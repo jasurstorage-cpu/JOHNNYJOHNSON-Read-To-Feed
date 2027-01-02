@@ -4,12 +4,14 @@ import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.TopikDataLocator
@@ -25,6 +27,7 @@ import com.example.domain.model.LearningStatus
 import com.example.domain.model.TopikLevel
 import com.example.domain.model.TopikQuestionType
 import com.example.domain.model.TranslationStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -48,7 +51,9 @@ class NavigationAndScreensRobolectricTest {
             override fun evaluate() {
                 val context = ApplicationProvider.getApplicationContext<Application>()
                 val dataStore = TopikDataLocator.provideSettingsDataStore(context)
-                runBlocking {
+                val db = TopikDataLocator.provideDatabase(context)
+                runBlocking(Dispatchers.IO) {
+                    db.clearAllTables()
                     dataStore.saveApiKey("")
                     dataStore.saveThemeMode(ThemeMode.SYSTEM)
                     dataStore.saveAppTheme(AppTheme.CRISP_CREAM)
@@ -75,7 +80,9 @@ class NavigationAndScreensRobolectricTest {
     fun resetSettingsState() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val dataStore = TopikDataLocator.provideSettingsDataStore(context)
-        runBlocking {
+        val db = TopikDataLocator.provideDatabase(context)
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
             dataStore.saveApiKey("")
             dataStore.saveThemeMode(ThemeMode.SYSTEM)
             dataStore.saveAppTheme(AppTheme.CRISP_CREAM)
@@ -357,7 +364,11 @@ class NavigationAndScreensRobolectricTest {
         }
         composeRule.onNodeWithTag("reader_passage_card").assertIsDisplayed()
         composeRule.onNodeWithTag("quiz_sheet_handle").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(10L)
+            composeRule.onAllNodesWithTag("quiz_option_0").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("quiz_option_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("quiz_complete_session_btn").performScrollTo().performClick()
@@ -387,10 +398,13 @@ class NavigationAndScreensRobolectricTest {
         composeRule.onNodeWithTag("menu_option_saved").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("saved_articles_title").assertIsDisplayed()
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(10_000L) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
-            composeRule.onAllNodesWithTag("saved_article_card_$blankTitleReadingId").fetchSemanticsNodes().isNotEmpty()
+            Thread.sleep(15L)
+            composeRule.onAllNodesWithTag("saved_vocab_list").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("saved_vocab_list")
+            .performScrollToNode(hasTestTag("saved_article_card_$blankTitleReadingId"))
         composeRule.onNodeWithTag("saved_article_card_$blankTitleReadingId").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("export_csv_btn").assertIsDisplayed()

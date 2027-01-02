@@ -22,18 +22,19 @@ import com.example.domain.repository.VocabularyRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -183,7 +184,12 @@ class SavedVocabularyViewModel(
         viewModeFlow,
         filterFlow,
         searchQueryFlow
-            .debounce { query -> if (query.isEmpty()) 0L else 150L }
+            .transformLatest { query ->
+                if (query.isNotEmpty()) {
+                    delay(150L)
+                }
+                emit(query)
+            }
             .distinctUntilChanged(),
         expandedGroupIdsFlow
     ) { viewMode, filter, searchQuery, expandedGroupIds ->

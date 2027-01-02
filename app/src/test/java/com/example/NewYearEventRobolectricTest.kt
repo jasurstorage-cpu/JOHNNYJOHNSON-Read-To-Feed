@@ -205,7 +205,7 @@ class NewYearEventRobolectricTest {
         val gateway = FakeEventGateway(
             newYearEvent = NewYearEventConfig(
                 enabled = true,
-                endDateIso = "2026-12-31",
+                endDateIso = LocalDayUtil.studyDayDateString(nowMillis),
                 targetCookies = 250
             )
         )

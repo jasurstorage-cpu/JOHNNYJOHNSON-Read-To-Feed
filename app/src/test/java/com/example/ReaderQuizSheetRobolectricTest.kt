@@ -99,7 +99,11 @@ class ReaderQuizSheetRobolectricTest {
 
         // Expand sheet
         composeRule.onNodeWithTag("quiz_sheet_handle").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(10L)
+            composeRule.onAllNodesWithTag("quiz_next_btn").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Verify Prev and Next are below the counter and >= 48.dp touch targets
         val counterBounds = composeRule.onNodeWithTag("quiz_question_counter", useUnmergedTree = true)
@@ -116,7 +120,12 @@ class ReaderQuizSheetRobolectricTest {
 
         // Reactive counter updates on Next / Prev without duplication
         nextNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(10L)
+            composeRule.onAllNodesWithText("Question 2 of 10", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("quiz_question_counter", useUnmergedTree = true)
             .assertTextEquals("Question 2 of 10")
         assertTrue(
@@ -125,7 +134,12 @@ class ReaderQuizSheetRobolectricTest {
         )
 
         prevNode.performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(10L)
+            composeRule.onAllNodesWithText("Question 1 of 10", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("quiz_question_counter", useUnmergedTree = true)
             .assertTextEquals("Question 1 of 10")
     }

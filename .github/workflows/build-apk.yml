@@ -17,19 +17,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Verify Java environment
         run: |
           java -version
           JAVA_MAJOR=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F '.' '{if ($1 == "1") print $2; else print $1}')
           echo "Detected Java major version: $JAVA_MAJOR"
-          if [ -z "$JAVA_MAJOR" ] || [ "$JAVA_MAJOR" -lt 17 ]; then
-            echo "Error: Java 17 or newer is required."
+          if [ -z "$JAVA_MAJOR" ] || [ "$JAVA_MAJOR" -lt 21 ]; then
+            echo "Error: Java 21 or newer is required for Robolectric SDK 36 tests."
             exit 1
           fi
 
@@ -38,10 +38,15 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests and Android Lint
+      - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
+          ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Run Android Lint
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:lintDebug --stacktrace --no-daemon
 
       - name: Restore release signing keystore
         id: keystore

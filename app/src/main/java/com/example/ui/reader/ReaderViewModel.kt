@@ -104,23 +104,34 @@ class ReaderViewModel(
         )
     } ?: ReaderUiState.Loading
 
+    private val parsedReadingFlow = readingRepository.getReadingWithQuestions(readingId)
+        .map { aggregate ->
+            if (aggregate == null) {
+                null
+            } else {
+                val markup = ReadingMarkupCache.getOrParse(
+                    readingId = aggregate.reading.id,
+                    passage = aggregate.reading.passage,
+                    questions = aggregate.questions
+                )
+                aggregate to markup
+            }
+        }
+        .flowOn(Dispatchers.Default)
+
     val uiState: StateFlow<ReaderUiState> = combine(
-        readingRepository.getReadingWithQuestions(readingId),
+        parsedReadingFlow,
         currentQuestionIndex,
         selectedAnswers,
         isSheetExpanded
-    ) { aggregate, qIndex, answers, expanded ->
-        if (aggregate == null) {
+    ) { parsed, qIndex, answers, expanded ->
+        if (parsed == null) {
             ReaderUiState.NotFound
         } else {
+            val (aggregate, markup) = parsed
             val persisted = aggregate.userProgress?.answers.orEmpty()
             latestPersistedAnswers = persisted
             val mergedAnswers = persisted + answers
-            val markup = ReadingMarkupCache.getOrParse(
-                readingId = aggregate.reading.id,
-                passage = aggregate.reading.passage,
-                questions = aggregate.questions
-            )
             ReaderUiState.Success(
                 reading = aggregate.reading,
                 questions = aggregate.questions,
@@ -133,7 +144,6 @@ class ReaderViewModel(
             )
         }
     }
-        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),

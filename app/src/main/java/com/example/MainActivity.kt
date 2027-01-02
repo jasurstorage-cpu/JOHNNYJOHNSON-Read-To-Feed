@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -22,6 +23,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,6 +106,31 @@ import com.example.ui.theme.ReedIconButton
 import com.example.ui.theme.ReedText
 import com.example.ui.theme.ReedTheme
 import com.example.ui.theme.WinterSnowLayer
+import com.example.ui.tv.LocalHasTouchscreen
+import com.example.ui.tv.LocalIsTv
+import com.example.ui.tv.LocalTvFocusRegistry
+import com.example.ui.tv.TvAboutScreen
+import com.example.ui.tv.TvArticleVocabularyScreen
+import com.example.ui.tv.TvCookieJarScreen
+import com.example.ui.tv.TvCreateReadingScreen
+import com.example.ui.tv.TvExamResultsScreen
+import com.example.ui.tv.TvExamSessionScreen
+import com.example.ui.tv.TvFlashcardReviewScreen
+import com.example.ui.tv.TvFlashcardTriageScreen
+import com.example.ui.tv.TvHistoryDetailScreen
+import com.example.ui.tv.TvHistoryScreen
+import com.example.ui.tv.TvHomeScreen
+import com.example.ui.tv.TvLeaderboardProfileScreen
+import com.example.ui.tv.TvLeaderboardScreen
+import com.example.ui.tv.TvOnboardingApiKeyScreen
+import com.example.ui.tv.TvOnboardingLanguageScreen
+import com.example.ui.tv.TvOnboardingWelcomeScreen
+import com.example.ui.tv.TvReaderQuizScreen
+import com.example.ui.tv.TvSessionReviewScreen
+import com.example.ui.tv.TvSettingsScreen
+import com.example.ui.tv.TvSupport
+import com.example.ui.tv.TvVocabularyScreen
+import com.example.ui.tv.rememberTvFocusRegistry
 import com.example.widget.ReadToFeedWidgetContract
 import com.example.widget.ReadToFeedWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -174,6 +203,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val isTvDevice = TvSupport.isAndroidTv(this)
+        val hasTouchscreen = TvSupport.hasTouchscreen(this)
+        if (isTvDevice) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             pendingWidgetDestination.value = ReadToFeedWidgetContract.destinationFromIntent(intent)
@@ -251,17 +285,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val tvFocusRegistry = rememberTvFocusRegistry()
             CompositionLocalProvider(
                 LocalContext provides localizedContext,
                 LocalConfiguration provides localizedConfiguration,
                 LocalActivityResultRegistryOwner provides this@MainActivity,
-                LocalOnBackPressedDispatcherOwner provides this@MainActivity
+                LocalOnBackPressedDispatcherOwner provides this@MainActivity,
+                LocalIsTv provides isTvDevice,
+                LocalHasTouchscreen provides hasTouchscreen,
+                LocalTvFocusRegistry provides tvFocusRegistry
             ) {
                 MyApplicationTheme(
                     appTheme = appTheme,
-                    reducedMotion = reducedMotion,
-                    isLowRamDevice = isLowRamDevice,
-                    winterSnowEnabled = winterSnowEnabled,
+                    reducedMotion = reducedMotion || isTvDevice,
+                    isLowRamDevice = isLowRamDevice || isTvDevice,
+                    winterSnowEnabled = winterSnowEnabled && !isTvDevice,
                     appLanguage = appLanguage
                 ) {
                     val startDestination = remember {
@@ -397,50 +435,102 @@ class MainActivity : ComponentActivity() {
                             NavHost(
                                 navController = navController,
                                 startDestination = startDestination,
-                                enterTransition = { com.example.ui.navigation.ReedNavTransitions.enter() },
-                                exitTransition = { com.example.ui.navigation.ReedNavTransitions.exit() },
-                                popEnterTransition = { com.example.ui.navigation.ReedNavTransitions.popEnter() },
-                                popExitTransition = { com.example.ui.navigation.ReedNavTransitions.popExit() }
+                                enterTransition = {
+                                    if (isTvDevice) fadeIn(tween(110))
+                                    else com.example.ui.navigation.ReedNavTransitions.enter()
+                                },
+                                exitTransition = {
+                                    if (isTvDevice) fadeOut(tween(90))
+                                    else com.example.ui.navigation.ReedNavTransitions.exit()
+                                },
+                                popEnterTransition = {
+                                    if (isTvDevice) fadeIn(tween(110))
+                                    else com.example.ui.navigation.ReedNavTransitions.popEnter()
+                                },
+                                popExitTransition = {
+                                    if (isTvDevice) fadeOut(tween(90))
+                                    else com.example.ui.navigation.ReedNavTransitions.popExit()
+                                }
                             ) {
                             composable(Routes.ONBOARDING_WELCOME) {
-                                OnboardingWelcomeScreen(
-                                    onStartClick = navigator::openOnboardingLanguage
-                                )
+                                if (isTvDevice) {
+                                    TvOnboardingWelcomeScreen(onStartClick = navigator::openOnboardingLanguage)
+                                } else {
+                                    OnboardingWelcomeScreen(
+                                        onStartClick = navigator::openOnboardingLanguage
+                                    )
+                                }
                             }
 
                             composable(Routes.ONBOARDING_LANGUAGE) {
-                                OnboardingLanguageScreen(
-                                    selectedLanguage = appLanguage,
-                                    onLanguageSelected = settingsViewModel::setLanguage,
-                                    onContinueClick = navigator::openOnboardingApiKey,
-                                    onBackClick = navigator::popBackStack
-                                )
+                                if (isTvDevice) {
+                                    TvOnboardingLanguageScreen(
+                                        selectedLanguage = appLanguage,
+                                        onLanguageSelected = settingsViewModel::setLanguage,
+                                        onContinueClick = navigator::openOnboardingApiKey,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                } else {
+                                    OnboardingLanguageScreen(
+                                        selectedLanguage = appLanguage,
+                                        onLanguageSelected = settingsViewModel::setLanguage,
+                                        onContinueClick = navigator::openOnboardingApiKey,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                }
                             }
 
                             composable(Routes.ONBOARDING_API_KEY) {
                                 val savedApiKey by settingsViewModel.savedApiKey.collectAsStateWithLifecycle()
                                 val apiKeySaveError by settingsViewModel.apiKeySaveError.collectAsStateWithLifecycle()
-                                OnboardingApiKeyScreen(
-                                    initialApiKey = savedApiKey,
-                                    saveError = apiKeySaveError,
-                                    onClearSaveError = settingsViewModel::clearSavedFeedback,
-                                    onBackClick = {
-                                        settingsViewModel.clearSavedFeedback()
-                                        navigator.popBackStack()
-                                    },
-                                    onSaveAndContinue = { enteredKey ->
-                                        settingsViewModel.completeOnboarding(
-                                            apiKey = enteredKey,
-                                            onCompleted = navigator::finishOnboardingToCreate
-                                        )
-                                    },
-                                    onSkipClick = {
-                                        settingsViewModel.completeOnboarding(
-                                            apiKey = null,
-                                            onCompleted = navigator::finishOnboardingToCreate
-                                        )
-                                    }
-                                )
+                                if (isTvDevice) {
+                                    TvOnboardingApiKeyScreen(
+                                        initialApiKey = savedApiKey,
+                                        onBackClick = {
+                                            settingsViewModel.clearSavedFeedback()
+                                            navigator.popBackStack()
+                                        },
+                                        onSaveAndContinue = { enteredKey ->
+                                            settingsViewModel.completeOnboarding(
+                                                apiKey = enteredKey,
+                                                onCompleted = navigator::popToHome
+                                            )
+                                        },
+                                        onSkipClick = {
+                                            settingsViewModel.completeOnboarding(
+                                                apiKey = null,
+                                                onCompleted = {
+                                                    navController.navigate(Routes.HOME) {
+                                                        popUpTo(Routes.ONBOARDING_WELCOME) { inclusive = true }
+                                                        launchSingleTop = true
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    )
+                                } else {
+                                    OnboardingApiKeyScreen(
+                                        initialApiKey = savedApiKey,
+                                        saveError = apiKeySaveError,
+                                        onClearSaveError = settingsViewModel::clearSavedFeedback,
+                                        onBackClick = {
+                                            settingsViewModel.clearSavedFeedback()
+                                            navigator.popBackStack()
+                                        },
+                                        onSaveAndContinue = { enteredKey ->
+                                            settingsViewModel.completeOnboarding(
+                                                apiKey = enteredKey,
+                                                onCompleted = navigator::finishOnboardingToCreate
+                                            )
+                                        },
+                                        onSkipClick = {
+                                            settingsViewModel.completeOnboarding(
+                                                apiKey = null,
+                                                onCompleted = navigator::finishOnboardingToCreate
+                                            )
+                                        }
+                                    )
+                                }
                             }
 
                             composable(Routes.HOME) {
@@ -479,6 +569,7 @@ class MainActivity : ComponentActivity() {
                                     reminderPrefs?.enabled,
                                     reminderPrefs?.hasRequestedPermission
                                 ) {
+                                    if (isTvDevice) return@LaunchedEffect
                                     val loaded = reminderPrefs ?: return@LaunchedEffect
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                         loaded.enabled &&
@@ -494,31 +585,54 @@ class MainActivity : ComponentActivity() {
                                         navigator.openArticleSmart(reading)
                                     }
                                 }
-                                HomeScreen(
-                                    viewModel = homeViewModel,
-                                    onReadingClick = onReadingClick,
-                                    onCreateClick = navigator::openCreateFromHome,
-                                    onSavedClick = navigator::openSavedFromHome,
-                                    onHistoryClick = navigator::openHistoryFromHome,
-                                    onSettingsClick = navigator::openSettingsFromHome,
-                                    onCookieJarClick = navigator::openCookieJarFromHome,
-                                    onLeaderboardClick = navigator::openLeaderboardFromHome,
-                                    onAdminClick = navigator::openAdminPanel,
-                                    onOpenQueuedArticle = navigator::openReader,
-                                    isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
-                                    isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
-                                    onLeaderboardSignInClick = leaderboardViewModel::signIn,
-                                    examManifest = examManifest,
-                                    examPersistenceState = examPersistenceState,
-                                    onStartExam = { examId, mode, restart ->
-                                        navigator.openExamSession(examId, mode, restart)
-                                    },
-                                    onOpenExamAttempt = { examId, attemptId ->
-                                        navigator.openExamResults(examId, attemptId, replaceCurrent = false)
-                                    },
-                                    dueFlashcardCount = dueFlashcardCount,
-                                    openToReadTabSignal = openToReadTabSignal
-                                )
+                                if (isTvDevice) {
+                                    TvHomeScreen(
+                                        viewModel = homeViewModel,
+                                        onReadingClick = onReadingClick,
+                                        onCreateClick = navigator::openCreateFromHome,
+                                        onSavedClick = navigator::openSavedFromHome,
+                                        onFlashcardsClick = navigator::openFlashcardReview,
+                                        onHistoryClick = navigator::openHistoryFromHome,
+                                        onSettingsClick = navigator::openSettingsFromHome,
+                                        onCookieJarClick = navigator::openCookieJarFromHome,
+                                        onLeaderboardClick = navigator::openLeaderboardFromHome,
+                                        examManifest = examManifest,
+                                        examPersistenceState = examPersistenceState,
+                                        onStartExam = { examId, mode, restart ->
+                                            navigator.openExamSession(examId, mode, restart)
+                                        },
+                                        onOpenExamAttempt = { examId, attemptId ->
+                                            navigator.openExamResults(examId, attemptId, replaceCurrent = false)
+                                        },
+                                        dueFlashcardCount = dueFlashcardCount
+                                    )
+                                } else {
+                                    HomeScreen(
+                                        viewModel = homeViewModel,
+                                        onReadingClick = onReadingClick,
+                                        onCreateClick = navigator::openCreateFromHome,
+                                        onSavedClick = navigator::openSavedFromHome,
+                                        onHistoryClick = navigator::openHistoryFromHome,
+                                        onSettingsClick = navigator::openSettingsFromHome,
+                                        onCookieJarClick = navigator::openCookieJarFromHome,
+                                        onLeaderboardClick = navigator::openLeaderboardFromHome,
+                                        onAdminClick = navigator::openAdminPanel,
+                                        onOpenQueuedArticle = navigator::openReader,
+                                        isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
+                                        isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
+                                        onLeaderboardSignInClick = leaderboardViewModel::signIn,
+                                        examManifest = examManifest,
+                                        examPersistenceState = examPersistenceState,
+                                        onStartExam = { examId, mode, restart ->
+                                            navigator.openExamSession(examId, mode, restart)
+                                        },
+                                        onOpenExamAttempt = { examId, attemptId ->
+                                            navigator.openExamResults(examId, attemptId, replaceCurrent = false)
+                                        },
+                                        dueFlashcardCount = dueFlashcardCount,
+                                        openToReadTabSignal = openToReadTabSignal
+                                    )
+                                }
                             }
 
                             composable(
@@ -563,13 +677,23 @@ class MainActivity : ComponentActivity() {
                                     weeklyTargetFlow = settingsDataStore.weeklyCookieTargetFlow
                                 )
                             )
-                            BunnysCookieJarScreen(
-                                viewModel = cookieJarViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onSettingsClick = navigator::openSettings,
-                                showLeaderboardButton = leaderboardEnabled,
-                                onLeaderboardClick = navigator::openLeaderboard
-                            )
+                            if (isTvDevice) {
+                                TvCookieJarScreen(
+                                    viewModel = cookieJarViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onSettingsClick = navigator::openSettings,
+                                    showLeaderboardButton = leaderboardEnabled,
+                                    onLeaderboardClick = navigator::openLeaderboard
+                                )
+                            } else {
+                                BunnysCookieJarScreen(
+                                    viewModel = cookieJarViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onSettingsClick = navigator::openSettings,
+                                    showLeaderboardButton = leaderboardEnabled,
+                                    onLeaderboardClick = navigator::openLeaderboard
+                                )
+                            }
                         }
 
                         composable(Routes.LEADERBOARD) {
@@ -577,14 +701,27 @@ class MainActivity : ComponentActivity() {
                                 viewModelStoreOwner = activityViewModelStoreOwner,
                                 factory = LeaderboardViewModel.Factory(applicationContext)
                             )
-                            LeaderboardScreen(
-                                viewModel = leaderboardViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onMyProfileClick = {
-                                    navigator.openLeaderboardProfile(Routes.LEADERBOARD_PROFILE_SELF_UID)
-                                },
-                                onReadToFeedClick = navigator::popToHome
-                            )
+                            if (isTvDevice) {
+                                TvLeaderboardScreen(
+                                    viewModel = leaderboardViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onMyProfileClick = {
+                                        navigator.openLeaderboardProfile(Routes.LEADERBOARD_PROFILE_SELF_UID)
+                                    },
+                                    onProfileClick = { uid ->
+                                        navigator.openLeaderboardProfile(uid)
+                                    }
+                                )
+                            } else {
+                                LeaderboardScreen(
+                                    viewModel = leaderboardViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onMyProfileClick = {
+                                        navigator.openLeaderboardProfile(Routes.LEADERBOARD_PROFILE_SELF_UID)
+                                    },
+                                    onReadToFeedClick = navigator::popToHome
+                                )
+                            }
                         }
 
                         composable(
@@ -604,11 +741,19 @@ class MainActivity : ComponentActivity() {
                             val targetUid = rawUid.takeUnless {
                                 it.isBlank() || it == Routes.LEADERBOARD_PROFILE_SELF_UID
                             }
-                            LeaderboardProfileScreen(
-                                viewModel = leaderboardViewModel,
-                                targetUid = targetUid,
-                                onBackClick = navigator::popBackStack
-                            )
+                            if (isTvDevice) {
+                                TvLeaderboardProfileScreen(
+                                    viewModel = leaderboardViewModel,
+                                    targetUid = targetUid,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            } else {
+                                LeaderboardProfileScreen(
+                                    viewModel = leaderboardViewModel,
+                                    targetUid = targetUid,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            }
                         }
 
                         composable(
@@ -632,12 +777,21 @@ class MainActivity : ComponentActivity() {
                                     isMeteredConnection = meteredCheck
                                 )
                             )
-                            CreateReadingScreen(
-                                viewModel = createReadingViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onGeneratedSuccess = navigator::openReaderFromCreate,
-                                onNavigateToSettings = navigator::openSettings
-                            )
+                            if (isTvDevice) {
+                                TvCreateReadingScreen(
+                                    viewModel = createReadingViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onGeneratedSuccess = navigator::openReaderFromCreate,
+                                    onNavigateToSettings = navigator::openSettings
+                                )
+                            } else {
+                                CreateReadingScreen(
+                                    viewModel = createReadingViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onGeneratedSuccess = navigator::openReaderFromCreate,
+                                    onNavigateToSettings = navigator::openSettings
+                                )
+                            }
                         }
 
                         composable(
@@ -659,20 +813,37 @@ class MainActivity : ComponentActivity() {
                             val onCompleteSession = remember(navigator, readingId) {
                                 { navigator.openSessionReview(readingId) }
                             }
-                            ReaderQuizScreen(
-                                viewModel = readerViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onCompleteSession = onCompleteSession,
-                                onFlushStudySeconds = { seconds ->
-                                    studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
-                                },
-                                onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
-                                readerTextSize = readerTextSize,
-                                onReaderTextSizeChange = settingsViewModel::setReaderTextSize,
-                                initialSessionSeconds = remember(readingId) {
-                                    studyTimeRecorder.getArticleSessionSeconds(readingId)
-                                }
-                            )
+                            if (isTvDevice) {
+                                TvReaderQuizScreen(
+                                    viewModel = readerViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onCompleteSession = onCompleteSession,
+                                    onFlushStudySeconds = { seconds ->
+                                        studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
+                                    },
+                                    onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
+                                    readerTextSize = readerTextSize,
+                                    onReaderTextSizeChange = settingsViewModel::setReaderTextSize,
+                                    initialSessionSeconds = remember(readingId) {
+                                        studyTimeRecorder.getArticleSessionSeconds(readingId)
+                                    }
+                                )
+                            } else {
+                                ReaderQuizScreen(
+                                    viewModel = readerViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onCompleteSession = onCompleteSession,
+                                    onFlushStudySeconds = { seconds ->
+                                        studyTimeRecorder.recordStudySecondsAsync(seconds, readingId)
+                                    },
+                                    onQuizSubmitted = studyTimeRecorder::recordQuizCompletionAsync,
+                                    readerTextSize = readerTextSize,
+                                    onReaderTextSizeChange = settingsViewModel::setReaderTextSize,
+                                    initialSessionSeconds = remember(readingId) {
+                                        studyTimeRecorder.getArticleSessionSeconds(readingId)
+                                    }
+                                )
+                            }
                             }
                         }
 
@@ -712,26 +883,49 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            FinalExplanationScreen(
-                                viewModel = sessionReviewViewModel,
-                                onDoneClick = navigator::popToHome,
-                                onFlushReviewWithInteraction = { seconds, hasInteracted ->
-                                    studyTimeRecorder.recordReviewSecondsAsync(
-                                        readingId = readingId,
-                                        seconds = seconds,
-                                        hasInteracted = hasInteracted
-                                    )
-                                },
-                                onPerfectScoreReviewReady = { correct, total ->
-                                    studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
-                                        readingId = readingId,
-                                        correctCount = correct,
-                                        totalQuestions = total
-                                    )
-                                },
-                                earnedCookies = quizEarnedCookies,
-                                blockedByAntiClicker = quizBlockedByAntiClicker
-                            )
+                            if (isTvDevice) {
+                                TvSessionReviewScreen(
+                                    viewModel = sessionReviewViewModel,
+                                    onDoneClick = navigator::popToHome,
+                                    onFlushReviewWithInteraction = { seconds, hasInteracted ->
+                                        studyTimeRecorder.recordReviewSecondsAsync(
+                                            readingId = readingId,
+                                            seconds = seconds,
+                                            hasInteracted = hasInteracted
+                                        )
+                                    },
+                                    onPerfectScoreReviewReady = { correct, total ->
+                                        studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
+                                            readingId = readingId,
+                                            correctCount = correct,
+                                            totalQuestions = total
+                                        )
+                                    },
+                                    earnedCookies = quizEarnedCookies,
+                                    blockedByAntiClicker = quizBlockedByAntiClicker
+                                )
+                            } else {
+                                FinalExplanationScreen(
+                                    viewModel = sessionReviewViewModel,
+                                    onDoneClick = navigator::popToHome,
+                                    onFlushReviewWithInteraction = { seconds, hasInteracted ->
+                                        studyTimeRecorder.recordReviewSecondsAsync(
+                                            readingId = readingId,
+                                            seconds = seconds,
+                                            hasInteracted = hasInteracted
+                                        )
+                                    },
+                                    onPerfectScoreReviewReady = { correct, total ->
+                                        studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
+                                            readingId = readingId,
+                                            correctCount = correct,
+                                            totalQuestions = total
+                                        )
+                                    },
+                                    earnedCookies = quizEarnedCookies,
+                                    blockedByAntiClicker = quizBlockedByAntiClicker
+                                )
+                            }
                         }
 
                         composable(Routes.FLASHCARD_REVIEW) {
@@ -742,11 +936,19 @@ class MainActivity : ComponentActivity() {
                                         settingsDataStore = settingsDataStore
                                     )
                                 )
-                                com.example.ui.flashcards.FlashcardReviewScreen(
-                                    viewModel = reviewViewModel,
-                                    onBackClick = navigator::popBackStack,
-                                    onToDictionaryClick = navigator::returnToWordListFromReview
-                                )
+                                if (isTvDevice) {
+                                    TvFlashcardReviewScreen(
+                                        viewModel = reviewViewModel,
+                                        onBackClick = navigator::popBackStack,
+                                        onToDictionaryClick = navigator::returnToWordListFromReview
+                                    )
+                                } else {
+                                    com.example.ui.flashcards.FlashcardReviewScreen(
+                                        viewModel = reviewViewModel,
+                                        onBackClick = navigator::popBackStack,
+                                        onToDictionaryClick = navigator::returnToWordListFromReview
+                                    )
+                                }
                             }
                         }
 
@@ -757,21 +959,38 @@ class MainActivity : ComponentActivity() {
                                         flashcardRepository = flashcardRepository
                                     )
                                 )
-                                com.example.ui.flashcards.FlashcardTriageScreen(
-                                    viewModel = triageViewModel,
-                                    onBackClick = navigator::popBackStack
-                                )
+                                if (isTvDevice) {
+                                    TvFlashcardTriageScreen(
+                                        viewModel = triageViewModel,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                } else {
+                                    com.example.ui.flashcards.FlashcardTriageScreen(
+                                        viewModel = triageViewModel,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                }
                             }
                         }
 
                         composable(Routes.SAVED_ARTICLES) {
-                            SavedArticlesScreen(
-                                viewModel = savedVocabularyViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onArticleClick = navigator::openArticleVocabulary,
-                                dueFlashcardCount = dueFlashcardCount,
-                                onStudyCardsClick = navigator::openFlashcardReview
-                            )
+                            if (isTvDevice) {
+                                TvVocabularyScreen(
+                                    viewModel = savedVocabularyViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    dueFlashcardCount = dueFlashcardCount,
+                                    onStudyCardsClick = navigator::openFlashcardReview,
+                                    onTriageClick = navigator::openFlashcardTriage
+                                )
+                            } else {
+                                SavedArticlesScreen(
+                                    viewModel = savedVocabularyViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onArticleClick = navigator::openArticleVocabulary,
+                                    dueFlashcardCount = dueFlashcardCount,
+                                    onStudyCardsClick = navigator::openFlashcardReview
+                                )
+                            }
                         }
 
                         composable(
@@ -786,12 +1005,21 @@ class MainActivity : ComponentActivity() {
                         ) { backStackEntry ->
                             val readingId = backStackEntry.arguments?.getString("readingId").orEmpty()
                             val readingTitle = backStackEntry.arguments?.getString("readingTitle").orEmpty()
-                            ArticleVocabularyScreen(
-                                readingId = readingId,
-                                readingTitle = readingTitle,
-                                viewModel = savedVocabularyViewModel,
-                                onBackClick = navigator::popBackStack
-                            )
+                            if (isTvDevice) {
+                                TvArticleVocabularyScreen(
+                                    readingId = readingId,
+                                    readingTitle = readingTitle,
+                                    viewModel = savedVocabularyViewModel,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            } else {
+                                ArticleVocabularyScreen(
+                                    readingId = readingId,
+                                    readingTitle = readingTitle,
+                                    viewModel = savedVocabularyViewModel,
+                                    onBackClick = navigator::popBackStack
+                                )
+                            }
                         }
 
                         composable(Routes.HISTORY) {
@@ -800,11 +1028,19 @@ class MainActivity : ComponentActivity() {
                                     navigator.openArticleSmart(reading)
                                 }
                             }
-                            HistoryScreen(
-                                viewModel = historyViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onReadingClick = onHistoryReadingClick
-                            )
+                            if (isTvDevice) {
+                                TvHistoryScreen(
+                                    viewModel = historyViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onReadingClick = onHistoryReadingClick
+                                )
+                            } else {
+                                HistoryScreen(
+                                    viewModel = historyViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onReadingClick = onHistoryReadingClick
+                                )
+                            }
                         }
 
                         composable(
@@ -884,42 +1120,63 @@ class MainActivity : ComponentActivity() {
 
                                 is HistoryDetailUiState.Ready -> {
                                     val targetId = current.reading.id
-                                    HistoryDetailScreen(
-                                        reading = current.reading,
-                                        questions = current.questions,
-                                        selectedAnswers = current.selectedAnswers,
-                                        savedVocabulary = current.savedVocabulary,
-                                        parsedParagraphs = current.parsedParagraphs,
-                                        preResolvedHighlightedPhrases = current.resolvedHighlightedPhrases,
-                                        needsAgent2Analysis = current.needsAgent2Analysis,
-                                        isAnalyzing = current.isAnalyzing,
-                                        analysisError = current.analysisError,
-                                        onAnalyzeClick = historyDetailViewModel::runOnDemandAgent2Analysis,
-                                        onBackClick = navigator::popBackStack,
-                                        onReadAgainClick = { navigator.openReader(targetId) },
-                                        onEditVocabulary = historyDetailViewModel::updateVocabularyItem,
-                                        onFlushReviewWithInteraction = { seconds, hasInteracted ->
-                                            studyTimeRecorder.recordReviewSecondsAsync(
-                                                readingId = targetId,
-                                                seconds = seconds,
-                                                hasInteracted = hasInteracted
-                                            )
-                                        },
-                                        onPerfectScoreReviewReady = { correct, total ->
-                                            studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
-                                                readingId = targetId,
-                                                correctCount = correct,
-                                                totalQuestions = total
-                                            )
-                                        },
-                                        onTogglePin = historyDetailViewModel::togglePin,
-                                        onDeleteArticle = { deleteLinkedWords ->
-                                            historyDetailViewModel.deleteReading(deleteLinkedWords) {
-                                                navigator.popBackStack()
+                                    if (isTvDevice) {
+                                        TvHistoryDetailScreen(
+                                            reading = current.reading,
+                                            questions = current.questions,
+                                            selectedAnswers = current.selectedAnswers,
+                                            savedVocabulary = current.savedVocabulary,
+                                            parsedParagraphs = current.parsedParagraphs,
+                                            needsAgent2Analysis = current.needsAgent2Analysis,
+                                            isAnalyzing = current.isAnalyzing,
+                                            onAnalyzeClick = historyDetailViewModel::runOnDemandAgent2Analysis,
+                                            onBackClick = navigator::popBackStack,
+                                            onReadAgainClick = { navigator.openReader(targetId) },
+                                            onTogglePin = historyDetailViewModel::togglePin,
+                                            onDeleteArticle = { deleteLinkedWords ->
+                                                historyDetailViewModel.deleteReading(deleteLinkedWords) {
+                                                    navigator.popBackStack()
+                                                }
                                             }
-                                        },
-                                        onSaveQuestionWord = historyDetailViewModel::saveWordFromQuestion
-                                    )
+                                        )
+                                    } else {
+                                        HistoryDetailScreen(
+                                            reading = current.reading,
+                                            questions = current.questions,
+                                            selectedAnswers = current.selectedAnswers,
+                                            savedVocabulary = current.savedVocabulary,
+                                            parsedParagraphs = current.parsedParagraphs,
+                                            preResolvedHighlightedPhrases = current.resolvedHighlightedPhrases,
+                                            needsAgent2Analysis = current.needsAgent2Analysis,
+                                            isAnalyzing = current.isAnalyzing,
+                                            analysisError = current.analysisError,
+                                            onAnalyzeClick = historyDetailViewModel::runOnDemandAgent2Analysis,
+                                            onBackClick = navigator::popBackStack,
+                                            onReadAgainClick = { navigator.openReader(targetId) },
+                                            onEditVocabulary = historyDetailViewModel::updateVocabularyItem,
+                                            onFlushReviewWithInteraction = { seconds, hasInteracted ->
+                                                studyTimeRecorder.recordReviewSecondsAsync(
+                                                    readingId = targetId,
+                                                    seconds = seconds,
+                                                    hasInteracted = hasInteracted
+                                                )
+                                            },
+                                            onPerfectScoreReviewReady = { correct, total ->
+                                                studyTimeRecorder.claimPerfectScoreReviewBonusAsync(
+                                                    readingId = targetId,
+                                                    correctCount = correct,
+                                                    totalQuestions = total
+                                                )
+                                            },
+                                            onTogglePin = historyDetailViewModel::togglePin,
+                                            onDeleteArticle = { deleteLinkedWords ->
+                                                historyDetailViewModel.deleteReading(deleteLinkedWords) {
+                                                    navigator.popBackStack()
+                                                }
+                                            },
+                                            onSaveQuestionWord = historyDetailViewModel::saveWordFromQuestion
+                                        )
+                                    }
                                 }
                             }
                             }
@@ -931,25 +1188,40 @@ class MainActivity : ComponentActivity() {
                                 factory = LeaderboardViewModel.Factory(applicationContext)
                             )
                             val leaderboardUiState by leaderboardViewModel.uiState.collectAsStateWithLifecycle()
-                            SettingsScreen(
-                                viewModel = settingsViewModel,
-                                onBackClick = navigator::popBackStack,
-                                onAboutClick = navigator::openAbout,
-                                leaderboardAuthUser = leaderboardUiState.currentUser,
-                                isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
-                                leaderboardNotice = leaderboardUiState.notice,
-                                leaderboardNoticeDetail = leaderboardUiState.noticeDetail,
-                                onLeaderboardSignInClick = leaderboardViewModel::signIn,
-                                onLeaderboardSwitchAccountClick = leaderboardViewModel::switchAccount,
-                                onLeaderboardSignOutClick = leaderboardViewModel::signOut,
-                                onDismissLeaderboardNotice = leaderboardViewModel::dismissNotice
-                            )
+                            if (isTvDevice) {
+                                TvSettingsScreen(
+                                    viewModel = settingsViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onAboutClick = navigator::openAbout,
+                                    isLeaderboardSignedIn = leaderboardUiState.currentUser != null,
+                                    onLeaderboardSignInClick = leaderboardViewModel::signIn,
+                                    onLeaderboardSignOutClick = leaderboardViewModel::signOut
+                                )
+                            } else {
+                                SettingsScreen(
+                                    viewModel = settingsViewModel,
+                                    onBackClick = navigator::popBackStack,
+                                    onAboutClick = navigator::openAbout,
+                                    leaderboardAuthUser = leaderboardUiState.currentUser,
+                                    isLeaderboardAuthInProgress = leaderboardUiState.isAuthInProgress,
+                                    leaderboardNotice = leaderboardUiState.notice,
+                                    leaderboardNoticeDetail = leaderboardUiState.noticeDetail,
+                                    onLeaderboardSignInClick = leaderboardViewModel::signIn,
+                                    onLeaderboardSwitchAccountClick = leaderboardViewModel::switchAccount,
+                                    onLeaderboardSignOutClick = leaderboardViewModel::signOut,
+                                    onDismissLeaderboardNotice = leaderboardViewModel::dismissNotice
+                                )
+                            }
                         }
 
                         composable(Routes.ABOUT) {
-                            AboutScreen(
-                                onBackClick = navigator::popBackStack
-                            )
+                            if (isTvDevice) {
+                                TvAboutScreen(onBackClick = navigator::popBackStack)
+                            } else {
+                                AboutScreen(
+                                    onBackClick = navigator::popBackStack
+                                )
+                            }
                         }
 
                         composable(
@@ -981,20 +1253,37 @@ class MainActivity : ComponentActivity() {
                                         examRepository = examRepository
                                     )
                                 )
-                                com.example.ui.exam.ExamSessionScreen(
-                                    viewModel = sessionVm,
-                                    onExitToHome = navigator::popBackStack,
-                                    onExamSubmitted = { attempt ->
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            reminderScheduler.markCompletedForToday()
+                                if (isTvDevice) {
+                                    TvExamSessionScreen(
+                                        viewModel = sessionVm,
+                                        onExitToHome = navigator::popBackStack,
+                                        onExamSubmitted = { attempt ->
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                reminderScheduler.markCompletedForToday()
+                                            }
+                                            navigator.openExamResults(
+                                                examId = attempt.examId,
+                                                attemptId = attempt.attemptId,
+                                                replaceCurrent = true
+                                            )
                                         }
-                                        navigator.openExamResults(
-                                            examId = attempt.examId,
-                                            attemptId = attempt.attemptId,
-                                            replaceCurrent = true
-                                        )
-                                    }
-                                )
+                                    )
+                                } else {
+                                    com.example.ui.exam.ExamSessionScreen(
+                                        viewModel = sessionVm,
+                                        onExitToHome = navigator::popBackStack,
+                                        onExamSubmitted = { attempt ->
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                reminderScheduler.markCompletedForToday()
+                                            }
+                                            navigator.openExamResults(
+                                                examId = attempt.examId,
+                                                attemptId = attempt.attemptId,
+                                                replaceCurrent = true
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -1019,15 +1308,23 @@ class MainActivity : ComponentActivity() {
                                         examRepository = examRepository
                                     )
                                 )
-                                com.example.ui.exam.ExamResultsScreen(
-                                    viewModel = resultsVm,
-                                    onBackClick = navigator::popBackStack
-                                )
+                                if (isTvDevice) {
+                                    TvExamResultsScreen(
+                                        viewModel = resultsVm,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                } else {
+                                    com.example.ui.exam.ExamResultsScreen(
+                                        viewModel = resultsVm,
+                                        onBackClick = navigator::popBackStack
+                                    )
+                                }
                             }
                         }
                             }
 
                             if (
+                                !isTvDevice &&
                                 LocalWinterSnowEnabled.current &&
                                 !reducedMotion &&
                                 appTheme == AppTheme.WARM_CHARCOAL

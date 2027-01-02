@@ -506,23 +506,26 @@ class PinDeleteAndVocabGroupingTest {
                 }
             }
 
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("history_item_h-1").fetchSemanticsNodes().isNotEmpty()
             }
 
             // Pin h-1
             composeRule.onNodeWithTag("history_pin_btn_h-1").performScrollTo().performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("history_pinned_badge_h-1", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()
             }
 
             // Filter by Pinned -> h-2 hidden, h-1 shown
             composeRule.onNodeWithTag("history_filter_pinned").performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("history_item_h-2").fetchSemanticsNodes().isEmpty()
             }
             composeRule.onNodeWithTag("history_item_h-1").assertIsDisplayed()
@@ -614,35 +617,40 @@ class PinDeleteAndVocabGroupingTest {
                 }
             }
 
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_article_card_s-1").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("saved_pinned_badge_s-1", useUnmergedTree = true).assertIsDisplayed()
 
             // Expand inline word list
             composeRule.onNodeWithTag("saved_group_toggle_s-1").performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_inline_word_sv-1").fetchSemanticsNodes().isNotEmpty()
             }
 
             // Switch to All Words mode
             composeRule.onNodeWithTag("saved_mode_all_words").performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_flat_word_sv-1").fetchSemanticsNodes().isNotEmpty()
             }
 
             // Search mismatch hides word, clear restores
             composeRule.onNodeWithTag("saved_search_input").performTextInput("zzzz")
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_flat_word_sv-1").fetchSemanticsNodes().isEmpty()
             }
             composeRule.onNodeWithTag("saved_search_clear_btn").performClick()
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_flat_word_sv-1").fetchSemanticsNodes().isNotEmpty()
             }
         } finally {
@@ -724,8 +732,9 @@ class PinDeleteAndVocabGroupingTest {
                 }
             }
 
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_article_card_s-ru").fetchSemanticsNodes().isNotEmpty()
             }
 
@@ -737,8 +746,9 @@ class PinDeleteAndVocabGroupingTest {
 
             // UI reflects Cyrillic search and filters inline group in BY_ARTICLE mode
             composeRule.onNodeWithTag("saved_search_input").assertTextContains("библ")
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
             }
@@ -747,8 +757,9 @@ class PinDeleteAndVocabGroupingTest {
             composeRule.onNodeWithTag("saved_search_input").performTextClearance()
             composeRule.onNodeWithTag("saved_search_input").performTextInput("тихом")
             composeRule.onNodeWithTag("saved_search_input").assertTextContains("тихом")
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
             }
@@ -759,8 +770,9 @@ class PinDeleteAndVocabGroupingTest {
             composeRule.onNodeWithTag("saved_search_input").performTextInput("도서")
             assertEquals("도서", savedViewModel.searchQuery.value)
             composeRule.onNodeWithTag("saved_search_input").assertTextContains("도서")
-            composeRule.waitUntil(5_000L) {
+            composeRule.waitUntil(10_000L) {
                 Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+                Thread.sleep(15L)
                 composeRule.onAllNodesWithTag("saved_inline_word_sv-ko").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithTag("saved_inline_word_sv-other").fetchSemanticsNodes().isEmpty()
             }

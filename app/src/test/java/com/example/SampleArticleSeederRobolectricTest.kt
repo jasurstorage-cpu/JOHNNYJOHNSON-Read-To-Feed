@@ -114,7 +114,11 @@ class SampleArticleSeederRobolectricTest {
         }
         composeRule.onNodeWithTag("reader_sample_badge", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("quiz_sheet_handle").performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(10L)
+            composeRule.onAllNodesWithTag("quiz_option_1").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("quiz_option_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("reader_back_button").performClick()
