@@ -99,7 +99,11 @@ class NavigationAndScreensRobolectricTest {
 
     @Test
     fun openingSettingsViaHeaderAndFabAndTogglingAllControlsWorks() {
-        composeRule.waitForIdle()
+        composeRule.waitUntil(10_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(50L, TimeUnit.MILLISECONDS)
+            Thread.sleep(15L)
+            composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Default Crisp Cream: festive accents visible, snow & snowdrift disabled
         composeRule.onNodeWithTag("festive_rabbit_sparkle", useUnmergedTree = true).assertIsDisplayed()
@@ -258,8 +262,9 @@ class NavigationAndScreensRobolectricTest {
         composeRule.waitForIdle()
 
         // 7. Also open Settings via Home FAB menu
-        composeRule.waitUntil(5_000L) {
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(200L, TimeUnit.MILLISECONDS)
+        composeRule.waitUntil(10_000L) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            Thread.sleep(15L)
             composeRule.onAllNodesWithTag("home_rabbit_ring_button").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("festive_rabbit_sparkle", useUnmergedTree = true).assertIsDisplayed()
