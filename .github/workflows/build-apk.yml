@@ -48,25 +48,6 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:lintDebug --stacktrace --no-daemon
 
-      - name: Restore release signing keystore
-        id: keystore
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
-            echo "Restoring release keystore from RELEASE_KEYSTORE_BASE64 secret."
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > my-upload-key.jks
-            echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
-          elif [ -f my-upload-key.jks ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_PASSWORD" ]; then
-            echo "Using existing my-upload-key.jks."
-            echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Release signing credentials (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_PASSWORD) are required. Refusing to sign or publish a release APK with the debug keystore."
-            exit 1
-          fi
-
       - name: Restore google-services.json
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -82,14 +63,57 @@ jobs:
 
       - name: Build release APKs (R8 + shrinkResources + ABI splits)
         env:
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           chmod +x gradlew
-          KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks" \
-          STORE_PASSWORD="$RELEASE_STORE_PASSWORD" \
-          KEY_PASSWORD="$RELEASE_KEY_PASSWORD" \
-          ./gradlew :app:assembleRelease --stacktrace --no-daemon
+          python3 - <<'PY'
+          import base64
+          import binascii
+          import json
+          import os
+          import pathlib
+          import subprocess
+          import tempfile
+
+          def fail(message):
+              raise SystemExit(f"::error::{message}")
+
+          encoded = os.environ.pop("RELEASE_KEYSTORE_BASE64", "")
+          if not encoded.strip():
+              fail("RELEASE_KEYSTORE_BASE64 is missing.")
+          try:
+              bundle = json.loads(base64.b64decode("".join(encoded.split()), validate=True))
+              if not isinstance(bundle, dict):
+                  raise ValueError()
+              store_password = bundle["store_password"]
+              key_password = bundle["key_password"]
+              keystore_text = bundle["keystore_base64"]
+              if not all(isinstance(value, str) and value for value in
+                         (store_password, key_password, keystore_text)):
+                  raise ValueError()
+              if "\x00" in store_password or "\x00" in key_password:
+                  raise ValueError()
+              keystore = base64.b64decode("".join(keystore_text.split()), validate=True)
+              if not keystore:
+                  raise ValueError()
+          except (ValueError, KeyError, TypeError, binascii.Error):
+              fail("Invalid RELEASE_KEYSTORE_BASE64: expected a Base64-encoded JSON object with keystore_base64, store_password, and key_password. Pack the original keystore and its original passwords.")
+
+          # GitHub masks the bundle itself, not the passwords decoded from it.
+          def mask(value):
+              print("::add-mask::" + value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"), flush=True)
+          mask(store_password)
+          mask(key_password)
+
+          with tempfile.TemporaryDirectory(prefix="release-signing-", dir=os.environ["RUNNER_TEMP"]) as directory:
+              path = pathlib.Path(directory) / "my-upload-key.jks"
+              path.write_bytes(keystore)
+              path.chmod(0o600)
+              env = dict(os.environ, KEYSTORE_PATH=str(path),
+                         STORE_PASSWORD=store_password, KEY_PASSWORD=key_password)
+              result = subprocess.run(["./gradlew", ":app:assembleRelease", "--stacktrace", "--no-daemon"], env=env)
+              raise SystemExit(result.returncode)
+          PY
 
       - name: Verify release APKs and signing
         run: |
@@ -129,7 +153,6 @@ jobs:
 
       - name: Publish APK to GitHub Releases
         id: publish_release
-        if: steps.keystore.outputs.use_release_signing == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -149,11 +172,6 @@ jobs:
             --target "${{ github.sha }}" \
             --notes "Automated R8-minified release APK build (universal for Android phones, tablets & TVs + arm64-v8a/armeabi-v7a splits) for commit ${{ github.sha }}." \
             --latest
-
-      - name: Clean up temporary keystore
-        if: always()
-        run: |
-          rm -f my-upload-key.jks
 
       - name: Report APK result
         run: |
