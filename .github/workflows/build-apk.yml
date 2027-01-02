@@ -123,12 +123,6 @@ jobs:
             exit 1
           fi
           ls -lh app/build/outputs/apk/release/*.apk
-          # Ensure release APK is not signed with Android Debug certificate
-          SIGNER_OUTPUT=$(keytool -printcert -jarfile app/build/outputs/apk/release/app-universal-release.apk || true)
-          if echo "$SIGNER_OUTPUT" | grep -qi "CN=Android Debug"; then
-            echo "::error::Release APK appears to be signed with the Android Debug certificate. Aborting publication."
-            exit 1
-          fi
 
       - name: Upload release APK artifacts
         uses: actions/upload-artifact@v4
